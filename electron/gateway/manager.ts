@@ -9,7 +9,6 @@ import WebSocket from 'ws';
 import { PORTS } from '../utils/config';
 import { JsonRpcNotification, isNotification, isResponse } from './protocol';
 import { logger } from '../utils/logger';
-import { captureTelemetryEvent, trackMetric } from '../utils/telemetry';
 import {
   loadOrCreateDeviceIdentity,
   type DeviceIdentity,
@@ -373,15 +372,6 @@ export class GatewayManager extends EventEmitter {
         `[gateway-restart-governor] restart suppressed reason=${decision.reason} retryAfterMs=${decision.retryAfterMs} ` +
         `suppressed=${observability.suppressed_total} executed=${observability.executed_total} circuitOpenUntil=${observability.circuit_open_until}`,
       );
-      const props = {
-        reason: decision.reason,
-        retry_after_ms: decision.retryAfterMs,
-        gateway_restart_suppressed_total: observability.suppressed_total,
-        gateway_restart_executed_total: observability.executed_total,
-        gateway_restart_circuit_open_until: observability.circuit_open_until,
-      };
-      trackMetric('gateway.restart.suppressed', props);
-      captureTelemetryEvent('gateway_restart_suppressed', props);
       return;
     }
 
@@ -396,13 +386,6 @@ export class GatewayManager extends EventEmitter {
       await this.restartInFlight;
       this.restartGovernor.recordExecuted();
       const observability = this.restartGovernor.getObservability();
-      const props = {
-        gateway_restart_executed_total: observability.executed_total,
-        gateway_restart_suppressed_total: observability.suppressed_total,
-        gateway_restart_circuit_open_until: observability.circuit_open_until,
-      };
-      trackMetric('gateway.restart.executed', props);
-      captureTelemetryEvent('gateway_restart_executed', props);
       logger.info(
         `[gateway-refresh] mode=restart result=applied pidBefore=${pidBefore ?? 'n/a'} pidAfter=${this.status.pid ?? 'n/a'} ` +
         `suppressed=${observability.suppressed_total} executed=${observability.executed_total} circuitOpenUntil=${observability.circuit_open_until}`,
@@ -864,58 +847,18 @@ export class GatewayManager extends EventEmitter {
         logger.debug(`Skipping reconnect attempt: ${skipReason}`);
         return;
       }
-      const attemptNo = this.reconnectAttempts;
       this.reconnectAttemptsTotal += 1;
       try {
         // Use the guarded start() flow so reconnect attempts cannot bypass
         // lifecycle locking and accidentally start duplicate Gateway processes.
         await this.start();
         this.reconnectSuccessTotal += 1;
-        this.emitReconnectMetric('success', {
-          attemptNo,
-          maxAttempts,
-          delayMs: effectiveDelay,
-        });
         this.reconnectAttempts = 0;
       } catch (error) {
         logger.error('Gateway reconnection attempt failed:', error);
-        this.emitReconnectMetric('failure', {
-          attemptNo,
-          maxAttempts,
-          delayMs: effectiveDelay,
-          error: error instanceof Error ? error.message : String(error),
-        });
         this.scheduleReconnect();
       }
     }, effectiveDelay);
-  }
-
-  private emitReconnectMetric(
-    outcome: 'success' | 'failure',
-    payload: {
-      attemptNo: number;
-      maxAttempts: number;
-      delayMs: number;
-      error?: string;
-    },
-  ): void {
-    const successRate = this.reconnectAttemptsTotal > 0
-      ? this.reconnectSuccessTotal / this.reconnectAttemptsTotal
-      : 0;
-
-    const properties = {
-      outcome,
-      attemptNo: payload.attemptNo,
-      maxAttempts: payload.maxAttempts,
-      delayMs: payload.delayMs,
-      gateway_reconnect_success_count: this.reconnectSuccessTotal,
-      gateway_reconnect_attempt_count: this.reconnectAttemptsTotal,
-      gateway_reconnect_success_rate: Number(successRate.toFixed(4)),
-      ...(payload.error ? { error: payload.error } : {}),
-    };
-
-    trackMetric('gateway.reconnect', properties);
-    captureTelemetryEvent('gateway_reconnect', properties);
   }
 
   /**

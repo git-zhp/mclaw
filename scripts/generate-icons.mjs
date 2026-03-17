@@ -10,38 +10,57 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 const ICONS_DIR = path.join(PROJECT_ROOT, 'resources', 'icons');
+const PNG_SOURCE = path.join(ICONS_DIR, 'source-logo.png');
 const SVG_SOURCE = path.join(ICONS_DIR, 'icon.svg');
 
-echo`🎨 Generating ClawX icons using Node.js...`;
+echo`🎨 Generating MClaw icons...`;
 
-// Check if SVG source exists
-if (!fs.existsSync(SVG_SOURCE)) {
-  echo`❌ SVG source not found: ${SVG_SOURCE}`;
+// Prefer PNG source, fall back to SVG
+const usePng = fs.existsSync(PNG_SOURCE);
+const sourceFile = usePng ? PNG_SOURCE : SVG_SOURCE;
+
+if (!fs.existsSync(sourceFile)) {
+  echo`❌ Icon source not found: ${sourceFile}`;
   process.exit(1);
 }
+echo`  Source: ${usePng ? 'PNG' : 'SVG'} → ${path.basename(sourceFile)}`;
 
 // Ensure icons directory exists
 await fs.ensureDir(ICONS_DIR);
 
-try {
-  // 1. Generate Master PNG Buffer (1024x1024)
-  echo`  Processing SVG source...`;
-  const masterPngBuffer = await sharp(SVG_SOURCE)
-    .resize(1024, 1024)
-    .png() // Ensure it's PNG
-    .toBuffer();
+// Rounded corner radius (proportion of size, ~17.5% like macOS app icons)
+const CORNER_RATIO = 0.175;
 
-  // Save the main icon.png (typically 512x512 for Electron root icon)
-  await sharp(masterPngBuffer)
-    .resize(512, 512)
-    .toFile(path.join(ICONS_DIR, 'icon.png'));
+/** Apply rounded-corner mask to a sharp pipeline at given size */
+async function roundedPng(sourceBuffer, size) {
+  const r = Math.round(size * CORNER_RATIO);
+  const mask = Buffer.from(
+    `<svg width="${size}" height="${size}">
+       <rect x="0" y="0" width="${size}" height="${size}" rx="${r}" ry="${r}" fill="white"/>
+     </svg>`
+  );
+  return sharp(sourceBuffer)
+    .resize(size, size, { fit: 'cover' })
+    .composite([{ input: mask, blend: 'dest-in' }])
+    .png()
+    .toBuffer();
+}
+
+try {
+  // 1. Generate Master PNG Buffer (1024x1024 with rounded corners)
+  echo`  Processing source with rounded corners...`;
+  const rawBuffer = await sharp(sourceFile)
+    .resize(1024, 1024, { fit: 'cover' })
+    .png()
+    .toBuffer();
+  const masterPngBuffer = await roundedPng(rawBuffer, 1024);
+
+  // Save the main icon.png (512x512)
+  const icon512 = await roundedPng(rawBuffer, 512);
+  fs.writeFileSync(path.join(ICONS_DIR, 'icon.png'), icon512);
   echo`  ✅ Created icon.png (512x512)`;
 
   // 2. Generate Windows .ico
-  // png2icons expects a buffer. It returns a buffer (or null).
-  // createICO(buffer, scalingAlgorithm, withSize, useMath)
-  // scalingAlgorithm: 1 = Bilinear (better), 2 = Hermite (good), 3 = Bezier (best/slowest)
-  // Defaulting to Bezier (3) for quality or Hermite (2) for speed. Let's use 2 (Hermite) as it's balanced.
   echo`🪟 Generating Windows .ico...`;
   const icoBuffer = png2icons.createICO(masterPngBuffer, png2icons.HERMITE, 0, false);
   
@@ -50,7 +69,6 @@ try {
     echo`  ✅ Created icon.ico`;
   } else {
     echo(chalk.red`  ❌ Failed to create icon.ico`);
-    // detailed error might not be available from png2icons simple API, often returns null on failure
   }
 
   // 3. Generate macOS .icns
@@ -64,32 +82,38 @@ try {
     echo(chalk.red`  ❌ Failed to create icon.icns`);
   }
 
-  // 4. Generate Linux PNGs (various sizes)
+  // 4. Generate Linux PNGs (various sizes, all with rounded corners)
   echo`🐧 Generating Linux PNG icons...`;
   const linuxSizes = [16, 32, 48, 64, 128, 256, 512];
   let generatedCount = 0;
   
   for (const size of linuxSizes) {
-    await sharp(masterPngBuffer)
-      .resize(size, size)
-      .toFile(path.join(ICONS_DIR, `${size}x${size}.png`));
+    const buf = await roundedPng(rawBuffer, size);
+    fs.writeFileSync(path.join(ICONS_DIR, `${size}x${size}.png`), buf);
     generatedCount++;
   }
   echo`  ✅ Created ${generatedCount} Linux PNG icons`;
 
-  // 5. Generate macOS Tray Icon Template
-  echo`📍 Generating macOS tray icon template...`;
-  const TRAY_SVG_SOURCE = path.join(ICONS_DIR, 'tray-icon-template.svg');
-  
-  if (fs.existsSync(TRAY_SVG_SOURCE)) {
-    await sharp(TRAY_SVG_SOURCE)
-      .resize(22, 22)
-      .png()
-      .toFile(path.join(ICONS_DIR, 'tray-icon-Template.png'));
-    echo`  ✅ Created tray-icon-Template.png (22x22)`;
-  } else {
-    echo`  ⚠️  tray-icon-template.svg not found, skipping tray icon generation`;
-  }
+  // 5. Generate macOS Tray Icon Template from source logo
+  //    macOS template images: black pixels with alpha channel; the OS tints them.
+  echo`📍 Generating macOS tray icon template from new logo...`;
+  const traySize = 22;
+  const trayRounded = await roundedPng(rawBuffer, traySize);
+  // Convert to template: extract alpha, fill black, composite
+  const trayBase = await sharp(trayRounded)
+    .ensureAlpha()
+    .extractChannel('alpha')
+    .toBuffer();
+  // Create black image with the extracted alpha as mask
+  const blackFill = await sharp({
+    create: { width: traySize, height: traySize, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 1 } }
+  }).png().toBuffer();
+  const trayTemplate = await sharp(blackFill)
+    .composite([{ input: trayRounded, blend: 'dest-in' }])
+    .png()
+    .toBuffer();
+  fs.writeFileSync(path.join(ICONS_DIR, 'tray-icon-Template.png'), trayTemplate);
+  echo`  ✅ Created tray-icon-Template.png (${traySize}x${traySize}) from new logo`;
 
   echo`\n✨ Icon generation complete! Files located in: ${ICONS_DIR}`;
 

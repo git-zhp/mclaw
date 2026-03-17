@@ -27,9 +27,6 @@ export interface AppSettings {
   language: string;
   startMinimized: boolean;
   launchAtStartup: boolean;
-  telemetryEnabled: boolean;
-  machineId: string;
-  hasReportedInstall: boolean;
 
   // Gateway
   gatewayAutoStart: boolean;
@@ -78,9 +75,6 @@ function createDefaultSettings(): AppSettings {
     language: resolveSupportedLanguage(getSystemLocale()),
     startMinimized: false,
     launchAtStartup: false,
-    telemetryEnabled: true,
-    machineId: '',
-    hasReportedInstall: false,
 
     // Gateway
     gatewayAutoStart: true,

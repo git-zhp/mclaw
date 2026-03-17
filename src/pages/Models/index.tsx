@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button';
 import { useGatewayStore } from '@/stores/gateway';
 import { useSettingsStore } from '@/stores/settings';
 import { hostApiFetch } from '@/lib/host-api';
-import { trackUiEvent } from '@/lib/telemetry';
 import { ProvidersSettings } from '@/components/settings/ProvidersSettings';
 import { FeedbackState } from '@/components/common/FeedbackState';
 import {
@@ -41,7 +40,7 @@ export function Models() {
   const usageFetchGenerationRef = useRef(0);
 
   useEffect(() => {
-    trackUiEvent('models.page_viewed');
+    // Page viewed
   }, []);
 
   useEffect(() => {
@@ -54,18 +53,8 @@ export function Models() {
 
     const generation = usageFetchGenerationRef.current + 1;
     usageFetchGenerationRef.current = generation;
-    const restartMarker = `${gatewayStatus.pid ?? 'na'}:${gatewayStatus.connectedAt ?? 'na'}`;
-    trackUiEvent('models.token_usage_fetch_started', {
-      generation,
-      restartMarker,
-    });
 
     const fetchUsageHistoryWithRetry = async (attempt: number) => {
-      trackUiEvent('models.token_usage_fetch_attempt', {
-        generation,
-        attempt,
-        restartMarker,
-      });
       try {
         const entries = await hostApiFetch<UsageHistoryEntry[]>('/api/usage/recent-token-history');
         if (usageFetchGenerationRef.current !== generation) return;
@@ -73,58 +62,21 @@ export function Models() {
         const normalized = Array.isArray(entries) ? entries : [];
         setUsageHistory(normalized);
         setUsagePage(1);
-        trackUiEvent('models.token_usage_fetch_succeeded', {
-          generation,
-          attempt,
-          records: normalized.length,
-          restartMarker,
-        });
 
         if (normalized.length === 0 && attempt < usageFetchMaxAttempts) {
-          trackUiEvent('models.token_usage_fetch_retry_scheduled', {
-            generation,
-            attempt,
-            reason: 'empty',
-            restartMarker,
-          });
           usageFetchTimerRef.current = setTimeout(() => {
             void fetchUsageHistoryWithRetry(attempt + 1);
           }, USAGE_FETCH_RETRY_DELAY_MS);
-        } else if (normalized.length === 0) {
-          trackUiEvent('models.token_usage_fetch_exhausted', {
-            generation,
-            attempt,
-            reason: 'empty',
-            restartMarker,
-          });
         }
-      } catch (error) {
+      } catch {
         if (usageFetchGenerationRef.current !== generation) return;
-        trackUiEvent('models.token_usage_fetch_failed_attempt', {
-          generation,
-          attempt,
-          restartMarker,
-          message: error instanceof Error ? error.message : String(error),
-        });
         if (attempt < usageFetchMaxAttempts) {
-          trackUiEvent('models.token_usage_fetch_retry_scheduled', {
-            generation,
-            attempt,
-            reason: 'error',
-            restartMarker,
-          });
           usageFetchTimerRef.current = setTimeout(() => {
             void fetchUsageHistoryWithRetry(attempt + 1);
           }, USAGE_FETCH_RETRY_DELAY_MS);
           return;
         }
         setUsageHistory([]);
-        trackUiEvent('models.token_usage_fetch_exhausted', {
-          generation,
-          attempt,
-          reason: 'error',
-          restartMarker,
-        });
       }
     };
 

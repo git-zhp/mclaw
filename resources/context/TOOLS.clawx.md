@@ -1,8 +1,8 @@
-## ClawX Tool Notes
+## MClaw Tool Notes
 
 ### uv (Python)
 
-- `uv` is bundled with ClawX and on PATH. Do NOT use bare `python` or `pip`.
+- `uv` is bundled with MClaw and on PATH. Do NOT use bare `python` or `pip`.
 - Run scripts: `uv run python <script>` | Install packages: `uv pip install <package>`
 
 ### Browser

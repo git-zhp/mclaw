@@ -1,5 +1,4 @@
 import { invokeIpc } from '@/lib/api-client';
-import { trackUiEvent } from './telemetry';
 import { normalizeAppError } from './error-model';
 
 const HOST_API_PORT = 3210;
@@ -67,22 +66,15 @@ function resolveProxyErrorMessage(error: HostApiProxyResponse['error']): string 
 
 function parseUnifiedProxyResponse<T>(
   response: HostApiProxyResponse,
-  path: string,
-  method: string,
-  startedAt: number,
+  _path: string,
+  _method: string,
+  _startedAt: number,
 ): T {
   if (!response.ok) {
     throw new Error(resolveProxyErrorMessage(response.error));
   }
 
   const data: HostApiProxyData = response.data ?? {};
-  trackUiEvent('hostapi.fetch', {
-    path,
-    method,
-    source: 'ipc-proxy',
-    durationMs: Date.now() - startedAt,
-    status: data.status ?? 200,
-  });
 
   if (data.status === 204) return undefined as T;
   if (data.json !== undefined) return data.json as T;
@@ -91,9 +83,9 @@ function parseUnifiedProxyResponse<T>(
 
 function parseLegacyProxyResponse<T>(
   response: HostApiProxyResponse,
-  path: string,
-  method: string,
-  startedAt: number,
+  _path: string,
+  _method: string,
+  _startedAt: number,
 ): T {
   if (!response.success) {
     throw new Error(resolveProxyErrorMessage(response.error));
@@ -106,14 +98,6 @@ function parseLegacyProxyResponse<T>(
         : `HTTP ${response.status ?? 'unknown'}`);
     throw new Error(message);
   }
-
-  trackUiEvent('hostapi.fetch', {
-    path,
-    method,
-    source: 'ipc-proxy-legacy',
-    durationMs: Date.now() - startedAt,
-    status: response.status ?? 200,
-  });
 
   if (response.status === 204) return undefined as T;
   if (response.json !== undefined) return response.json as T;
@@ -157,26 +141,10 @@ export async function hostApiFetch<T>(path: string, init?: RequestInit): Promise
   } catch (error) {
     const normalized = normalizeAppError(error, { source: 'ipc-proxy', path, method });
     const message = normalized.message;
-    trackUiEvent('hostapi.fetch_error', {
-      path,
-      method,
-      source: 'ipc-proxy',
-      durationMs: Date.now() - startedAt,
-      message,
-      code: normalized.code,
-    });
     if (!shouldFallbackToBrowser(message)) {
       throw normalized;
     }
     if (!allowLocalhostFallback()) {
-      trackUiEvent('hostapi.fetch_error', {
-        path,
-        method,
-        source: 'ipc-proxy',
-        durationMs: Date.now() - startedAt,
-        message: 'localhost fallback blocked by policy',
-        code: 'CHANNEL_UNAVAILABLE',
-      });
       throw normalized;
     }
   }
@@ -188,13 +156,6 @@ export async function hostApiFetch<T>(path: string, init?: RequestInit): Promise
       'Content-Type': 'application/json',
       ...(init?.headers || {}),
     },
-  });
-  trackUiEvent('hostapi.fetch', {
-    path,
-    method,
-    source: 'browser-fallback',
-    durationMs: Date.now() - startedAt,
-    status: response.status,
   });
   try {
     return await parseResponse<T>(response);

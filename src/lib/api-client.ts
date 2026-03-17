@@ -1,4 +1,3 @@
-import { trackUiEvent } from './telemetry';
 import {
   AppError,
   type AppErrorCode,
@@ -707,7 +706,7 @@ export function createGatewayWsTransportInvoker(options: GatewayWsTransportOptio
         maxProtocol: 3,
         client: {
           id: 'openclaw-control-ui',
-          displayName: 'ClawX UI',
+          displayName: 'MClaw UI',
           version: '1.0.0',
           platform: window.electron?.platform ?? 'unknown',
           mode: 'webchat',
@@ -956,14 +955,8 @@ export async function invokeApi<T>(channel: string, ...args: unknown[]): Promise
         ok: true,
       });
       if (durationMs >= SLOW_REQUEST_THRESHOLD_MS || attempt > 1) {
-        trackUiEvent('api.request', {
-          requestId,
-          channel,
-          transport: kind,
-          attempt,
-          durationMs,
-          fallbackUsed: attempt > 1,
-        });
+        // Log slow or fallback requests for debugging
+        console.debug('[api-client] Slow/fallback request:', { requestId, channel, transport: kind, attempt, durationMs });
       }
       return value;
     } catch (err) {
@@ -977,24 +970,9 @@ export async function invokeApi<T>(channel: string, ...args: unknown[]): Promise
         ok: false,
         error: err,
       });
-      trackUiEvent('api.request_error', {
-        requestId,
-        channel,
-        transport: kind,
-        attempt,
-        durationMs,
-        message: err instanceof Error ? err.message : String(err),
-      });
 
       if (err instanceof TransportUnsupportedError) {
         markTransportFailure(kind);
-        trackUiEvent('api.transport_fallback', {
-          requestId,
-          channel,
-          from: kind,
-          reason: 'unsupported',
-          nextAttempt: attempt + 1,
-        });
         lastError = err;
         continue;
       }
@@ -1002,13 +980,6 @@ export async function invokeApi<T>(channel: string, ...args: unknown[]): Promise
       // For non-IPC transports, fail open to the next transport.
       if (kind !== 'ipc') {
         markTransportFailure(kind);
-        trackUiEvent('api.transport_fallback', {
-          requestId,
-          channel,
-          from: kind,
-          reason: 'error',
-          nextAttempt: attempt + 1,
-        });
         continue;
       }
       throw normalizeAppError(err, {
@@ -1020,13 +991,6 @@ export async function invokeApi<T>(channel: string, ...args: unknown[]): Promise
       });
     }
   }
-
-  trackUiEvent('api.request_failed', {
-    requestId,
-    channel,
-    attempts: order.length,
-    message: lastError instanceof Error ? lastError.message : String(lastError),
-  });
 
   throw normalizeAppError(lastError, {
     requestId,

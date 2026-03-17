@@ -30,7 +30,6 @@ import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { cn } from '@/lib/utils';
 import { invokeIpc } from '@/lib/api-client';
 import { hostApiFetch } from '@/lib/host-api';
-import { trackUiEvent } from '@/lib/telemetry';
 import { toast } from 'sonner';
 import type { Skill } from '@/types/skill';
 import { useTranslation } from 'react-i18next';
@@ -492,7 +491,6 @@ export function Skills() {
       }
     }
 
-    trackUiEvent('skills.batch_toggle', { enable, total: candidates.length, succeeded });
     if (succeeded === candidates.length) {
       toast.success(enable ? t('toast.batchEnabled', { count: succeeded }) : t('toast.batchDisabled', { count: succeeded }));
       return;

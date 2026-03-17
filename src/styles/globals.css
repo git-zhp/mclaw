@@ -2,6 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Pixel art font for office visualization */
+@font-face {
+  font-family: 'ArkPixel';
+  src: url('/pixel-assets/fonts/ark-pixel-12px-proportional-zh_cn.ttf.woff2') format('woff2');
+  font-display: swap;
+}
+
 @layer base {
   :root {
     /* #f1ede1 */

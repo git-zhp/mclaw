@@ -2,7 +2,7 @@
  * Settings Page
  * Application configuration
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Sun,
   Moon,
@@ -22,20 +22,14 @@ import { toast } from 'sonner';
 import { useSettingsStore } from '@/stores/settings';
 import { useGatewayStore } from '@/stores/gateway';
 import { useUpdateStore } from '@/stores/update';
-import { UpdateSettings } from '@/components/settings/UpdateSettings';
+// TODO: 临时隐藏更新检查功能
+// import { UpdateSettings } from '@/components/settings/UpdateSettings';
 import {
   getGatewayWsDiagnosticEnabled,
   invokeIpc,
   setGatewayWsDiagnosticEnabled,
   toUserMessage,
 } from '@/lib/api-client';
-import {
-  clearUiTelemetry,
-  getUiTelemetrySnapshot,
-  subscribeUiTelemetry,
-  trackUiEvent,
-  type UiTelemetryEntry,
-} from '@/lib/telemetry';
 import { useTranslation } from 'react-i18next';
 import { SUPPORTED_LANGUAGES } from '@/i18n';
 import { hostApiFetch } from '@/lib/host-api';
@@ -69,19 +63,19 @@ export function Settings() {
     setProxyHttpsServer,
     setProxyAllServer,
     setProxyBypassRules,
-    autoCheckUpdate,
-    setAutoCheckUpdate,
-    autoDownloadUpdate,
-    setAutoDownloadUpdate,
+    // TODO: 临时隐藏更新检查功能
+    // autoCheckUpdate,
+    // setAutoCheckUpdate,
+    // autoDownloadUpdate,
+    // setAutoDownloadUpdate,
     devModeUnlocked,
     setDevModeUnlocked,
-    telemetryEnabled,
-    setTelemetryEnabled,
   } = useSettingsStore();
 
   const { status: gatewayStatus, restart: restartGateway } = useGatewayStore();
   const currentVersion = useUpdateStore((state) => state.currentVersion);
-  const updateSetAutoDownload = useUpdateStore((state) => state.setAutoDownload);
+  // TODO: 临时隐藏更新检查功能
+  // const updateSetAutoDownload = useUpdateStore((state) => state.setAutoDownload);
   const [controlUiInfo, setControlUiInfo] = useState<ControlUiInfo | null>(null);
   const [openclawCliCommand, setOpenclawCliCommand] = useState('');
   const [openclawCliError, setOpenclawCliError] = useState<string | null>(null);
@@ -93,8 +87,6 @@ export function Settings() {
   const [proxyEnabledDraft, setProxyEnabledDraft] = useState(false);
   const [savingProxy, setSavingProxy] = useState(false);
   const [wsDiagnosticEnabled, setWsDiagnosticEnabled] = useState(false);
-  const [showTelemetryViewer, setShowTelemetryViewer] = useState(false);
-  const [telemetryEntries, setTelemetryEntries] = useState<UiTelemetryEntry[]>([]);
 
   const isWindows = window.electron.platform === 'win32';
   const showCliTools = true;
@@ -285,21 +277,6 @@ export function Settings() {
   }, []);
 
   useEffect(() => {
-    if (!devModeUnlocked) return;
-    setTelemetryEntries(getUiTelemetrySnapshot(200));
-    const unsubscribe = subscribeUiTelemetry((entry) => {
-      setTelemetryEntries((prev) => {
-        const next = [...prev, entry];
-        if (next.length > 200) {
-          next.splice(0, next.length - 200);
-        }
-        return next;
-      });
-    });
-    return unsubscribe;
-  }, [devModeUnlocked]);
-
-  useEffect(() => {
     setProxyEnabledDraft(proxyEnabled);
   }, [proxyEnabled]);
 
@@ -348,93 +325,11 @@ export function Settings() {
       setProxyEnabled(proxyEnabledDraft);
 
       toast.success(t('gateway.proxySaved'));
-      trackUiEvent('settings.proxy_saved', { enabled: proxyEnabledDraft });
     } catch (error) {
       toast.error(`${t('gateway.proxySaveFailed')}: ${toUserMessage(error)}`);
     } finally {
       setSavingProxy(false);
     }
-  };
-
-  const telemetryStats = useMemo(() => {
-    let errorCount = 0;
-    let slowCount = 0;
-    for (const entry of telemetryEntries) {
-      if (entry.event.endsWith('_error') || entry.event.includes('request_error')) {
-        errorCount += 1;
-      }
-      const durationMs = typeof entry.payload.durationMs === 'number'
-        ? entry.payload.durationMs
-        : Number.NaN;
-      if (Number.isFinite(durationMs) && durationMs >= 800) {
-        slowCount += 1;
-      }
-    }
-    return { total: telemetryEntries.length, errorCount, slowCount };
-  }, [telemetryEntries]);
-
-  const telemetryByEvent = useMemo(() => {
-    const map = new Map<string, {
-      event: string;
-      count: number;
-      errorCount: number;
-      slowCount: number;
-      totalDuration: number;
-      timedCount: number;
-      lastTs: string;
-    }>();
-
-    for (const entry of telemetryEntries) {
-      const current = map.get(entry.event) ?? {
-        event: entry.event,
-        count: 0,
-        errorCount: 0,
-        slowCount: 0,
-        totalDuration: 0,
-        timedCount: 0,
-        lastTs: entry.ts,
-      };
-
-      current.count += 1;
-      current.lastTs = entry.ts;
-
-      if (entry.event.endsWith('_error') || entry.event.includes('request_error')) {
-        current.errorCount += 1;
-      }
-
-      const durationMs = typeof entry.payload.durationMs === 'number'
-        ? entry.payload.durationMs
-        : Number.NaN;
-      if (Number.isFinite(durationMs)) {
-        current.totalDuration += durationMs;
-        current.timedCount += 1;
-        if (durationMs >= 800) {
-          current.slowCount += 1;
-        }
-      }
-
-      map.set(entry.event, current);
-    }
-
-    return [...map.values()]
-      .sort((a, b) => b.count - a.count)
-      .slice(0, 12);
-  }, [telemetryEntries]);
-
-  const handleCopyTelemetry = async () => {
-    try {
-      const serialized = telemetryEntries.map((entry) => JSON.stringify(entry)).join('\n');
-      await navigator.clipboard.writeText(serialized);
-      toast.success(t('developer.telemetryCopied'));
-    } catch (error) {
-      toast.error(`${t('common:status.error')}: ${String(error)}`);
-    }
-  };
-
-  const handleClearTelemetry = () => {
-    clearUiTelemetry();
-    setTelemetryEntries([]);
-    toast.success(t('developer.telemetryCleared'));
   };
 
   const handleWsDiagnosticToggle = (enabled: boolean) => {
@@ -614,19 +509,6 @@ export function Settings() {
                 <Switch
                   checked={devModeUnlocked}
                   onCheckedChange={setDevModeUnlocked}
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label className="text-[15px] font-medium text-foreground">{t('advanced.telemetry')}</Label>
-                  <p className="text-[13px] text-muted-foreground mt-1">
-                    {t('advanced.telemetryDesc')}
-                  </p>
-                </div>
-                <Switch
-                  checked={telemetryEnabled}
-                  onCheckedChange={setTelemetryEnabled}
                 />
               </div>
 
@@ -909,104 +791,15 @@ export function Settings() {
                         onCheckedChange={handleWsDiagnosticToggle}
                       />
                     </div>
-
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <Label className="text-[14px] font-medium text-foreground">{t('developer.telemetryViewer')}</Label>
-                        <p className="text-[13px] text-muted-foreground mt-1">
-                          {t('developer.telemetryViewerDesc')}
-                        </p>
-                      </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setShowTelemetryViewer((prev) => !prev)}
-                        className="rounded-full px-5 h-9 bg-transparent border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5"
-                      >
-                        {showTelemetryViewer
-                          ? t('common:actions.hide')
-                          : t('common:actions.show')}
-                      </Button>
-                    </div>
-
-                    {showTelemetryViewer && (
-                      <div className="space-y-4 rounded-2xl border border-black/10 dark:border-white/10 p-5 bg-black/5 dark:bg-white/5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Badge variant="secondary" className="rounded-full px-3 py-1 bg-white dark:bg-card border border-black/5 dark:border-white/5">{t('developer.telemetryTotal')}: {telemetryStats.total}</Badge>
-                          <Badge variant={telemetryStats.errorCount > 0 ? 'destructive' : 'secondary'} className={cn("rounded-full px-3 py-1", telemetryStats.errorCount === 0 && "bg-white dark:bg-card border border-black/5 dark:border-white/5")}>
-                            {t('developer.telemetryErrors')}: {telemetryStats.errorCount}
-                          </Badge>
-                          <Badge variant={telemetryStats.slowCount > 0 ? 'secondary' : 'outline'} className={cn("rounded-full px-3 py-1", telemetryStats.slowCount === 0 && "bg-white dark:bg-card border border-black/5 dark:border-white/5")}>
-                            {t('developer.telemetrySlow')}: {telemetryStats.slowCount}
-                          </Badge>
-                          <div className="ml-auto flex gap-2">
-                            <Button type="button" variant="outline" size="sm" onClick={handleCopyTelemetry} className="rounded-full h-8 px-4 bg-white dark:bg-card border-black/5 dark:border-white/5 hover:bg-black/5 dark:hover:bg-white/10">
-                              <Copy className="h-3.5 w-3.5 mr-1.5" />
-                              {t('common:actions.copy')}
-                            </Button>
-                            <Button type="button" variant="outline" size="sm" onClick={handleClearTelemetry} className="rounded-full h-8 px-4 bg-white dark:bg-card border-black/5 dark:border-white/5 hover:bg-black/5 dark:hover:bg-white/10">
-                              {t('common:actions.clear')}
-                            </Button>
-                          </div>
-                        </div>
-
-                        <div className="max-h-80 overflow-auto rounded-xl border border-black/10 dark:border-white/10 bg-white dark:bg-card shadow-inner">
-                          {telemetryByEvent.length > 0 && (
-                            <div className="border-b border-black/5 dark:border-white/5 bg-black/5 dark:bg-white/5 p-3">
-                              <p className="mb-3 text-[12px] font-semibold text-muted-foreground">
-                                {t('developer.telemetryAggregated')}
-                              </p>
-                              <div className="space-y-1.5 text-[12px]">
-                                {telemetryByEvent.map((item) => (
-                                  <div
-                                    key={item.event}
-                                    className="grid grid-cols-[minmax(0,1.6fr)_0.7fr_0.9fr_0.8fr_1fr] gap-2 rounded-lg border border-black/5 dark:border-white/5 bg-white dark:bg-card px-3 py-2"
-                                  >
-                                    <span className="truncate font-medium" title={item.event}>{item.event}</span>
-                                    <span className="text-muted-foreground">n={item.count}</span>
-                                    <span className="text-muted-foreground">
-                                      avg={item.timedCount > 0 ? Math.round(item.totalDuration / item.timedCount) : 0}ms
-                                    </span>
-                                    <span className="text-muted-foreground">slow={item.slowCount}</span>
-                                    <span className="text-muted-foreground">err={item.errorCount}</span>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                          )}
-                          <div className="space-y-2 p-3 font-mono text-[12px]">
-                            {telemetryEntries.length === 0 ? (
-                              <div className="text-muted-foreground text-center py-4">{t('developer.telemetryEmpty')}</div>
-                            ) : (
-                              telemetryEntries
-                                .slice()
-                                .reverse()
-                                .map((entry) => (
-                                  <div key={entry.id} className="rounded-lg border border-black/5 dark:border-white/5 bg-black/5 dark:bg-white/5 p-3">
-                                    <div className="flex items-center justify-between gap-3 mb-2">
-                                      <span className="font-semibold text-foreground">{entry.event}</span>
-                                      <span className="text-muted-foreground text-[11px]">{entry.ts}</span>
-                                    </div>
-                                    <pre className="whitespace-pre-wrap text-[11px] text-muted-foreground overflow-x-auto">
-                                      {JSON.stringify({ count: entry.count, ...entry.payload }, null, 2)}
-                                    </pre>
-                                  </div>
-                                ))
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    )}
                   </div>
                 </div>
               </div>
             </>
           )}
 
-          <Separator className="bg-black/5 dark:bg-white/5" />
+          {/* TODO: 临时隐藏更新检查功能 */}
+          {/* <Separator className="bg-black/5 dark:bg-white/5" />
 
-          {/* Updates */}
           <div>
             <h2 className="text-3xl font-serif text-foreground mb-6 font-normal tracking-tight" style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif' }}>
               {t('updates.title')}
@@ -1045,7 +838,7 @@ export function Settings() {
             </div>
           </div>
 
-          <Separator className="bg-black/5 dark:bg-white/5" />
+          <Separator className="bg-black/5 dark:bg-white/5" /> */}
 
           {/* About */}
           <div>
@@ -1058,22 +851,6 @@ export function Settings() {
               </p>
               <p>{t('about.basedOn')}</p>
               <p>{t('about.version', { version: currentVersion })}</p>
-              <div className="flex gap-4 pt-3">
-                <Button
-                  variant="link"
-                  className="h-auto p-0 text-[14px] text-blue-500 hover:text-blue-600 font-medium"
-                  onClick={() => window.electron.openExternal('https://claw-x.com')}
-                >
-                  {t('about.docs')}
-                </Button>
-                <Button
-                  variant="link"
-                  className="h-auto p-0 text-[14px] text-blue-500 hover:text-blue-600 font-medium"
-                  onClick={() => window.electron.openExternal('https://github.com/ValueCell-ai/ClawX')}
-                >
-                  {t('about.github')}
-                </Button>
-              </div>
             </div>
           </div>
 
