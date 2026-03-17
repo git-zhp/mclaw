@@ -139,6 +139,44 @@ export function getClawHubCliBinPath(): string {
 }
 
 /**
+ * Get SkillHub CLI binary path (国内镜像加速)
+ * SkillHub CLI 安装后通常位于:
+ * - macOS/Linux: ~/.local/bin/skillhub 或 /usr/local/bin/skillhub
+ * - Windows: %USERPROFILE%\.local\bin\skillhub.exe
+ */
+export function getSkillHubCliBinPath(): string | null {
+  const candidates: string[] = [];
+
+  if (process.platform === 'win32') {
+    candidates.push(
+      join(homedir(), '.local', 'bin', 'skillhub.exe'),
+      join(homedir(), 'AppData', 'Local', 'skillhub', 'skillhub.exe'),
+    );
+  } else {
+    candidates.push(
+      join(homedir(), '.local', 'bin', 'skillhub'),
+      '/usr/local/bin/skillhub',
+      '/opt/homebrew/bin/skillhub',
+    );
+  }
+
+  for (const path of candidates) {
+    if (existsSync(path)) {
+      return path;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Check if SkillHub CLI is available
+ */
+export function isSkillHubCliAvailable(): boolean {
+  return getSkillHubCliBinPath() !== null;
+}
+
+/**
  * Check if OpenClaw package exists
  */
 export function isOpenClawPresent(): boolean {

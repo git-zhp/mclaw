@@ -414,6 +414,14 @@ export function Skills() {
   const [selectedSkill, setSelectedSkill] = useState<Skill | null>(null);
   const [selectedSource, setSelectedSource] = useState<'all' | 'built-in' | 'marketplace'>('all');
 
+  // SkillHub CLI 状态
+  const [cliStatus, setCliStatus] = useState<{
+    installed: boolean;
+    version?: string;
+    installCommand?: string;
+  } | null>(null);
+  const [installingCli, setInstallingCli] = useState(false);
+
   const isGatewayRunning = gatewayStatus.state === 'running';
   const [showGatewayWarning, setShowGatewayWarning] = useState(false);
 
@@ -436,6 +444,59 @@ export function Skills() {
       fetchSkills();
     }
   }, [fetchSkills, isGatewayRunning]);
+
+  // 获取 SkillHub CLI 状态
+  useEffect(() => {
+    const fetchCliStatus = async () => {
+      try {
+        const result = await hostApiFetch<{
+          success: boolean;
+          installed: boolean;
+          version?: string;
+          installCommand?: string;
+        }>('/api/clawhub/cli-status');
+        if (result.success) {
+          setCliStatus({
+            installed: result.installed,
+            version: result.version,
+            installCommand: result.installCommand,
+          });
+        }
+      } catch {
+        // Ignore CLI status fetch errors
+      }
+    };
+    fetchCliStatus();
+  }, []);
+
+  // 安装 SkillHub CLI
+  const handleInstallCli = useCallback(async () => {
+    setInstallingCli(true);
+    try {
+      const result = await hostApiFetch<{ success: boolean; error?: string }>('/api/clawhub/install-cli', {
+        method: 'POST',
+        body: JSON.stringify({ cliOnly: true }),
+      });
+      if (result.success) {
+        toast.success(t('toast.cliInstalled', 'SkillHub CLI installed'));
+        // 刷新状态
+        const status = await hostApiFetch<{
+          success: boolean;
+          installed: boolean;
+          version?: string;
+        }>('/api/clawhub/cli-status');
+        if (status.success) {
+          setCliStatus({ installed: status.installed, version: status.version });
+        }
+      } else {
+        throw new Error(result.error || 'Failed to install CLI');
+      }
+    } catch (err) {
+      toast.error(t('toast.cliInstallFailed', 'CLI install failed') + ': ' + String(err));
+    } finally {
+      setInstallingCli(false);
+    }
+  }, [t]);
 
   const safeSkills = Array.isArray(skills) ? skills : [];
   const filteredSkills = safeSkills.filter((skill) => {
@@ -834,13 +895,35 @@ export function Skills() {
                   </button>
                 )}
               </div>
-              <Button
-                variant="outline"
-                disabled
-                className="h-10 rounded-xl border-black/10 dark:border-white/10 bg-transparent text-muted-foreground"
-              >
-                {t('marketplace.sourceLabel')}: {t('marketplace.sourceClawHub')}
-              </Button>
+              <div className="flex items-center gap-2">
+                {/* CLI 状态显示 */}
+                {cliStatus?.installed && cliStatus.version && (
+                  <span className="text-xs text-muted-foreground font-mono px-2 py-1 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400 rounded-md">
+                    CLI v{cliStatus.version}
+                  </span>
+                )}
+                {cliStatus && !cliStatus.installed && (
+                  <span className="text-xs text-muted-foreground font-mono px-2 py-1 bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 rounded-md flex items-center gap-1">
+                    {installingCli ? (
+                      <>
+                        <LoadingSpinner size="sm" />
+                        {t('marketplace.installingCli', 'Installing CLI...')}
+                      </>
+                    ) : (
+                      <button onClick={handleInstallCli} className="hover:underline">
+                        {t('marketplace.cliNotInstalled', 'CLI not installed, click to install')}
+                      </button>
+                    )}
+                  </span>
+                )}
+                <Button
+                  variant="outline"
+                  onClick={() => invokeIpc('shell:openExternal', 'https://skillhub.tencent.com/')}
+                  className="h-10 rounded-xl border-black/10 dark:border-white/10 bg-transparent text-muted-foreground hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                >
+                  {t('marketplace.sourceLabel')}: SkillHub
+                </Button>
+              </div>
             </div>
           </div>
 
@@ -866,7 +949,8 @@ export function Skills() {
             {!searching && searchResults.length > 0 && (
               <div className="flex flex-col gap-1">
                 {searchResults.map((skill) => {
-                  const isInstalled = safeSkills.some(s => s.id === skill.slug || s.name === skill.name);
+                  // 只用 slug 精确匹配，避免 name 匹配不准确
+                  const isInstalled = safeSkills.some(s => s.id === skill.slug || s.slug === skill.slug);
                   const isInstallLoading = !!installing[skill.slug];
 
                   return (
@@ -892,6 +976,12 @@ export function Skills() {
                         </div>
                       </div>
                       <div className="flex items-center gap-4 shrink-0" onClick={e => e.stopPropagation()}>
+                        {skill.downloads !== undefined && skill.downloads > 0 && (
+                          <span className="text-[12px] text-muted-foreground/70 flex items-center gap-1">
+                            <span>↓</span>
+                            {skill.downloads >= 1000 ? `${(skill.downloads / 1000).toFixed(1)}k` : skill.downloads}
+                          </span>
+                        )}
                         {skill.version && (
                           <span className="text-[13px] font-mono text-muted-foreground mr-2">
                             v{skill.version}

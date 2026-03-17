@@ -1,12 +1,16 @@
 /**
- * ClawHub Service
- * Manages interactions with the ClawHub CLI for skills management
+ * SkillHub Service (原 ClawHub Service)
+ * 技能市场管理服务，使用腾讯 SkillHub 国内镜像加速
+ * SkillHub 是 ClawHub 的国内镜像，提供更快的下载速度
  */
-import { spawn } from 'child_process';
+import { spawn, exec } from 'child_process';
 import fs from 'fs';
 import path from 'path';
-import { app, shell } from 'electron';
-import { getOpenClawConfigDir, ensureDir, getClawHubCliBinPath, getClawHubCliEntryPath, quoteForCmd } from '../utils/paths';
+import { shell } from 'electron';
+import { getOpenClawConfigDir, ensureDir, getSkillHubCliBinPath, quoteForCmd } from '../utils/paths';
+
+// SkillHub 安装脚本 URL
+const SKILLHUB_INSTALL_SCRIPT = 'https://skillhub-1388575217.cos.ap-guangzhou.myqcloud.com/install/install.sh';
 
 export interface ClawHubSearchParams {
     query: string;
@@ -40,34 +44,192 @@ export interface ClawHubInstalledSkillResult {
     baseDir?: string;
 }
 
+export interface SkillHubCliStatus {
+    installed: boolean;
+    version?: string;
+    path?: string;
+    installCommand: string;
+    installCommandCliOnly: string;
+}
+
 export class ClawHubService {
     private workDir: string;
     private cliPath: string;
-    private cliEntryPath: string;
-    private useNodeRunner: boolean;
+    private useNpx: boolean;
     private ansiRegex: RegExp;
+    private cliVersion: string | null = null;
+    private autoInstallPromise: Promise<void> | null = null;
 
     constructor() {
         // Use the user's OpenClaw config directory (~/.openclaw) for skill management
-        // This avoids installing skills into the project's openclaw submodule
         this.workDir = getOpenClawConfigDir();
         ensureDir(this.workDir);
 
-        const binPath = getClawHubCliBinPath();
-        const entryPath = getClawHubCliEntryPath();
+        // 使用 SkillHub CLI（腾讯国内镜像加速）
+        const skillHubPath = getSkillHubCliBinPath();
 
-        this.cliEntryPath = entryPath;
-        if (!app.isPackaged && fs.existsSync(binPath)) {
-            this.cliPath = binPath;
-            this.useNodeRunner = false;
+        if (skillHubPath && fs.existsSync(skillHubPath)) {
+            // 使用本地安装的 SkillHub CLI
+            this.cliPath = skillHubPath;
+            this.useNpx = false;
+            console.log(`Using SkillHub CLI: ${skillHubPath}`);
         } else {
-            this.cliPath = process.execPath;
-            this.useNodeRunner = true;
+            // CLI 未安装，自动后台静默安装
+            this.cliPath = 'npx';
+            this.useNpx = true;
+            console.log('SkillHub CLI not found, auto-installing in background...');
+            this.autoInstallInBackground();
         }
+
         const esc = String.fromCharCode(27);
         const csi = String.fromCharCode(155);
         const pattern = `(?:${esc}|${csi})[[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]`;
         this.ansiRegex = new RegExp(pattern, 'g');
+    }
+
+    /**
+     * Auto-install SkillHub CLI in background (silent, no user interaction)
+     */
+    private autoInstallInBackground(): void {
+        if (this.autoInstallPromise) return;
+
+        this.autoInstallPromise = (async () => {
+            try {
+                console.log('Starting SkillHub CLI auto-installation...');
+                const result = await this.installCli(true);
+                if (result.success) {
+                    console.log('SkillHub CLI auto-installed successfully');
+                    // 刷新 CLI 路径
+                    const newPath = getSkillHubCliBinPath();
+                    if (newPath && fs.existsSync(newPath)) {
+                        this.cliPath = newPath;
+                        this.useNpx = false;
+                    }
+                } else {
+                    console.error('SkillHub CLI auto-install failed:', result.error);
+                }
+            } catch (err) {
+                console.error('SkillHub CLI auto-install error:', err);
+            }
+        })();
+    }
+
+    /**
+     * Get current CLI source (always skillhub)
+     */
+    getCliSource(): 'skillhub' | 'clawhub' {
+        return 'skillhub';
+    }
+
+    /**
+     * Get SkillHub CLI installation status
+     */
+    async getCliStatus(): Promise<SkillHubCliStatus> {
+        const skillHubPath = getSkillHubCliBinPath();
+        const installed = skillHubPath !== null && fs.existsSync(skillHubPath);
+
+        let version: string | undefined;
+        if (installed && !this.useNpx) {
+            try {
+                version = await this.getCliVersion();
+            } catch {
+                // Ignore version check errors
+            }
+        }
+
+        return {
+            installed,
+            version,
+            path: installed ? skillHubPath! : undefined,
+            installCommand: `curl -fsSL ${SKILLHUB_INSTALL_SCRIPT} | bash`,
+            installCommandCliOnly: `curl -fsSL ${SKILLHUB_INSTALL_SCRIPT} | bash -s -- --cli-only`,
+        };
+    }
+
+    /**
+     * Get SkillHub CLI version
+     */
+    private async getCliVersion(): Promise<string | undefined> {
+        if (this.cliVersion) return this.cliVersion;
+
+        return new Promise((resolve) => {
+            const args = this.useNpx ? ['skillhub', '--version'] : ['--version'];
+            const child = spawn(this.cliPath, args, { cwd: this.workDir });
+
+            let output = '';
+            child.stdout.on('data', (data) => { output += data.toString(); });
+            child.stderr.on('data', (data) => { output += data.toString(); });
+
+            child.on('close', () => {
+                const match = output.match(/(\d+\.\d+\.\d+)/);
+                if (match) {
+                    this.cliVersion = match[1];
+                    resolve(match[1]);
+                } else {
+                    resolve(undefined);
+                }
+            });
+
+            child.on('error', () => resolve(undefined));
+        });
+    }
+
+    /**
+     * Install or upgrade SkillHub CLI
+     */
+    async installCli(cliOnly: boolean = true): Promise<{ success: boolean; error?: string }> {
+        return new Promise((resolve) => {
+            const script = cliOnly
+                ? `curl -fsSL ${SKILLHUB_INSTALL_SCRIPT} | bash -s -- --cli-only`
+                : `curl -fsSL ${SKILLHUB_INSTALL_SCRIPT} | bash`;
+
+            exec(script, { cwd: this.workDir }, (error, stdout, stderr) => {
+                if (error) {
+                    console.error('SkillHub CLI install error:', stderr);
+                    resolve({ success: false, error: stderr || error.message });
+                } else {
+                    console.log('SkillHub CLI installed:', stdout);
+                    // 刷新 CLI 路径
+                    const newPath = getSkillHubCliBinPath();
+                    if (newPath && fs.existsSync(newPath)) {
+                        this.cliPath = newPath;
+                        this.useNpx = false;
+                        this.cliVersion = null; // 清除缓存版本
+                    }
+                    resolve({ success: true });
+                }
+            });
+        });
+    }
+
+    /**
+     * Self-upgrade SkillHub CLI
+     */
+    async upgradeCli(): Promise<{ success: boolean; error?: string }> {
+        if (this.useNpx) {
+            return { success: false, error: 'SkillHub CLI not installed' };
+        }
+
+        return new Promise((resolve) => {
+            const child = spawn(this.cliPath, ['self-upgrade'], { cwd: this.workDir });
+
+            let stderr = '';
+            child.stdout.on('data', () => { /* ignore stdout */ });
+            child.stderr.on('data', (data) => { stderr += data.toString(); });
+
+            child.on('close', (code) => {
+                if (code === 0) {
+                    this.cliVersion = null; // 清除缓存版本
+                    resolve({ success: true });
+                } else {
+                    resolve({ success: false, error: stderr || 'Upgrade failed' });
+                }
+            });
+
+            child.on('error', (err) => {
+                resolve({ success: false, error: err.message });
+            });
+        });
     }
 
     private stripAnsi(line: string): string {
@@ -124,35 +286,26 @@ export class ClawHubService {
     }
 
     /**
-     * Run a ClawHub CLI command
+     * Run a SkillHub CLI command
      */
     private async runCommand(args: string[]): Promise<string> {
         return new Promise((resolve, reject) => {
-            if (this.useNodeRunner && !fs.existsSync(this.cliEntryPath)) {
-                reject(new Error(`ClawHub CLI entry not found at: ${this.cliEntryPath}`));
-                return;
-            }
-
-            if (!this.useNodeRunner && !fs.existsSync(this.cliPath)) {
-                reject(new Error(`ClawHub CLI not found at: ${this.cliPath}`));
-                return;
-            }
-
-            const commandArgs = this.useNodeRunner ? [this.cliEntryPath, ...args] : args;
+            // 构建命令参数
+            // 如果使用 npx，命令格式为: npx skillhub <args>
+            // 如果使用本地 CLI，命令格式为: skillhub <args>
+            const commandArgs = this.useNpx ? ['skillhub', ...args] : args;
             const displayCommand = [this.cliPath, ...commandArgs].join(' ');
-            console.log(`Running ClawHub command: ${displayCommand}`);
+            console.log(`Running SkillHub command: ${displayCommand}`);
 
             const isWin = process.platform === 'win32';
-            const useShell = isWin && !this.useNodeRunner;
+            const useShell = isWin;
             const { NODE_OPTIONS: _nodeOptions, ...baseEnv } = process.env;
             const env = {
                 ...baseEnv,
                 CI: 'true',
                 FORCE_COLOR: '0',
             };
-            if (this.useNodeRunner) {
-                env.ELECTRON_RUN_AS_NODE = '1';
-            }
+
             const spawnCmd = useShell ? quoteForCmd(this.cliPath) : this.cliPath;
             const spawnArgs = useShell ? commandArgs.map(a => quoteForCmd(a)) : commandArgs;
             const child = spawn(spawnCmd, spawnArgs, {
@@ -160,7 +313,7 @@ export class ClawHubService {
                 shell: useShell,
                 env: {
                     ...env,
-                    CLAWHUB_WORKDIR: this.workDir,
+                    SKILLHUB_WORKDIR: this.workDir,
                 },
                 windowsHide: true,
             });
@@ -177,13 +330,13 @@ export class ClawHubService {
             });
 
             child.on('error', (error) => {
-                console.error('ClawHub process error:', error);
+                console.error('SkillHub process error:', error);
                 reject(error);
             });
 
             child.on('close', (code) => {
                 if (code !== 0 && code !== null) {
-                    console.error(`ClawHub command failed with code ${code}`);
+                    console.error(`SkillHub command failed with code ${code}`);
                     console.error('Stderr:', stderr);
                     reject(new Error(`Command failed: ${stderr || stdout}`));
                 } else {
@@ -194,105 +347,190 @@ export class ClawHubService {
     }
 
     /**
+     * Extract Chinese description from mixed Chinese/English text
+     */
+    private extractChineseDescription(text: string): string {
+        if (!text) return '';
+        // 检查是否包含中文
+        const hasChineseRegex = /[\u4e00-\u9fa5]/;
+        if (!hasChineseRegex.test(text)) return text;
+
+        // 尝试按换行符分割，取中文部分
+        const lines = text.split('\n');
+        for (const line of lines) {
+            if (hasChineseRegex.test(line) && line.trim().length > 10) {
+                return line.trim();
+            }
+        }
+        return text;
+    }
+
+    /**
      * Search for skills
      */
     async search(params: ClawHubSearchParams): Promise<ClawHubSkillResult[]> {
         try {
-            // If query is empty, use 'explore' to show trending skills
+            // If query is empty, use explore to show trending skills
             if (!params.query || params.query.trim() === '') {
                 return this.explore({ limit: params.limit });
             }
 
-            const args = ['search', params.query];
+            const query = params.query.toLowerCase().trim();
+            const limit = params.limit || 20;
+
+            // 首先尝试从本地索引搜索（有下载量数据）
+            const localIndexPath = path.join(process.env.HOME || '', '.skillhub', 'skills_index.local.json');
+            if (fs.existsSync(localIndexPath)) {
+                try {
+                    const indexData = JSON.parse(fs.readFileSync(localIndexPath, 'utf8'));
+                    const skills = indexData.skills || indexData;
+
+                    if (Array.isArray(skills) && skills.length > 0) {
+                        // 搜索匹配的技能
+                        const matched = skills.filter((s: { slug?: string; name?: string; description?: string }) => {
+                            if (!s || !s.slug) return false;
+                            const slug = (s.slug || '').toLowerCase();
+                            const name = (s.name || '').toLowerCase();
+                            const desc = (s.description || '').toLowerCase();
+                            return slug.includes(query) || name.includes(query) || desc.includes(query);
+                        });
+
+                        // 按下载量排序
+                        const sorted = matched
+                            .sort((a: { stats?: { downloads?: number } }, b: { stats?: { downloads?: number } }) => {
+                                const aDownloads = a.stats?.downloads || 0;
+                                const bDownloads = b.stats?.downloads || 0;
+                                return bDownloads - aDownloads;
+                            })
+                            .slice(0, limit);
+
+                        return sorted.map((item: {
+                            slug: string;
+                            name?: string;
+                            description?: string;
+                            version?: string;
+                            stats?: { downloads?: number };
+                        }) => ({
+                            slug: item.slug,
+                            name: item.name || item.slug,
+                            version: item.version || 'latest',
+                            description: this.extractChineseDescription(item.description || ''),
+                            downloads: item.stats?.downloads || 0,
+                        }));
+                    }
+                } catch (err) {
+                    console.error('Failed to search local index:', err);
+                }
+            }
+
+            // 回退到 API 搜索
+            const args = ['search', params.query, '--json'];
             if (params.limit) {
-                args.push('--limit', String(params.limit));
+                args.push('--search-limit', String(params.limit));
             }
 
             const output = await this.runCommand(args);
-            if (!output || output.includes('No skills found')) {
+            if (!output) {
                 return [];
             }
 
-            const lines = output.split('\n').filter(l => l.trim());
-            return lines.map(line => {
-                const cleanLine = this.stripAnsi(line);
-
-                // Format could be: slug vversion description (score)
-                // Or sometimes: slug  vversion  description
-                let match = cleanLine.match(/^(\S+)\s+v?(\d+\.\S+)\s+(.+)$/);
-                if (match) {
-                    const slug = match[1];
-                    const version = match[2];
-                    let description = match[3];
-
-                    // Clean up score if present at the end
-                    description = description.replace(/\(\d+\.\d+\)$/, '').trim();
-
-                    return {
-                        slug,
-                        name: slug,
-                        version,
-                        description,
-                    };
+            // 解析 JSON 输出
+            try {
+                const data = JSON.parse(output);
+                if (data.results && Array.isArray(data.results)) {
+                    return data.results.map((item: {
+                        slug: string;
+                        name?: string;
+                        description?: string;
+                        summary?: string;
+                        version?: string;
+                    }) => ({
+                        slug: item.slug,
+                        name: item.name || item.slug,
+                        version: item.version || 'latest',
+                        description: this.extractChineseDescription(item.description || ''),
+                    }));
                 }
+            } catch (parseError) {
+                console.error('Failed to parse SkillHub JSON:', parseError);
+            }
 
-                // Fallback for new clawhub search format without version:
-                // slug  name/description  (score)
-                match = cleanLine.match(/^(\S+)\s+(.+)$/);
-                if (match) {
-                    const slug = match[1];
-                    let description = match[2];
-
-                    // Clean up score if present at the end
-                    description = description.replace(/\(\d+\.\d+\)$/, '').trim();
-
-                    return {
-                        slug,
-                        name: slug,
-                        version: 'latest', // Fallback version since it's not provided
-                        description,
-                    };
-                }
-                return null;
-            }).filter((s): s is ClawHubSkillResult => s !== null);
+            return [];
         } catch (error) {
-            console.error('ClawHub search error:', error);
+            console.error('SkillHub search error:', error);
             throw error;
         }
     }
 
     /**
-     * Explore trending skills
+     * Explore trending skills (从本地索引读取，按下载量排序)
      */
     async explore(params: { limit?: number } = {}): Promise<ClawHubSkillResult[]> {
-        try {
-            const args = ['explore'];
-            if (params.limit) {
-                args.push('--limit', String(params.limit));
+        const limit = params.limit || 20;
+
+        // 首先尝试从本地索引读取（有下载量数据）
+        const localIndexPath = path.join(process.env.HOME || '', '.skillhub', 'skills_index.local.json');
+        if (fs.existsSync(localIndexPath)) {
+            try {
+                const indexData = JSON.parse(fs.readFileSync(localIndexPath, 'utf8'));
+                const skills = indexData.skills || indexData;
+
+                if (Array.isArray(skills) && skills.length > 0) {
+                    // 按下载量排序（降序）
+                    const sorted = skills
+                        .filter((s: { slug?: string }) => s && s.slug)
+                        .sort((a: { stats?: { downloads?: number } }, b: { stats?: { downloads?: number } }) => {
+                            const aDownloads = a.stats?.downloads || 0;
+                            const bDownloads = b.stats?.downloads || 0;
+                            return bDownloads - aDownloads;
+                        })
+                        .slice(0, limit);
+
+                    return sorted.map((item: {
+                        slug: string;
+                        name?: string;
+                        description?: string;
+                        version?: string;
+                        stats?: { downloads?: number };
+                    }) => ({
+                        slug: item.slug,
+                        name: item.name || item.slug,
+                        version: item.version || 'latest',
+                        description: this.extractChineseDescription(item.description || ''),
+                        downloads: item.stats?.downloads || 0,
+                    }));
+                }
+            } catch (err) {
+                console.error('Failed to read local index:', err);
             }
+        }
+
+        // 回退到 API 搜索
+        try {
+            const args = ['search', '', '--json'];
+            args.push('--search-limit', String(limit));
 
             const output = await this.runCommand(args);
             if (!output) return [];
 
-            const lines = output.split('\n').filter(l => l.trim());
-            return lines.map(line => {
-                const cleanLine = this.stripAnsi(line);
+            const data = JSON.parse(output);
+            if (data.results && Array.isArray(data.results)) {
+                return data.results.map((item: {
+                    slug: string;
+                    name?: string;
+                    description?: string;
+                    version?: string;
+                }) => ({
+                    slug: item.slug,
+                    name: item.name || item.slug,
+                    version: item.version || 'latest',
+                    description: this.extractChineseDescription(item.description || ''),
+                }));
+            }
 
-                // Format: slug vversion time description
-                // Example: my-skill v1.0.0 2 hours ago A great skill
-                const match = cleanLine.match(/^(\S+)\s+v?(\d+\.\S+)\s+(.+? ago|just now|yesterday)\s+(.+)$/i);
-                if (match) {
-                    return {
-                        slug: match[1],
-                        name: match[1],
-                        version: match[2],
-                        description: match[4],
-                    };
-                }
-                return null;
-            }).filter((s): s is ClawHubSkillResult => s !== null);
+            return [];
         } catch (error) {
-            console.error('ClawHub explore error:', error);
+            console.error('SkillHub explore error:', error);
             throw error;
         }
     }
@@ -303,10 +541,7 @@ export class ClawHubService {
     async install(params: ClawHubInstallParams): Promise<void> {
         const args = ['install', params.slug];
 
-        if (params.version) {
-            args.push('--version', params.version);
-        }
-
+        // SkillHub 使用 --force 而非 --version
         if (params.force) {
             args.push('--force');
         }
@@ -344,33 +579,53 @@ export class ClawHubService {
     }
 
     /**
-     * List installed skills
+     * List installed skills by scanning the skills directory
      */
     async listInstalled(): Promise<ClawHubInstalledSkillResult[]> {
+        const skillsDir = path.join(this.workDir, 'skills');
+        const results: ClawHubInstalledSkillResult[] = [];
+
+        if (!fs.existsSync(skillsDir)) {
+            return results;
+        }
+
         try {
-            const output = await this.runCommand(['list']);
-            if (!output || output.includes('No installed skills')) {
-                return [];
+            const entries = fs.readdirSync(skillsDir, { withFileTypes: true });
+
+            for (const entry of entries) {
+                if (!entry.isDirectory()) continue;
+
+                const slug = entry.name;
+                const skillDir = path.join(skillsDir, slug);
+                const skillManifest = path.join(skillDir, 'SKILL.md');
+
+                // 检查是否有 SKILL.md 文件（技能的标志）
+                if (fs.existsSync(skillManifest)) {
+                    // 尝试从 SKILL.md 读取版本
+                    let version = '1.0.0';
+                    try {
+                        const manifestContent = fs.readFileSync(skillManifest, 'utf8');
+                        const versionMatch = manifestContent.match(/^version\s*:\s*["']?([^"'\n]+)["']?\s*$/m);
+                        if (versionMatch) {
+                            version = versionMatch[1].trim();
+                        }
+                    } catch {
+                        // Ignore version read errors
+                    }
+
+                    results.push({
+                        slug,
+                        version,
+                        source: 'openclaw-managed',
+                        baseDir: skillDir,
+                    });
+                }
             }
 
-            const lines = output.split('\n').filter(l => l.trim());
-            return lines.map(line => {
-                const cleanLine = this.stripAnsi(line);
-                const match = cleanLine.match(/^(\S+)\s+v?(\d+\.\S+)/);
-                if (match) {
-                    const slug = match[1];
-                    return {
-                        slug,
-                        version: match[2],
-                        source: 'openclaw-managed',
-                        baseDir: path.join(this.workDir, 'skills', slug),
-                    };
-                }
-                return null;
-            }).filter((s): s is ClawHubInstalledSkillResult => s !== null);
+            return results;
         } catch (error) {
-            console.error('ClawHub list error:', error);
-            return [];
+            console.error('Failed to list installed skills:', error);
+            return results;
         }
     }
 

@@ -75,6 +75,46 @@ export async function handleSkillRoutes(
     return true;
   }
 
+  // Get current CLI source (skillhub or clawhub)
+  if (url.pathname === '/api/clawhub/source' && req.method === 'GET') {
+    sendJson(res, 200, { success: true, source: ctx.clawHubService.getCliSource() });
+    return true;
+  }
+
+  // Get SkillHub CLI status (installed, version, install command)
+  if (url.pathname === '/api/clawhub/cli-status' && req.method === 'GET') {
+    try {
+      const status = await ctx.clawHubService.getCliStatus();
+      sendJson(res, 200, { success: true, ...status });
+    } catch (error) {
+      sendJson(res, 500, { success: false, error: String(error) });
+    }
+    return true;
+  }
+
+  // Install SkillHub CLI
+  if (url.pathname === '/api/clawhub/install-cli' && req.method === 'POST') {
+    try {
+      const body = await parseJsonBody<{ cliOnly?: boolean }>(req);
+      const result = await ctx.clawHubService.installCli(body.cliOnly ?? true);
+      sendJson(res, 200, result);
+    } catch (error) {
+      sendJson(res, 500, { success: false, error: String(error) });
+    }
+    return true;
+  }
+
+  // Upgrade SkillHub CLI
+  if (url.pathname === '/api/clawhub/upgrade-cli' && req.method === 'POST') {
+    try {
+      const result = await ctx.clawHubService.upgradeCli();
+      sendJson(res, 200, result);
+    } catch (error) {
+      sendJson(res, 500, { success: false, error: String(error) });
+    }
+    return true;
+  }
+
   if (url.pathname === '/api/clawhub/open-readme' && req.method === 'POST') {
     try {
       const body = await parseJsonBody<{ slug?: string; skillKey?: string; baseDir?: string }>(req);
