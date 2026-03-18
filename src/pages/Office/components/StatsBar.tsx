@@ -19,7 +19,7 @@ interface StatItem {
 export function StatsBar({ stats, className = '' }: StatsBarProps) {
   const items: StatItem[] = [
     { label: 'Agents', value: stats.totalAgents, icon: '👾' },
-    { label: 'Active', value: stats.activeAgents, icon: '⚡' },
+    { label: '活动', value: stats.activeAgents, icon: '⚡' },
     { label: 'Rooms', value: stats.totalWorkspaces, icon: '🏠' },
     { label: 'Actions', value: stats.totalActions, icon: '🔧' },
   ];

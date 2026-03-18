@@ -132,27 +132,28 @@ export const DEFAULT_LAYOUT: OfficeLayout = {
     // === 工作区角落装饰 ===
     { uid: 'f-plant-3', type: 'PLANT', col: 9, row: 3 },
     { uid: 'f-plant-4', type: 'PLANT_2', col: 1, row: 3 },
-    { uid: 'f-bin-1', type: 'BIN', col: 1, row: 15 },
+    { uid: 'f-bin-1', type: 'BIN', col: 1, row: 12 },
     
     // === 休息区 - 沙发围绕咖啡桌 ===
-    { uid: 'f-coffee-table', type: 'COFFEE_TABLE', col: 4, row: 20 },
-    { uid: 'f-sofa-1', type: 'SOFA_SIDE', col: 3, row: 20 },
-    { uid: 'f-sofa-2', type: 'SOFA_BACK', col: 4, row: 22 },
-    { uid: 'f-sofa-3', type: 'SOFA_FRONT', col: 4, row: 19 },
-    { uid: 'f-sofa-4', type: 'SOFA_SIDE:left', col: 6, row: 20 },
+    { uid: 'f-coffee-table', type: 'COFFEE_TABLE', col: 5, row: 22 },
+    { uid: 'f-sofa-1', type: 'SOFA_SIDE', col: 4, row: 22 },
+    { uid: 'f-sofa-2', type: 'SOFA_BACK', col: 5, row: 24 },
+    { uid: 'f-sofa-3', type: 'SOFA_FRONT', col: 5, row: 21 },
+    { uid: 'f-sofa-4', type: 'SOFA_SIDE:left', col: 7, row: 22 },
     // 咖啡桌上的咖啡
-    { uid: 'f-coffee-1', type: 'COFFEE', col: 4, row: 21 },
+    { uid: 'f-coffee-1', type: 'COFFEE', col: 5, row: 23 },
     
     // === 休息区墙面装饰 ===
     { uid: 'f-painting-1', type: 'SMALL_PAINTING', col: 2, row: 17 },
-    { uid: 'f-painting-2', type: 'LARGE_PAINTING', col: 4, row: 17 },
-    { uid: 'f-painting-3', type: 'SMALL_PAINTING_2', col: 8, row: 17 },
+    { uid: 'f-painting-2', type: 'LARGE_PAINTING', col: 7, row: 17 },
+    { uid: 'f-painting-3', type: 'SMALL_PAINTING_2', col: 9, row: 17 },
     
     // === 休闲区装饰 ===
     { uid: 'f-table-1', type: 'SMALL_TABLE_SIDE', col: 1, row: 24 },
     { uid: 'f-coffee-2', type: 'COFFEE', col: 1, row: 25 },
     { uid: 'f-table-2', type: 'SMALL_TABLE_FRONT', col: 8, row: 25 },
-    { uid: 'f-plant-5', type: 'PLANT_2', col: 9, row: 24 },
+    { uid: 'f-plant-5', type: 'PLANT_2', col: 1, row: 25 },
+    { uid: 'f-bin-2', type: 'BIN', col: 9, row: 19 },
   ],
 };
 

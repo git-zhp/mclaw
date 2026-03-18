@@ -50,7 +50,7 @@ export function OfficePanel() {
         <div className="flex items-center gap-2">
           <h2 className="text-sm font-bold text-white font-mono flex items-center gap-1">
             <span className="text-green-400">{'>'}</span>
-            <span>Agent Office</span>
+            <span>虚拟办公室</span>
           </h2>
         </div>
 
@@ -61,7 +61,7 @@ export function OfficePanel() {
             <span className="text-gray-300">
               {activeCount}/{totalCount}
             </span>
-            <span className="text-gray-500">active</span>
+            <span className="text-gray-500">活动</span>
           </div>
 
           {/* 关闭按钮 */}

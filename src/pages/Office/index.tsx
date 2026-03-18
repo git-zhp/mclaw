@@ -164,7 +164,7 @@ export default function Office() {
         <div className="flex items-center gap-3">
           <h1 className="text-base font-bold text-white font-mono flex items-center gap-1.5">
             <span className="text-green-400">{'>'}</span>
-            <span>Agent Office</span>
+            <span>虚拟办公室</span>
           </h1>
         </div>
 

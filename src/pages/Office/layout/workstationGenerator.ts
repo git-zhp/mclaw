@@ -91,12 +91,13 @@ export const DYN_SEAT_PREFIX = 'dyn-seat-';
 
 /** 顶部标准工位数量 */
 const TOP_WORKSTATION_COUNT = 2;
+const DEFAULT_FOUR_PERSON_SEATING_COUNT = 2;
 
 /**
  * 根据需求数量生成动态工位家具
  * 布局策略：
  * 1. 顶部放置2个标准工位（desk+PC+chair），容纳2个agent
- * 2. 下方放置四人坐席，每套容纳4个agent，按需增加
+ * 2. 下方默认放置2套四人坐席，每套容纳4个agent，不足时继续追加
  * 
  * @param count 需要的工位数量
  * @param staticFurniture 已有的静态家具（用于碰撞检测）
@@ -106,7 +107,9 @@ export function generateWorkstations(
   count: number,
   staticFurniture: PlacedFurniture[],
 ): PlacedFurniture[] {
-  if (count <= 0) return [];
+  const requestedCount = Math.max(0, count);
+  const minDefaultSeats = TOP_WORKSTATION_COUNT + (DEFAULT_FOUR_PERSON_SEATING_COUNT * FOUR_PERSON_SEATING.seats.length);
+  const targetSeatCount = Math.max(requestedCount, minDefaultSeats);
 
   // 计算静态家具占用的瓦片
   const occupied = computeOccupiedTiles(staticFurniture);
@@ -125,13 +128,13 @@ export function generateWorkstations(
 
   // === 第二阶段：下方放置四人坐席 ===
   let seatingIndex = 0;
-  // 四人坐席从 Row 16 开始（标准工位占用 Row 12-15），紧贴标准工位下方
+  // 四人坐席紧贴标准工位下方开始放置
   let seatingRow = WORK_AREA.minRow + STANDARD_WORKSTATION.totalHeight;
   
-  while (seatsCreated < count) {
+  while (seatsCreated < targetSeatCount) {
     // 检查是否还有空间放置四人坐席
     if (seatingRow + FOUR_PERSON_SEATING.totalHeight - 1 > WORK_AREA.maxRow) {
-      console.warn(`[Office] No more space for four-person seatings, created ${seatsCreated}/${count} seats`);
+      console.warn(`[Office] No more space for four-person seatings, created ${seatsCreated}/${targetSeatCount} seats`);
       break;
     }
     
@@ -149,10 +152,10 @@ export function generateWorkstations(
     
     seatsCreated += 4;
     seatingIndex++;
-    seatingRow += FOUR_PERSON_SEATING.totalHeight + 1; // 间距1行
+    seatingRow += FOUR_PERSON_SEATING.totalHeight;
   }
 
-  console.log(`[Office] Generated ${seatsCreated} seats (${TOP_WORKSTATION_COUNT} standard + ${seatingIndex * 4} four-person) for ${count} agents`);
+  console.log(`[Office] Generated ${seatsCreated} seats (${TOP_WORKSTATION_COUNT} standard + ${seatingIndex * 4} four-person) for ${requestedCount} agents`);
   return result;
 }
 
