@@ -78,7 +78,7 @@ export interface OfficeAssets {
 
 // ── Constants ───────────────────────────────────────────────────────
 
-const ASSET_BASE_PATH = '/assets/office';
+const ASSET_BASE_PATH = `${import.meta.env.BASE_URL}assets/office`;
 const CHARACTER_COUNT = 6;
 const FLOOR_COUNT = 9; // floor_0 to floor_8
 

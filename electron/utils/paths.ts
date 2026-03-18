@@ -170,10 +170,31 @@ export function getSkillHubCliBinPath(): string | null {
 }
 
 /**
+ * Get bundled SkillHub CLI script path (from node_modules)
+ */
+export function getBundledSkillHubPath(): string | null {
+  // Try to find the bundled skillhub script in node_modules
+  const candidates = [
+    // Production (inside asar) or Development
+    join(app.getAppPath(), 'node_modules', 'skillhub', 'dist', 'index.js'),
+    // Development fallback (relative to this file)
+    join(__dirname, '../../node_modules/skillhub/dist/index.js'),
+  ];
+
+  for (const path of candidates) {
+    if (existsSync(path)) {
+      return path;
+    }
+  }
+  
+  return null;
+}
+
+/**
  * Check if SkillHub CLI is available
  */
 export function isSkillHubCliAvailable(): boolean {
-  return getSkillHubCliBinPath() !== null;
+  return getSkillHubCliBinPath() !== null || getBundledSkillHubPath() !== null;
 }
 
 /**

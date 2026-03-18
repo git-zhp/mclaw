@@ -87,6 +87,7 @@
         "installTimeoutError": "インストールがタイムアウトしました。SkillHubでZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
         "searchRateLimitError": "検索リクエストの制限を超過しました。SkillHubで検索してZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
         "installRateLimitError": "インストールリクエストの制限を超過しました。SkillHubからZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
+        "unknownError": "リクエストに失敗しました。ネットワークを確認して、しばらくしてから再試行してください。",
         "fetchTimeoutError": "スキルリストの取得がタイムアウトしました。ネットワークを確認してください。",
         "fetchRateLimitError": "スキルリスト取得のリクエスト制限を超過しました。後でお試しください。",
         "noBatchEnableTargets": "表示中のスキルはすべて有効です。",

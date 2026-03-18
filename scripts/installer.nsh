@@ -118,16 +118,20 @@
 
   ; Ask user if they want to completely remove all user data
   MessageBox MB_YESNO|MB_ICONQUESTION \
-    "Do you want to completely remove all MClaw user data?$\r$\n$\r$\nThis will delete:$\r$\n  • .openclaw folder (configuration & skills)$\r$\n  • AppData\Local\clawx (local app data)$\r$\n  • AppData\Roaming\clawx (roaming app data)$\r$\n$\r$\nSelect 'No' to keep your data for future reinstallation." \
+    "Do you want to completely remove all MClaw user data?$\r$\n$\r$\nThis will delete:$\r$\n  • .openclaw folder (configuration & skills)$\r$\n  • AppData\Local\clawx (local app data)$\r$\n  • AppData\Roaming\clawx (roaming app data)$\r$\n  • AppData\Local\openclaw (OpenClaw background processes)$\r$\n$\r$\nSelect 'No' to keep your data for future reinstallation." \
     /SD IDNO IDYES _cu_removeData IDNO _cu_skipRemove
 
   _cu_removeData:
-    ; Kill any lingering ClawX processes to release file locks on electron-store
-    ; JSON files (settings.json, clawx-providers.json, window-state.json, etc.)
+    ; Kill any lingering ClawX and openclaw processes to release file locks
     ${nsProcess::FindProcess} "${APP_EXECUTABLE_FILENAME}" $R0
     ${if} $R0 == 0
       ${nsProcess::KillProcess} "${APP_EXECUTABLE_FILENAME}" $R0
     ${endIf}
+    
+    ; Try to kill openclaw processes (node.exe running openclaw)
+    nsExec::ExecToStack 'taskkill /F /IM "openclaw.exe" /T'
+    nsExec::ExecToStack 'taskkill /F /IM "openclaw-gateway.exe" /T'
+    
     ${nsProcess::Unload}
 
     ; Wait for processes to fully exit and release file handles
@@ -137,6 +141,7 @@
     RMDir /r "$PROFILE\.openclaw"
     RMDir /r "$LOCALAPPDATA\clawx"
     RMDir /r "$APPDATA\clawx"
+    RMDir /r "$LOCALAPPDATA\openclaw"
 
     ; --- Retry: if directories still exist (locked files), wait and try again ---
     ; Check .openclaw
@@ -168,6 +173,16 @@
         Pop $0
         Pop $1
     _cu_roamingDone:
+    
+    ; Check AppData\Local\openclaw
+    IfFileExists "$LOCALAPPDATA\openclaw\*.*" 0 _cu_openclawLocalDone
+      Sleep 3000
+      RMDir /r "$LOCALAPPDATA\openclaw"
+      IfFileExists "$LOCALAPPDATA\openclaw\*.*" 0 _cu_openclawLocalDone
+        nsExec::ExecToStack 'cmd.exe /c rd /s /q "$LOCALAPPDATA\openclaw"'
+        Pop $0
+        Pop $1
+    _cu_openclawLocalDone:
 
     ; --- Final check: warn user if any directories could not be removed ---
     StrCpy $R3 ""
@@ -177,6 +192,8 @@
       StrCpy $R3 "$R3$\r$\n  • $LOCALAPPDATA\clawx"
     IfFileExists "$APPDATA\clawx\*.*" 0 +2
       StrCpy $R3 "$R3$\r$\n  • $APPDATA\clawx"
+    IfFileExists "$LOCALAPPDATA\openclaw\*.*" 0 +2
+      StrCpy $R3 "$R3$\r$\n  • $LOCALAPPDATA\openclaw"
     StrCmp $R3 "" _cu_cleanupOk
       MessageBox MB_OK|MB_ICONEXCLAMATION \
         "Some data directories could not be removed (files may be in use):$\r$\n$R3$\r$\n$\r$\nPlease delete them manually after restarting your computer."
@@ -198,6 +215,7 @@
     RMDir /r "$R2\.openclaw"
     RMDir /r "$R2\AppData\Local\clawx"
     RMDir /r "$R2\AppData\Roaming\clawx"
+    RMDir /r "$R2\AppData\Local\openclaw"
 
   _cu_enumNext:
     IntOp $R0 $R0 + 1

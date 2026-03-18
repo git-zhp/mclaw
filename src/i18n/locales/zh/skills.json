@@ -87,6 +87,7 @@
         "installTimeoutError": "安装超时，请检查网络。您也可在 SkillHub 下载该技能压缩包，解压到 \"{{path}}\"",
         "searchRateLimitError": "搜索请求过于频繁。您也可访问 SkillHub 搜索并下载压缩包，解压到 \"{{path}}\"",
         "installRateLimitError": "安装请求过于频繁。您也可在 SkillHub 下载该技能压缩包，解压到 \"{{path}}\"",
+        "unknownError": "请求失败，请检查网络或稍后重试。",
         "fetchTimeoutError": "获取技能列表超时，请检查网络。",
         "fetchRateLimitError": "获取技能列表请求过于频繁，请稍后再试。",
         "noBatchEnableTargets": "当前可见技能都已启用。",

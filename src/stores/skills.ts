@@ -54,7 +54,7 @@ function mapErrorCodeToSkillErrorKey(
         ? 'installRateLimitError'
         : 'fetchRateLimitError';
   }
-  return 'rateLimitError';
+  return 'unknownError';
 }
 
 interface SkillsState {

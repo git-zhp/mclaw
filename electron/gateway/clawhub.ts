@@ -7,7 +7,7 @@ import { spawn, exec } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { shell } from 'electron';
-import { getOpenClawConfigDir, ensureDir, getSkillHubCliBinPath, quoteForCmd } from '../utils/paths';
+import { getOpenClawConfigDir, ensureDir, getSkillHubCliBinPath, getBundledSkillHubPath, quoteForCmd } from '../utils/paths';
 
 // SkillHub 安装脚本 URL
 const SKILLHUB_INSTALL_SCRIPT = 'https://skillhub-1388575217.cos.ap-guangzhou.myqcloud.com/install/install.sh';
@@ -55,6 +55,7 @@ export interface SkillHubCliStatus {
 export class ClawHubService {
     private workDir: string;
     private cliPath: string;
+    private cliScriptArgs: string[] = [];
     private useNpx: boolean;
     private ansiRegex: RegExp;
     private cliVersion: string | null = null;
@@ -66,19 +67,33 @@ export class ClawHubService {
         ensureDir(this.workDir);
 
         // 使用 SkillHub CLI（腾讯国内镜像加速）
+        const bundledPath = getBundledSkillHubPath();
         const skillHubPath = getSkillHubCliBinPath();
 
-        if (skillHubPath && fs.existsSync(skillHubPath)) {
+        if (bundledPath && fs.existsSync(bundledPath)) {
+            // 优先使用打包内置的 SkillHub CLI
+            // 使用 Electron 主进程本身 (Node环境) 来运行 bundled script
+            this.cliPath = process.execPath;
+            this.cliScriptArgs = [bundledPath];
+            this.useNpx = false;
+            console.log(`Using Bundled SkillHub CLI: ${bundledPath}`);
+        } else if (skillHubPath && fs.existsSync(skillHubPath)) {
             // 使用本地安装的 SkillHub CLI
             this.cliPath = skillHubPath;
+            this.cliScriptArgs = [];
             this.useNpx = false;
-            console.log(`Using SkillHub CLI: ${skillHubPath}`);
+            console.log(`Using Local SkillHub CLI: ${skillHubPath}`);
         } else {
             // CLI 未安装，自动后台静默安装
             this.cliPath = 'npx';
+            this.cliScriptArgs = [];
             this.useNpx = true;
-            console.log('SkillHub CLI not found, auto-installing in background...');
-            this.autoInstallInBackground();
+            if (process.platform === 'win32') {
+                console.log('SkillHub CLI not found, using npx fallback on Windows');
+            } else {
+                console.log('SkillHub CLI not found, auto-installing in background...');
+                this.autoInstallInBackground();
+            }
         }
 
         const esc = String.fromCharCode(27);
@@ -125,11 +140,21 @@ export class ClawHubService {
      * Get SkillHub CLI installation status
      */
     async getCliStatus(): Promise<SkillHubCliStatus> {
+        const bundledPath = getBundledSkillHubPath();
         const skillHubPath = getSkillHubCliBinPath();
-        const installed = skillHubPath !== null && fs.existsSync(skillHubPath);
+        
+        const isBundled = !!bundledPath && fs.existsSync(bundledPath);
+        const isLocal = !!skillHubPath && fs.existsSync(skillHubPath);
+        
+        // If bundled or local exists, we consider it installed (ignoring npx check for speed)
+        const installedFromNpx = (!isBundled && !isLocal && this.useNpx)
+            ? await this.isNpxSkillhubAvailable()
+            : false;
+            
+        const installed = isBundled || isLocal || installedFromNpx;
 
         let version: string | undefined;
-        if (installed && !this.useNpx) {
+        if (installed) {
             try {
                 version = await this.getCliVersion();
             } catch {
@@ -137,13 +162,33 @@ export class ClawHubService {
             }
         }
 
+        let pathStr: string | undefined;
+        if (isBundled) pathStr = 'Bundled (Internal)';
+        else if (isLocal) pathStr = skillHubPath!;
+        else if (installedFromNpx) pathStr = 'npx -y skillhub';
+
         return {
             installed,
             version,
-            path: installed ? skillHubPath! : undefined,
-            installCommand: `curl -fsSL ${SKILLHUB_INSTALL_SCRIPT} | bash`,
-            installCommandCliOnly: `curl -fsSL ${SKILLHUB_INSTALL_SCRIPT} | bash -s -- --cli-only`,
+            path: pathStr,
+            installCommand: process.platform === 'win32'
+                ? 'npx -y skillhub --help'
+                : `curl -fsSL ${SKILLHUB_INSTALL_SCRIPT} | bash`,
+            installCommandCliOnly: process.platform === 'win32'
+                ? 'npx -y skillhub --help'
+                : `curl -fsSL ${SKILLHUB_INSTALL_SCRIPT} | bash -s -- --cli-only`,
         };
+    }
+
+    private async isNpxSkillhubAvailable(): Promise<boolean> {
+        return new Promise((resolve) => {
+            const child = spawn('npx', ['-y', 'skillhub', '--version'], {
+                cwd: this.workDir,
+                windowsHide: true,
+            });
+            child.on('close', (code) => resolve(code === 0));
+            child.on('error', () => resolve(false));
+        });
     }
 
     /**
@@ -153,8 +198,16 @@ export class ClawHubService {
         if (this.cliVersion) return this.cliVersion;
 
         return new Promise((resolve) => {
-            const args = this.useNpx ? ['skillhub', '--version'] : ['--version'];
-            const child = spawn(this.cliPath, args, { cwd: this.workDir });
+            const args = this.useNpx 
+                ? ['-y', 'skillhub', '--version'] 
+                : [...this.cliScriptArgs, '--version'];
+            
+            const env = { ...process.env };
+            if (this.cliPath === process.execPath) {
+                env.ELECTRON_RUN_AS_NODE = '1';
+            }
+
+            const child = spawn(this.cliPath, args, { cwd: this.workDir, env });
 
             let output = '';
             child.stdout.on('data', (data) => { output += data.toString(); });
@@ -178,6 +231,24 @@ export class ClawHubService {
      * Install or upgrade SkillHub CLI
      */
     async installCli(cliOnly: boolean = true): Promise<{ success: boolean; error?: string }> {
+        // If bundled, return success immediately
+        const bundledPath = getBundledSkillHubPath();
+        if (bundledPath && fs.existsSync(bundledPath)) {
+            console.log('Using bundled SkillHub CLI, skipping install.');
+            return { success: true };
+        }
+
+        if (process.platform === 'win32') {
+            const available = await this.isNpxSkillhubAvailable();
+            if (available) {
+                this.cliPath = 'npx';
+                this.useNpx = true;
+                this.cliVersion = null;
+                return { success: true };
+            }
+            return { success: false, error: 'npx skillhub is unavailable in current environment' };
+        }
+
         return new Promise((resolve) => {
             const script = cliOnly
                 ? `curl -fsSL ${SKILLHUB_INSTALL_SCRIPT} | bash -s -- --cli-only`
@@ -210,6 +281,10 @@ export class ClawHubService {
             return { success: false, error: 'SkillHub CLI not installed' };
         }
 
+        if (this.cliPath === process.execPath) {
+             return { success: false, error: 'Cannot upgrade bundled CLI. Please update the application.' };
+        }
+
         return new Promise((resolve) => {
             const child = spawn(this.cliPath, ['self-upgrade'], { cwd: this.workDir });
 
@@ -234,6 +309,36 @@ export class ClawHubService {
 
     private stripAnsi(line: string): string {
         return line.replace(this.ansiRegex, '').trim();
+    }
+
+    private parseSkillHubSearchOutput(output: string): ClawHubSkillResult[] {
+        const lines = output
+            .split(/\r?\n/)
+            .map((line) => this.stripAnsi(line))
+            .filter((line) => line.length > 0);
+        const results: ClawHubSkillResult[] = [];
+
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i];
+            const match = line.match(/^\[\d+\]\s+([^\s]+)/);
+            if (!match) continue;
+
+            const slug = match[1];
+            const descriptionLine = lines[i + 1] || '';
+            const descriptionMatch = descriptionLine.match(/⭐\s+[^ ]+\s+(.+)$/);
+            const description = descriptionMatch
+                ? this.extractChineseDescription(descriptionMatch[1].trim())
+                : '';
+
+            results.push({
+                slug,
+                name: slug,
+                version: 'latest',
+                description,
+            });
+        }
+
+        return results;
     }
 
     private extractFrontmatterName(skillManifestPath: string): string | null {
@@ -293,28 +398,33 @@ export class ClawHubService {
             // 构建命令参数
             // 如果使用 npx，命令格式为: npx skillhub <args>
             // 如果使用本地 CLI，命令格式为: skillhub <args>
-            const commandArgs = this.useNpx ? ['skillhub', ...args] : args;
+            const commandArgs = this.useNpx 
+                ? ['-y', 'skillhub', ...args] 
+                : [...this.cliScriptArgs, ...args];
+            
             const displayCommand = [this.cliPath, ...commandArgs].join(' ');
             console.log(`Running SkillHub command: ${displayCommand}`);
 
             const isWin = process.platform === 'win32';
-            const useShell = isWin;
+            const useShell = isWin && this.cliPath !== process.execPath;
             const { NODE_OPTIONS: _nodeOptions, ...baseEnv } = process.env;
-            const env = {
+            const env: NodeJS.ProcessEnv = {
                 ...baseEnv,
                 CI: 'true',
                 FORCE_COLOR: '0',
+                SKILLHUB_WORKDIR: this.workDir,
             };
+            
+            if (this.cliPath === process.execPath) {
+                env.ELECTRON_RUN_AS_NODE = '1';
+            }
 
             const spawnCmd = useShell ? quoteForCmd(this.cliPath) : this.cliPath;
             const spawnArgs = useShell ? commandArgs.map(a => quoteForCmd(a)) : commandArgs;
             const child = spawn(spawnCmd, spawnArgs, {
                 cwd: this.workDir,
                 shell: useShell,
-                env: {
-                    ...env,
-                    SKILLHUB_WORKDIR: this.workDir,
-                },
+                env,
                 windowsHide: true,
             });
 
@@ -424,9 +534,9 @@ export class ClawHubService {
             }
 
             // 回退到 API 搜索
-            const args = ['search', params.query, '--json'];
+            const args = ['search', params.query];
             if (params.limit) {
-                args.push('--search-limit', String(params.limit));
+                args.push('-l', String(params.limit));
             }
 
             const output = await this.runCommand(args);
@@ -451,11 +561,10 @@ export class ClawHubService {
                         description: this.extractChineseDescription(item.description || ''),
                     }));
                 }
-            } catch (parseError) {
-                console.error('Failed to parse SkillHub JSON:', parseError);
+                return [];
+            } catch {
+                return this.parseSkillHubSearchOutput(output);
             }
-
-            return [];
         } catch (error) {
             console.error('SkillHub search error:', error);
             throw error;
@@ -507,31 +616,34 @@ export class ClawHubService {
 
         // 回退到 API 搜索
         try {
-            const args = ['search', '', '--json'];
-            args.push('--search-limit', String(limit));
+            const args = ['search', 'agent', '-l', String(limit)];
 
             const output = await this.runCommand(args);
             if (!output) return [];
 
-            const data = JSON.parse(output);
-            if (data.results && Array.isArray(data.results)) {
-                return data.results.map((item: {
-                    slug: string;
-                    name?: string;
-                    description?: string;
-                    version?: string;
-                }) => ({
-                    slug: item.slug,
-                    name: item.name || item.slug,
-                    version: item.version || 'latest',
-                    description: this.extractChineseDescription(item.description || ''),
-                }));
+            try {
+                const data = JSON.parse(output);
+                if (data.results && Array.isArray(data.results)) {
+                    return data.results.map((item: {
+                        slug: string;
+                        name?: string;
+                        description?: string;
+                        version?: string;
+                    }) => ({
+                        slug: item.slug,
+                        name: item.name || item.slug,
+                        version: item.version || 'latest',
+                        description: this.extractChineseDescription(item.description || ''),
+                    }));
+                }
+            } catch {
+                return this.parseSkillHubSearchOutput(output);
             }
 
             return [];
         } catch (error) {
             console.error('SkillHub explore error:', error);
-            throw error;
+            return [];
         }
     }
 

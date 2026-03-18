@@ -87,6 +87,7 @@
         "installTimeoutError": "Installation timed out, check network. You can also download the ZIP from SkillHub and extract it to \"{{path}}\"",
         "searchRateLimitError": "Search rate limit exceeded. You can also search on SkillHub, download the ZIP, and extract it to \"{{path}}\"",
         "installRateLimitError": "Installation rate limit exceeded. You can also download the ZIP from SkillHub and extract it to \"{{path}}\"",
+        "unknownError": "Request failed. Please check your network and try again later.",
         "fetchTimeoutError": "Fetching skills timed out, please check your network connection.",
         "fetchRateLimitError": "Fetching skills rate limit exceeded, please try again later.",
         "noBatchEnableTargets": "All visible skills are already enabled.",
