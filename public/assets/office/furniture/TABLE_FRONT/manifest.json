@@ -1,0 +1,14 @@
+{
+  "id": "TABLE_FRONT",
+  "name": "Table",
+  "category": "desks",
+  "type": "asset",
+  "file": "TABLE_FRONT.png",
+  "canPlaceOnWalls": false,
+  "canPlaceOnSurfaces": false,
+  "backgroundTiles": 1,
+  "width": 48,
+  "height": 64,
+  "footprintW": 3,
+  "footprintH": 4
+}

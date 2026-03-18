@@ -36,6 +36,7 @@ interface SettingsState {
   // UI State
   sidebarCollapsed: boolean;
   devModeUnlocked: boolean;
+  officePanelOpen: boolean;
 
   // Setup
   setupComplete: boolean;
@@ -59,6 +60,8 @@ interface SettingsState {
   setAutoDownloadUpdate: (value: boolean) => void;
   setSidebarCollapsed: (value: boolean) => void;
   setDevModeUnlocked: (value: boolean) => void;
+  setOfficePanelOpen: (open: boolean) => void;
+  toggleOfficePanel: () => void;
   markSetupComplete: () => void;
   resetSettings: () => void;
 }
@@ -81,6 +84,7 @@ const defaultSettings = {
   autoDownloadUpdate: false,
   sidebarCollapsed: false,
   devModeUnlocked: false,
+  officePanelOpen: true,
   setupComplete: false,
 };
 
@@ -151,6 +155,8 @@ export const useSettingsStore = create<SettingsState>()(
       setAutoCheckUpdate: (autoCheckUpdate) => set({ autoCheckUpdate }),
       setAutoDownloadUpdate: (autoDownloadUpdate) => set({ autoDownloadUpdate }),
       setSidebarCollapsed: (sidebarCollapsed) => set({ sidebarCollapsed }),
+      setOfficePanelOpen: (officePanelOpen) => set({ officePanelOpen }),
+      toggleOfficePanel: () => set((state) => ({ officePanelOpen: !state.officePanelOpen })),
       setDevModeUnlocked: (devModeUnlocked) => {
         set({ devModeUnlocked });
         void hostApiFetch('/api/settings/devModeUnlocked', {

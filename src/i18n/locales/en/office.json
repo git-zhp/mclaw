@@ -1,0 +1,37 @@
+{
+  "title": "Agent Office",
+  "description": "Pixel office - Real-time visualization of your AI agents' working status",
+  "gatewayWarning": "Gateway is not running, agent status may not update in real-time",
+  "panel": {
+    "details": "Details",
+    "activityLog": "Activity Log",
+    "selectHint": "Click a character or room to view details"
+  },
+  "agentPanel": {
+    "model": "Model",
+    "status": "Status",
+    "working": "Working",
+    "idle": "Idle",
+    "channels": "Channels",
+    "workspace": "Workspace",
+    "currentRoom": "Current Room",
+    "currentFile": "Current File",
+    "none": "None"
+  },
+  "roomPanel": {
+    "path": "Directory Path",
+    "actionCount": "Action Count",
+    "color": "Room Color"
+  },
+  "activityLog": {
+    "title": "Activity Log",
+    "empty": "No activity yet",
+    "noMatch": "No matching records",
+    "clearFilter": "Clear Filter"
+  },
+  "controls": {
+    "zoomIn": "Zoom In",
+    "zoomOut": "Zoom Out",
+    "reset": "Reset"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "title": "智能体办公室",
+  "description": "像素风办公室 - 实时可视化您的 AI 智能体工作状态",
+  "gatewayWarning": "Gateway 未运行，智能体状态可能不会实时更新",
+  "panel": {
+    "details": "详情",
+    "activityLog": "活动日志",
+    "selectHint": "点击角色或房间查看详情"
+  },
+  "agentPanel": {
+    "model": "模型",
+    "status": "状态",
+    "working": "工作中",
+    "idle": "空闲",
+    "channels": "关联频道",
+    "workspace": "工作目录",
+    "currentRoom": "当前房间",
+    "currentFile": "当前文件",
+    "none": "无"
+  },
+  "roomPanel": {
+    "path": "目录路径",
+    "actionCount": "操作次数",
+    "color": "房间颜色"
+  },
+  "activityLog": {
+    "title": "活动日志",
+    "empty": "暂无活动记录",
+    "noMatch": "没有匹配的记录",
+    "clearFilter": "清除筛选"
+  },
+  "controls": {
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "reset": "重置"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "id": "WHITEBOARD",
+  "name": "Whiteboard",
+  "category": "wall",
+  "type": "asset",
+  "file": "WHITEBOARD.png",
+  "canPlaceOnWalls": true,
+  "canPlaceOnSurfaces": false,
+  "backgroundTiles": 0,
+  "width": 32,
+  "height": 32,
+  "footprintW": 2,
+  "footprintH": 2
+}

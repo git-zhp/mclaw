@@ -1,0 +1,14 @@
+{
+  "id": "DOUBLE_BOOKSHELF",
+  "name": "Double Bookshelf",
+  "category": "wall",
+  "type": "asset",
+  "file": "DOUBLE_BOOKSHELF.png",
+  "canPlaceOnWalls": true,
+  "canPlaceOnSurfaces": false,
+  "backgroundTiles": 0,
+  "width": 32,
+  "height": 32,
+  "footprintW": 2,
+  "footprintH": 2
+}

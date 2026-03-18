@@ -1,0 +1,37 @@
+{
+  "title": "エージェントオフィス",
+  "description": "ピクセルオフィス - AIエージェントの作業状況をリアルタイムで可視化",
+  "gatewayWarning": "Gatewayが実行されていないため、エージェントのステータスがリアルタイムで更新されない場合があります",
+  "panel": {
+    "details": "詳細",
+    "activityLog": "アクティビティログ",
+    "selectHint": "キャラクターまたは部屋をクリックして詳細を表示"
+  },
+  "agentPanel": {
+    "model": "モデル",
+    "status": "ステータス",
+    "working": "作業中",
+    "idle": "アイドル",
+    "channels": "チャンネル",
+    "workspace": "ワークスペース",
+    "currentRoom": "現在の部屋",
+    "currentFile": "現在のファイル",
+    "none": "なし"
+  },
+  "roomPanel": {
+    "path": "ディレクトリパス",
+    "actionCount": "アクション数",
+    "color": "部屋の色"
+  },
+  "activityLog": {
+    "title": "アクティビティログ",
+    "empty": "アクティビティはまだありません",
+    "noMatch": "一致するレコードがありません",
+    "clearFilter": "フィルタをクリア"
+  },
+  "controls": {
+    "zoomIn": "ズームイン",
+    "zoomOut": "ズームアウト",
+    "reset": "リセット"
+  }
+}

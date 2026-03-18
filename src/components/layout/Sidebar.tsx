@@ -114,6 +114,8 @@ function getAgentIdFromSessionKey(sessionKey: string): string {
 export function Sidebar() {
   const sidebarCollapsed = useSettingsStore((state) => state.sidebarCollapsed);
   const setSidebarCollapsed = useSettingsStore((state) => state.setSidebarCollapsed);
+  const officePanelOpen = useSettingsStore((state) => state.officePanelOpen);
+  const toggleOfficePanel = useSettingsStore((state) => state.toggleOfficePanel);
 
   const sessions = useChatStore((s) => s.sessions);
   const currentSessionKey = useChatStore((s) => s.currentSessionKey);
@@ -212,7 +214,6 @@ export function Sidebar() {
     { to: '/channels', icon: <Network className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.channels') },
     { to: '/skills', icon: <Puzzle className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.skills') },
     { to: '/cron', icon: <Clock className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.cronTasks') },
-    { to: '/office', icon: <Monitor className="h-[18px] w-[18px]" strokeWidth={2} />, label: 'Agent Office' },
   ];
 
   return (
@@ -273,6 +274,24 @@ export function Sidebar() {
             collapsed={sidebarCollapsed}
           />
         ))}
+
+        {/* Office toggle button */}
+        <button
+          onClick={() => toggleOfficePanel()}
+          className={cn(
+            'flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[14px] font-medium transition-colors',
+            'hover:bg-black/5 dark:hover:bg-white/5',
+            officePanelOpen
+              ? 'bg-black/5 dark:bg-white/10 text-foreground'
+              : 'text-foreground/80',
+            sidebarCollapsed && 'justify-center px-0'
+          )}
+        >
+          <div className={cn("flex shrink-0 items-center justify-center", officePanelOpen ? "text-foreground" : "text-muted-foreground")}>
+            <Monitor className="h-[18px] w-[18px]" strokeWidth={2} />
+          </div>
+          {!sidebarCollapsed && <span className="flex-1 text-left overflow-hidden text-ellipsis whitespace-nowrap">Agent Office</span>}
+        </button>
       </nav>
 
       {/* Session list — below Settings, only when expanded */}
