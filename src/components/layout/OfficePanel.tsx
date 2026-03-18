@@ -75,7 +75,7 @@ export function OfficePanel() {
         </div>
       </header>
 
-      {/* Canvas 区域 */}
+      {/* Canvas 区域 - 最大化显示空间 */}
       <div className="flex-1 min-h-0 relative">
         <PixelOffice
           gameState={gameState}
@@ -83,22 +83,18 @@ export function OfficePanel() {
         />
       </div>
 
-      {/* 底部迷你活动日志 */}
-      <div className="h-[120px] flex-shrink-0 border-t border-gray-800/50 bg-gray-900/50 overflow-hidden">
-        <div className="h-full overflow-y-auto">
-          {recentLogs.length > 0 ? (
+      {/* 底部迷你活动日志 - 仅在有活动时显示 */}
+      {recentLogs.length > 0 && (
+        <div className="max-h-[100px] flex-shrink-0 border-t border-gray-800/50 bg-gray-900/50 overflow-hidden">
+          <div className="h-full overflow-y-auto">
             <div className="py-1">
               {recentLogs.map((log) => (
                 <MiniLogEntry key={log.id} log={log} />
               ))}
             </div>
-          ) : (
-            <div className="h-full flex items-center justify-center text-gray-600 text-xs font-mono">
-              No activity yet
-            </div>
-          )}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

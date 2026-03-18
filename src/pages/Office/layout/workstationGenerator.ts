@@ -74,12 +74,12 @@ export const FOUR_PERSON_SEATING: FourPersonSeating = {
   ],
 };
 
-/** 工作区边界（左侧房间） */
+/** 工作区边界（竖向布局 - 上方工作区） */
 export const WORK_AREA = {
   minCol: 2,
   maxCol: 8,
-  minRow: 12,
-  maxRow: 20,  // 扩展到 row 20 以容纳四人坐席
+  minRow: 5,
+  maxRow: 15,  // 工作区从 Row 5 到 Row 15
 };
 
 /** 动态工位 UID 前缀 */

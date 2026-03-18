@@ -27,7 +27,7 @@ export interface PixelOfficeProps {
   onAgentHover?: (agentId: string | null, screenPos?: { x: number; y: number }) => void;
   /** 额外 CSS 类 */
   className?: string;
-  /** 紧凑模式：隐藏操作提示和角色计数 */
+  /** 紧凑模式：隐藏操作提示和角色计数，增大缩放比例 */
   compact?: boolean;
 }
 
@@ -115,21 +115,23 @@ export const PixelOffice = React.forwardRef<PixelOfficeHandle, PixelOfficeProps>
           }
           gameState.setFurnitureImages(furnitureImages);
 
-          // Bug 1 修复：计算自适配缩放让整个办公室恰好填充视口
+          // 计算自适配缩放让整个办公室恰好填充视口
           const layout = gameState.layout;
           const mapWidth = layout.cols * TILE_SIZE;
           const mapHeight = layout.rows * TILE_SIZE;
-
+          
           const containerEl = containerRef.current;
           if (containerEl) {
             const rect = containerEl.getBoundingClientRect();
             const viewW = rect.width;
             const viewH = rect.height;
             if (viewW > 0 && viewH > 0) {
-              const fitZoom = Math.min(viewW / mapWidth, viewH / mapHeight) * 0.85; // 留15%边距
+              // compact 模式下使用更大的缩放因子，减少空白区域
+              const fillFactor = compact ? 0.98 : 0.92;
+              const fitZoom = Math.min(viewW / mapWidth, viewH / mapHeight) * fillFactor;
               const clampedZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, fitZoom));
               gameState.setZoom(clampedZoom);
-
+          
               // 居中相机
               gameState.cameraX = (mapWidth * clampedZoom - viewW) / 2;
               gameState.cameraY = (mapHeight * clampedZoom - viewH) / 2;
