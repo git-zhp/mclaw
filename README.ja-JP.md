@@ -166,6 +166,7 @@ MClawには、Electron、OpenClaw Gateway、またはTelegramなどのチャネ�
 - プロキシ設定を保存すると、Electronのネットワーク設定が即座に再適用され、ゲートウェイが自動的に再起動されます。
 - MClawはTelegramが有効な場合、プロキシをOpenClawのTelegramチャネル設定にも同期します。
 - **設定 → 詳細 → 開発者** では **OpenClaw Doctor** を実行でき、`openclaw doctor --json` の診断出力をアプリ内で確認できます。
+- Windows のパッケージ版では、同梱された `openclaw` CLI/TUI は端末入力を安定させるため、同梱の `node.exe` エントリーポイント経由で実行されます。
 
 ---
 
