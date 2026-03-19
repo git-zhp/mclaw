@@ -41,7 +41,7 @@ function resolveUvBin(): { bin: string; source: 'bundled' | 'path' | 'bundled-fa
 
   // Dev mode or missing bundled binary — check system PATH
   const found = findUvInPathSync();
-  if (found) return { bin: 'uv', source: 'path' };
+  if (found) return { bin: found, source: 'path' };
 
   if (existsSync(bundled)) {
     return { bin: bundled, source: 'bundled-fallback' };
@@ -50,13 +50,46 @@ function resolveUvBin(): { bin: string; source: 'bundled' | 'path' | 'bundled-fa
   return { bin: 'uv', source: 'path' };
 }
 
-function findUvInPathSync(): boolean {
+function findUvInPathSync(): string | null {
   try {
-    const cmd = process.platform === 'win32' ? 'where.exe uv' : 'which uv';
-    execSync(cmd, { stdio: 'ignore', timeout: 5000, windowsHide: true });
-    return true;
+    if (process.platform === 'win32') {
+      const output = execSync('where.exe uv', {
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 5000,
+        windowsHide: true,
+      })
+        .toString()
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+
+      for (const candidate of output) {
+        if (!existsSync(candidate)) continue;
+        try {
+          execSync(`"${candidate}" --version`, {
+            stdio: 'ignore',
+            timeout: 5000,
+            windowsHide: true,
+          });
+          return candidate;
+        } catch {
+          continue;
+        }
+      }
+      return null;
+    }
+
+    const output = execSync('which uv', {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+      windowsHide: true,
+    })
+      .toString()
+      .trim();
+    if (!output || !existsSync(output)) return null;
+    return output;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -68,7 +101,7 @@ export async function checkUvInstalled(): Promise<boolean> {
   if (source === 'bundled' || source === 'bundled-fallback') {
     return existsSync(bin);
   }
-  return findUvInPathSync();
+  return existsSync(bin);
 }
 
 /**

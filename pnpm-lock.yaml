@@ -118,7 +118,7 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1
       electron:
-        specifier: ^40.6.0
+        specifier: 40.6.0
         version: 40.6.0
       electron-builder:
         specifier: ^26.8.1

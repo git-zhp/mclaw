@@ -5,7 +5,7 @@
 import { app } from 'electron';
 import { join } from 'path';
 import { homedir } from 'os';
-import { existsSync, mkdirSync, readFileSync, realpathSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, readdirSync } from 'fs';
 import { logger } from './logger';
 
 export {
@@ -173,20 +173,46 @@ export function getSkillHubCliBinPath(): string | null {
  * Get bundled SkillHub CLI script path (from node_modules)
  */
 export function getBundledSkillHubPath(): string | null {
-  // Try to find the bundled skillhub script in node_modules
+  const appPath = app.getAppPath();
+
+  // Try common locations first (npm-style + dev fallback)
   const candidates = [
-    // Production (inside asar) or Development
-    join(app.getAppPath(), 'node_modules', 'skillhub', 'dist', 'index.js'),
-    // Development fallback (relative to this file)
+    join(process.resourcesPath, 'skillhub', 'index.js'),
+    join(appPath, 'node_modules', 'skillhub', 'dist', 'index.js'),
+    join(appPath, 'node_modules', 'skillhub', 'bin', 'skillhub.js'),
     join(__dirname, '../../node_modules/skillhub/dist/index.js'),
+    join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', 'skillhub', 'dist', 'index.js'),
+    join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', 'skillhub', 'bin', 'skillhub.js'),
   ];
 
-  for (const path of candidates) {
-    if (existsSync(path)) {
-      return path;
+  for (const candidate of candidates) {
+    if (existsSync(candidate)) {
+      return candidate;
     }
   }
-  
+
+  // pnpm layout fallback: node_modules/.pnpm/skillhub@.../node_modules/skillhub/dist/index.js
+  const pnpmDirs = [
+    join(appPath, 'node_modules', '.pnpm'),
+    join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '.pnpm'),
+  ];
+  for (const pnpmDir of pnpmDirs) {
+    if (!existsSync(pnpmDir)) continue;
+    try {
+      const entries = readdirSync(pnpmDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        if (!entry.name.startsWith('skillhub@')) continue;
+        const distPath = join(pnpmDir, entry.name, 'node_modules', 'skillhub', 'dist', 'index.js');
+        if (existsSync(distPath)) return distPath;
+        const binPath = join(pnpmDir, entry.name, 'node_modules', 'skillhub', 'bin', 'skillhub.js');
+        if (existsSync(binPath)) return binPath;
+      }
+    } catch {
+      continue;
+    }
+  }
+
   return null;
 }
 

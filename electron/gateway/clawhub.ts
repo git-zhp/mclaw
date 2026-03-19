@@ -5,6 +5,8 @@
  */
 import { spawn, exec } from 'child_process';
 import fs from 'fs';
+import https from 'https';
+import { URL } from 'url';
 import path from 'path';
 import { shell } from 'electron';
 import { getOpenClawConfigDir, ensureDir, getSkillHubCliBinPath, getBundledSkillHubPath, quoteForCmd } from '../utils/paths';
@@ -100,6 +102,55 @@ export class ClawHubService {
         const csi = String.fromCharCode(155);
         const pattern = `(?:${esc}|${csi})[[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]`;
         this.ansiRegex = new RegExp(pattern, 'g');
+    }
+
+    /**
+     * Perform an HTTP GET request using Node's native https module.
+     * Returns parsed JSON body, throwing on non-0 code or network error.
+     */
+    private httpGet<T = unknown>(apiUrl: string, pathSeg: string, params: Record<string, string | number>): Promise<T> {
+        const base = apiUrl.replace(/\/$/, '');
+        const query = new URLSearchParams(
+            Object.fromEntries(
+                Object.entries(params).map(([k, v]) => [k, String(v)])
+            )
+        ).toString();
+        const url = `${base}${pathSeg}?${query}`;
+        console.log(`[SkillHub HTTP] GET ${url}`);
+
+        return new Promise((resolve, reject) => {
+            const target = new URL(url);
+            const opts = {
+                hostname: target.hostname,
+                port: target.port || 443,
+                path: target.pathname + target.search,
+                method: 'GET',
+                headers: { 'User-Agent': 'MClaw/1.0', 'Accept': 'application/json' },
+            };
+            const req = https.request(url, opts, (res) => {
+                if (res.statusCode !== 200) {
+                    reject(new Error(`HTTP ${res.statusCode}`));
+                    return;
+                }
+                let body = '';
+                res.on('data', (c) => { body += c; });
+                res.on('end', () => {
+                    try {
+                        const parsed = JSON.parse(body) as { code?: number; results?: T; data?: { skills?: T } };
+                        if (parsed.code !== undefined && parsed.code !== 0) {
+                            reject(new Error(`API error code: ${parsed.code}`));
+                            return;
+                        }
+                        resolve((parsed.results ?? parsed.data?.skills ?? []) as T);
+                    } catch {
+                        reject(new Error(`JSON parse error: ${body.slice(0, 200)}`));
+                    }
+                });
+            });
+            req.on('error', reject);
+            req.setTimeout(15000, () => { req.destroy(); reject(new Error('Request timeout')); });
+            req.end();
+        });
     }
 
     /**
@@ -394,66 +445,87 @@ export class ClawHubService {
      * Run a SkillHub CLI command
      */
     private async runCommand(args: string[]): Promise<string> {
-        return new Promise((resolve, reject) => {
-            // 构建命令参数
-            // 如果使用 npx，命令格式为: npx skillhub <args>
-            // 如果使用本地 CLI，命令格式为: skillhub <args>
-            const commandArgs = this.useNpx 
-                ? ['-y', 'skillhub', ...args] 
-                : [...this.cliScriptArgs, ...args];
-            
-            const displayCommand = [this.cliPath, ...commandArgs].join(' ');
-            console.log(`Running SkillHub command: ${displayCommand}`);
+        const commandArgs = this.useNpx
+            ? ['-y', 'skillhub', ...args]
+            : [...this.cliScriptArgs, ...args];
+        const displayCommand = [this.cliPath, ...commandArgs].join(' ');
+        console.log(`Running SkillHub command: ${displayCommand}`);
 
-            const isWin = process.platform === 'win32';
-            const useShell = isWin && this.cliPath !== process.execPath;
-            const { NODE_OPTIONS: _nodeOptions, ...baseEnv } = process.env;
-            const env: NodeJS.ProcessEnv = {
-                ...baseEnv,
-                CI: 'true',
-                FORCE_COLOR: '0',
-                SKILLHUB_WORKDIR: this.workDir,
-            };
-            
-            if (this.cliPath === process.execPath) {
-                env.ELECTRON_RUN_AS_NODE = '1';
-            }
+        const runOnce = async (apiBaseUrl?: string): Promise<string> => {
+            return await new Promise((resolve, reject) => {
+                const isWin = process.platform === 'win32';
+                const useShell = isWin && this.cliPath !== process.execPath;
+                const { NODE_OPTIONS: _nodeOptions, ...baseEnv } = process.env;
+                const env: NodeJS.ProcessEnv = {
+                    ...baseEnv,
+                    CI: 'true',
+                    FORCE_COLOR: '0',
+                    SKILLHUB_WORKDIR: this.workDir,
+                };
 
-            const spawnCmd = useShell ? quoteForCmd(this.cliPath) : this.cliPath;
-            const spawnArgs = useShell ? commandArgs.map(a => quoteForCmd(a)) : commandArgs;
-            const child = spawn(spawnCmd, spawnArgs, {
-                cwd: this.workDir,
-                shell: useShell,
-                env,
-                windowsHide: true,
-            });
-
-            let stdout = '';
-            let stderr = '';
-
-            child.stdout.on('data', (data) => {
-                stdout += data.toString();
-            });
-
-            child.stderr.on('data', (data) => {
-                stderr += data.toString();
-            });
-
-            child.on('error', (error) => {
-                console.error('SkillHub process error:', error);
-                reject(error);
-            });
-
-            child.on('close', (code) => {
-                if (code !== 0 && code !== null) {
-                    console.error(`SkillHub command failed with code ${code}`);
-                    console.error('Stderr:', stderr);
-                    reject(new Error(`Command failed: ${stderr || stdout}`));
-                } else {
-                    resolve(stdout.trim());
+                if (apiBaseUrl) {
+                    env.SKILLHUB_API_URL = apiBaseUrl;
+                    console.log(`Running SkillHub with API base: ${apiBaseUrl}`);
                 }
+
+                if (this.cliPath === process.execPath) {
+                    env.ELECTRON_RUN_AS_NODE = '1';
+                }
+
+                const spawnCmd = useShell ? quoteForCmd(this.cliPath) : this.cliPath;
+                const spawnArgs = useShell ? commandArgs.map(a => quoteForCmd(a)) : commandArgs;
+                const child = spawn(spawnCmd, spawnArgs, {
+                    cwd: this.workDir,
+                    shell: useShell,
+                    env,
+                    windowsHide: true,
+                });
+
+                let stdout = '';
+                let stderr = '';
+
+                child.stdout.on('data', (data) => {
+                    stdout += data.toString();
+                });
+
+                child.stderr.on('data', (data) => {
+                    stderr += data.toString();
+                });
+
+                child.on('error', (error) => {
+                    console.error('SkillHub process error:', error);
+                    reject(error);
+                });
+
+                child.on('close', (code) => {
+                    if (code !== 0 && code !== null) {
+                        console.error(`SkillHub command failed with code ${code}`);
+                        console.error('Stderr:', stderr);
+                        reject(new Error(`Command failed: ${stderr || stdout}`));
+                    } else {
+                        resolve(stdout.trim());
+                    }
+                });
             });
-        });
+        };
+
+        const apiCandidates = process.env.SKILLHUB_API_URL
+            ? [process.env.SKILLHUB_API_URL]
+            : ['https://lightmake.site/api', 'https://skills.palebluedot.live/api'];
+
+        let lastError: unknown = null;
+        for (const apiBaseUrl of apiCandidates) {
+            try {
+                return await runOnce(apiBaseUrl);
+            } catch (error) {
+                lastError = error;
+            }
+        }
+
+        if (lastError) {
+            throw lastError;
+        }
+        return await runOnce();
     }
 
     /**
@@ -533,38 +605,28 @@ export class ClawHubService {
                 }
             }
 
-            // 回退到 API 搜索
-            const args = ['search', params.query];
-            if (params.limit) {
-                args.push('-l', String(params.limit));
-            }
-
-            const output = await this.runCommand(args);
-            if (!output) {
-                return [];
-            }
-
-            // 解析 JSON 输出
-            try {
-                const data = JSON.parse(output);
-                if (data.results && Array.isArray(data.results)) {
-                    return data.results.map((item: {
-                        slug: string;
-                        name?: string;
-                        description?: string;
-                        summary?: string;
-                        version?: string;
-                    }) => ({
+            // 回退到 API 搜索（优先 HTTP 直连，绕过 CLI 子进程）
+            const apiBases = process.env.SKILLHUB_API_URL
+                ? [process.env.SKILLHUB_API_URL]
+                : ['https://lightmake.site/api', 'https://skills.palebluedot.live/api'];
+            for (const apiBase of apiBases) {
+                try {
+                    const raw = await this.httpGet<Array<{
+                        slug: string; name?: string; description?: string;
+                        summary?: string; version?: string; stats?: { downloads?: number };
+                    }>>(apiBase, '/skills', { q: params.query, limit: params.limit || 20, page: 1, sort: 'downloads' });
+                    return raw.map((item) => ({
                         slug: item.slug,
                         name: item.name || item.slug,
                         version: item.version || 'latest',
                         description: this.extractChineseDescription(item.description || ''),
+                        downloads: item.stats?.downloads || 0,
                     }));
+                } catch (apiErr) {
+                    console.warn(`[SkillHub] HTTP search failed for ${apiBase}:`, apiErr);
                 }
-                return [];
-            } catch {
-                return this.parseSkillHubSearchOutput(output);
             }
+            return [];
         } catch (error) {
             console.error('SkillHub search error:', error);
             throw error;
@@ -614,37 +676,28 @@ export class ClawHubService {
             }
         }
 
-        // 回退到 API 搜索
-        try {
-            const args = ['search', 'agent', '-l', String(limit)];
-
-            const output = await this.runCommand(args);
-            if (!output) return [];
-
+        // HTTP 直连（绕过 CLI 子进程）
+        const apiBases = process.env.SKILLHUB_API_URL
+            ? [process.env.SKILLHUB_API_URL]
+            : ['https://lightmake.site/api', 'https://skills.palebluedot.live/api'];
+        for (const apiBase of apiBases) {
             try {
-                const data = JSON.parse(output);
-                if (data.results && Array.isArray(data.results)) {
-                    return data.results.map((item: {
-                        slug: string;
-                        name?: string;
-                        description?: string;
-                        version?: string;
-                    }) => ({
-                        slug: item.slug,
-                        name: item.name || item.slug,
-                        version: item.version || 'latest',
-                        description: this.extractChineseDescription(item.description || ''),
-                    }));
-                }
-            } catch {
-                return this.parseSkillHubSearchOutput(output);
+                const raw = await this.httpGet<Array<{
+                    slug: string; name?: string; description?: string;
+                    version?: string; stats?: { downloads?: number };
+                }>>(apiBase, '/skills', { q: 'agent', limit, page: 1, sort: 'downloads' });
+                return raw.map((item) => ({
+                    slug: item.slug,
+                    name: item.name || item.slug,
+                    version: item.version || 'latest',
+                    description: this.extractChineseDescription(item.description || ''),
+                    downloads: item.stats?.downloads || 0,
+                }));
+            } catch (apiErr) {
+                console.warn(`[SkillHub] HTTP explore failed for ${apiBase}:`, apiErr);
             }
-
-            return [];
-        } catch (error) {
-            console.error('SkillHub explore error:', error);
-            return [];
         }
+        return [];
     }
 
     /**
