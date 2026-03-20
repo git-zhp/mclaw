@@ -4,6 +4,7 @@
  */
 
 import { create } from 'zustand';
+import { subscribeHostEvent } from '@/lib/host-events';
 import { OfficeGameState } from '@/pages/Office/engine/officeState';
 import { startWorking, stopWorking } from '@/pages/Office/engine/characters';
 import { initMatrixEffect } from '@/pages/Office/engine/matrixEffect';
@@ -87,9 +88,17 @@ interface OfficeState {
 // ── Subscription cleanup ─────────────────────────────────────────────
 
 let chatUnsubscribe: (() => void) | null = null;
+let backgroundUnsubscribers: Array<() => void> = [];
 let agentsUnsubscribe: (() => void) | null = null;
 let prevSendingState = false;
 let prevStreamingMessage: unknown = null;
+
+function getAgentIdFromSessionKey(sessionKey: string | undefined | null): string {
+  if (!sessionKey || typeof sessionKey !== 'string') return 'main';
+  if (!sessionKey.startsWith('agent:')) return 'main';
+  const parts = sessionKey.split(':');
+  return parts[1] || 'main';
+}
 
 // ── Store Implementation ─────────────────────────────────────────────
 
@@ -120,6 +129,99 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     if (gameState.tileMap.length === 0) {
       gameState.loadLayout();
     }
+
+    // --- 监听后台 Agent/渠道消息 ---
+    backgroundUnsubscribers.push(
+      subscribeHostEvent<{ method?: string; params?: Record<string, unknown> }>(
+        'gateway:notification',
+        (payload) => {
+          if (!payload || payload.method !== 'agent' || !payload.params) return;
+          const p = payload.params;
+          const data = (p.data && typeof p.data === 'object') ? (p.data as Record<string, unknown>) : {};
+          const sessionKey = (p.sessionKey ?? data.sessionKey) as string;
+          if (!sessionKey) return;
+          
+          const agentId = getAgentIdFromSessionKey(sessionKey);
+          import('./chat').then(({ useChatStore }) => {
+            if (agentId === useChatStore.getState().currentAgentId) return; // 交给 chatStore 处理
+            
+            const phase = data.phase ?? p.phase;
+            const officeStore = get();
+            
+            if (!gameState.getCharacter(agentId)) {
+              gameState.addCharacter(agentId, agentId);
+            }
+            
+            if (phase === 'completed' || phase === 'done' || phase === 'error' || phase === 'failed') {
+              officeStore.updateAgentActivity(agentId, false);
+              officeStore.resetProcessedTools();
+            } else if (phase === 'started') {
+              const ch = gameState.getCharacter(agentId);
+              if (ch) ch.isActive = true;
+            }
+          });
+        }
+      )
+    );
+
+    backgroundUnsubscribers.push(
+      subscribeHostEvent('gateway:chat-message', (data) => {
+        const chatData = data as Record<string, unknown>;
+        const payload = ('message' in chatData && typeof chatData.message === 'object')
+          ? chatData.message as Record<string, unknown>
+          : chatData;
+        
+        const sessionKey = (chatData.sessionKey ?? payload.sessionKey) as string;
+        if (!sessionKey) return;
+  
+        const agentId = getAgentIdFromSessionKey(sessionKey);
+        
+        import('./chat').then(({ useChatStore }) => {
+          if (agentId === useChatStore.getState().currentAgentId) return; // 交给 chatStore 处理
+          
+          const state = payload.state || chatData.state;
+          const officeStore = get();
+          
+          if (!gameState.getCharacter(agentId)) {
+            gameState.addCharacter(agentId, agentId);
+          }
+          
+          if (state === 'final' || state === 'error' || state === 'aborted' || payload.stopReason || payload.stop_reason) {
+            officeStore.updateAgentActivity(agentId, false);
+            officeStore.resetProcessedTools();
+            return;
+          }
+  
+          // 从原始 delta 提取 toolName (针对后台渠道消息)
+          let toolName = '';
+          if (Array.isArray(payload.tool_calls)) {
+            for (const tc of payload.tool_calls) {
+              if (tc.function && tc.function.name) {
+                toolName = tc.function.name;
+                break;
+              }
+            }
+          } else if (Array.isArray(payload.content)) {
+            for (const block of payload.content) {
+              if ((block.type === 'tool_use' || block.type === 'toolCall') && block.name) {
+                toolName = block.name;
+                break;
+              }
+            }
+          }
+  
+          if (toolName) {
+            const ch = gameState.getCharacter(agentId);
+            if (ch && ch.currentTool !== toolName) {
+              startWorking(ch, toolName, gameState.seats);
+              const toolInfo = getToolLabel(toolName);
+              gameState.showBubble(agentId, 'task', `${toolInfo.icon} ${toolInfo.label}`);
+            }
+          }
+        });
+      })
+    );
+    // --------------------------------
 
     // 动态导入 Chat Store 避免循环依赖
     import('./chat').then(({ useChatStore }) => {
@@ -186,6 +288,8 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   // ── cleanup ────────────────────────────────────────────────────────
 
   cleanup: () => {
+    backgroundUnsubscribers.forEach(unsub => unsub());
+    backgroundUnsubscribers = [];
     if (chatUnsubscribe) {
       chatUnsubscribe();
       chatUnsubscribe = null;

@@ -237,6 +237,18 @@ function renderCharacter(
     drawOutline(ctx, cached, drawX, drawY, zoom, alpha);
   }
 
+  // 绘制阴影（增加美感）
+  if (ch.state !== CharacterState.TYPE && !ch.matrixEffect) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+    ctx.beginPath();
+    const shadowW = 12 * zoom;
+    const shadowH = 4 * zoom;
+    const shadowX = Math.round(offsetX + ch.x * zoom);
+    const shadowY = Math.round(offsetY + ch.y * zoom);
+    ctx.ellipse(shadowX, shadowY, shadowW / 2, shadowH / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
   // 绘制角色
   ctx.drawImage(cached, drawX, drawY);
 }
@@ -523,9 +535,21 @@ function renderBubbles(
     ctx.fillStyle = bgColor;
     ctx.strokeStyle = borderColor;
     ctx.lineWidth = BUBBLE_BORDER_WIDTH;
+    
+    // 添加气泡阴影效果
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.15)';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 2;
+    
     ctx.beginPath();
     ctx.roundRect(bubbleX, bubbleY, bubbleWidth, bubbleHeight, 3);
     ctx.fill();
+    
+    // 移除阴影以绘制边框和文字
+    ctx.shadowColor = 'transparent';
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    
     ctx.stroke();
 
     // 绘制底部小三角指针

@@ -105,7 +105,6 @@ export function Models() {
         } else {
           dispatchFetch({ type: 'done', data: normalized });
         }
-        }
       } catch {
         if (usageFetchGenerationRef.current !== generation) return;
         if (attempt < usageFetchMaxAttempts) {
