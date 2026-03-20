@@ -317,8 +317,21 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     const { processedToolIds, workspaceRoots } = get();
 
     for (const { toolId, toolName, filePath } of toolUses) {
+      const ch = gameState.getCharacter(agentId);
+      if (!ch) continue;
+
       if (processedToolIds.has(toolId)) {
-        console.log(`[Office Store] Skipping already processed tool: ${toolId}`);
+        // 如果已经处理过，但现在有了新的 filePath，更新气泡和状态
+        if (filePath && ch.currentFilePath !== filePath && ch.currentTool === toolName) {
+          ch.currentFilePath = filePath;
+          const workspace = workspaceRoots[agentId] || '';
+          ch.area = extractRoomFromPath(filePath, workspace);
+          
+          const toolInfo = getToolLabel(toolName);
+          const bubbleText = `${toolInfo.icon} ${toolInfo.label}`;
+          const bubbleSubText = extractFileName(filePath);
+          gameState.showBubble(agentId, 'task', bubbleText, bubbleSubText ?? undefined);
+        }
         continue;
       }
 
@@ -326,43 +339,40 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       // 标记已处理
       processedToolIds.add(toolId);
 
-      const ch = gameState.getCharacter(agentId);
-      if (ch) {
-        // 设置当前工具，触发工作动画
-        startWorking(ch, toolName, gameState.seats);
+      // 设置当前工具，触发工作动画
+      startWorking(ch, toolName, gameState.seats);
 
-        // 设置文件路径
-        ch.currentFilePath = filePath;
+      // 设置文件路径
+      ch.currentFilePath = filePath;
 
-        // 从文件路径提取区域
-        const workspace = workspaceRoots[agentId] || '';
-        const room = filePath ? extractRoomFromPath(filePath, workspace) : 'root';
-        ch.area = room;
+      // 从文件路径提取区域
+      const workspace = workspaceRoots[agentId] || '';
+      const room = filePath ? extractRoomFromPath(filePath, workspace) : 'root';
+      ch.area = room;
 
-        // 获取工具标签
-        const toolInfo = getToolLabel(toolName);
+      // 获取工具标签
+      const toolInfo = getToolLabel(toolName);
 
-        // 显示 task 气泡
-        const bubbleText = `${toolInfo.icon} ${toolInfo.label}`;
-        const bubbleSubText = extractFileName(filePath);
-        gameState.showBubble(agentId, 'task', bubbleText, bubbleSubText ?? undefined);
+      // 显示 task 气泡
+      const bubbleText = `${toolInfo.icon} ${toolInfo.label}`;
+      const bubbleSubText = extractFileName(filePath);
+      gameState.showBubble(agentId, 'task', bubbleText, bubbleSubText ?? undefined);
 
-        // 添加活动日志
-        get().addActivityLog({
-          timestamp: Date.now(),
-          agentId,
-          agentName: ch.name,
-          action: toolName,
-          actionLabel: `${toolInfo.icon} ${toolInfo.label}`,
-          filePath,
-          directory: filePath ? extractDirectory(filePath) : null,
-          room,
-          status: 'running',
-        });
-      }
-
-      get().updateStats();
+      // 添加活动日志
+      get().addActivityLog({
+        timestamp: Date.now(),
+        agentId,
+        agentName: ch.name,
+        action: toolName,
+        actionLabel: `${toolInfo.icon} ${toolInfo.label}`,
+        filePath,
+        directory: filePath ? extractDirectory(filePath) : null,
+        room,
+        status: 'running',
+      });
     }
+
+    get().updateStats();
   },
 
   // ── syncAgents ─────────────────────────────────────────────────────
@@ -552,7 +562,9 @@ function parseToolUseFromMessage(message: unknown): ToolUseParsed[] {
     for (const block of content as Array<Record<string, unknown>>) {
       if (block.type === 'tool_use' || block.type === 'toolCall') {
         const toolName = String(block.name ?? '');
-        const toolId = String(block.id ?? block.name ?? `tool-${Date.now()}-${Math.random()}`);
+        // 避免不同轮次使用同名工具时被去重，将工具名加上时间戳作为 fallback
+        const fallbackId = block.name ? `${block.name}-${Date.now()}` : `tool-${Date.now()}-${Math.random()}`;
+        const toolId = String(block.id ?? fallbackId);
         
         // 处理 input 可能是字符串或对象的情况
         let input: Record<string, unknown> | undefined;
@@ -596,7 +608,8 @@ function parseToolUseFromMessage(message: unknown): ToolUseParsed[] {
     for (const tc of toolCalls as Array<Record<string, unknown>>) {
       const fn = (tc.function ?? tc) as Record<string, unknown>;
       const toolName = typeof fn.name === 'string' ? fn.name : '';
-      const toolId = typeof tc.id === 'string' ? tc.id : `tool-${Date.now()}-${Math.random()}`;
+      const fallbackId = toolName ? `${toolName}-${Date.now()}` : `tool-${Date.now()}-${Math.random()}`;
+      const toolId = typeof tc.id === 'string' ? tc.id : fallbackId;
 
       if (!toolName) continue;
 

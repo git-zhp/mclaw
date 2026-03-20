@@ -527,6 +527,10 @@ function renderBubbles(
     const bubbleX = charScreenX - bubbleWidth / 2;
     const bubbleY = charScreenY - bubbleHeight - BUBBLE_ARROW_SIZE - BUBBLE_GAP_ABOVE_HEAD;
 
+    // 确保气泡不会飞出屏幕顶部
+    const safeBubbleY = Math.max(10, bubbleY);
+    const actualArrowY = safeBubbleY + bubbleHeight;
+
     // 选择颜色
     const bgColor = ch.bubbleType === 'complete' ? BUBBLE_COMPLETE_BG : BUBBLE_TASK_BG;
     const borderColor = ch.bubbleType === 'complete' ? BUBBLE_COMPLETE_BORDER : BUBBLE_TASK_BORDER;
@@ -537,12 +541,17 @@ function renderBubbles(
     ctx.lineWidth = BUBBLE_BORDER_WIDTH;
     
     // 添加气泡阴影效果
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.15)';
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.2)';
     ctx.shadowBlur = 4;
     ctx.shadowOffsetY = 2;
     
     ctx.beginPath();
-    ctx.roundRect(bubbleX, bubbleY, bubbleWidth, bubbleHeight, 3);
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(bubbleX, safeBubbleY, bubbleWidth, bubbleHeight, 4);
+    } else {
+      // 兼容不支持 roundRect 的环境
+      ctx.rect(bubbleX, safeBubbleY, bubbleWidth, bubbleHeight);
+    }
     ctx.fill();
     
     // 移除阴影以绘制边框和文字
@@ -554,34 +563,40 @@ function renderBubbles(
 
     // 绘制底部小三角指针
     const arrowX = charScreenX;
-    const arrowTopY = bubbleY + bubbleHeight;
     ctx.fillStyle = bgColor;
     ctx.beginPath();
-    ctx.moveTo(arrowX - BUBBLE_ARROW_SIZE, arrowTopY);
-    ctx.lineTo(arrowX, arrowTopY + BUBBLE_ARROW_SIZE);
-    ctx.lineTo(arrowX + BUBBLE_ARROW_SIZE, arrowTopY);
+    ctx.moveTo(arrowX - BUBBLE_ARROW_SIZE, actualArrowY - 1); // 减1以盖住边框
+    ctx.lineTo(arrowX + BUBBLE_ARROW_SIZE, actualArrowY - 1);
+    ctx.lineTo(arrowX, actualArrowY + BUBBLE_ARROW_SIZE);
     ctx.closePath();
     ctx.fill();
-    // 三角形边框
+    
+    // 三角形边框 (V字形)
     ctx.strokeStyle = borderColor;
     ctx.beginPath();
-    ctx.moveTo(arrowX - BUBBLE_ARROW_SIZE, arrowTopY);
-    ctx.lineTo(arrowX, arrowTopY + BUBBLE_ARROW_SIZE);
-    ctx.lineTo(arrowX + BUBBLE_ARROW_SIZE, arrowTopY);
+    ctx.moveTo(arrowX - BUBBLE_ARROW_SIZE, actualArrowY);
+    ctx.lineTo(arrowX, actualArrowY + BUBBLE_ARROW_SIZE);
+    ctx.lineTo(arrowX + BUBBLE_ARROW_SIZE, actualArrowY);
     ctx.stroke();
 
     // 绘制主文字
-    ctx.fillStyle = '#333333';
+    ctx.fillStyle = '#000000'; // 加深颜色确保可见
     ctx.font = `bold ${mainFontSize}px "Courier New", monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(ch.bubbleText, charScreenX, bubbleY + BUBBLE_PADDING_V);
+    ctx.fillText(ch.bubbleText, charScreenX, safeBubbleY + BUBBLE_PADDING_V);
 
     // 绘制子文字
     if (ch.bubbleSubText) {
-      ctx.fillStyle = '#666666';
+      ctx.fillStyle = '#444444';
       ctx.font = `${subFontSize}px "Courier New", monospace`;
-      ctx.fillText(ch.bubbleSubText, charScreenX, bubbleY + BUBBLE_PADDING_V + mainFontSize + 2);
+      // 截断过长的副文字
+      let subText = ch.bubbleSubText;
+      if (ctx.measureText(subText).width > bubbleWidth - BUBBLE_PADDING_H * 2) {
+        // 简单截断
+        subText = subText.substring(0, 15) + '...';
+      }
+      ctx.fillText(subText, charScreenX, safeBubbleY + BUBBLE_PADDING_V + mainFontSize + 2);
     }
 
     ctx.restore();
