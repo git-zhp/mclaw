@@ -463,11 +463,59 @@ const ALL_BUNDLED_PLUGINS = [
 ] as const;
 
 /**
+ * Ensure plugins.load.paths includes ~/.mclaw-app/extensions so the Gateway
+ * can find plugins installed by MClaw.
+ *
+ * OpenClaw's default plugin discovery only checks ~/.openclaw/extensions,
+ * but MClaw installs plugins to ~/.mclaw-app/extensions.
+ */
+export async function ensurePluginLoadPathsConfigured(): Promise<void> {
+  const configPath = join(homedir(), '.mclaw-app', 'openclaw.json');
+  const extensionsPath = join(homedir(), '.mclaw-app', 'extensions');
+
+  try {
+    if (!existsSync(fsPath(configPath))) return;
+
+    const raw = readFileSync(fsPath(configPath), 'utf-8');
+    const config = JSON.parse(raw) as Record<string, unknown>;
+
+    const plugins = (config.plugins as Record<string, unknown> | undefined) || {};
+    const load = (plugins.load as Record<string, unknown> | undefined) || {};
+    const existingPaths = Array.isArray(load.paths) ? load.paths as string[] : [];
+
+    // Normalize extensions path for current platform
+    const normalizedExtensionsPath = process.platform === 'win32'
+      ? extensionsPath.replace(/\\/g, '/')
+      : extensionsPath;
+
+    // Check if the extensions path is already configured
+    const hasExtensionsPath = existingPaths.some((p) => {
+      const normalized = process.platform === 'win32' ? p.replace(/\\/g, '/') : p;
+      return normalized === normalizedExtensionsPath || normalized.endsWith('.mclaw-app/extensions');
+    });
+
+    if (!hasExtensionsPath) {
+      load.paths = [...existingPaths, normalizedExtensionsPath];
+      plugins.load = load;
+      config.plugins = plugins;
+
+      writeFileSync(fsPath(configPath), JSON.stringify(config, null, 2) + '\n', 'utf-8');
+      logger.info(`[plugin] Added ~/.mclaw-app/extensions to plugins.load.paths`);
+    }
+  } catch (error) {
+    logger.warn('[plugin] Failed to update plugins.load.paths:', error);
+  }
+}
+
+/**
  * Ensure all bundled OpenClaw plugins are installed/upgraded in
  * `~/.mclaw-app/extensions/`.  Designed to be called once at app startup
  * as a fire-and-forget task — errors are logged but never thrown.
  */
 export async function ensureAllBundledPluginsInstalled(): Promise<void> {
+  // First ensure the load paths are configured so plugins can be found
+  await ensurePluginLoadPathsConfigured();
+
   for (const { fn, label } of ALL_BUNDLED_PLUGINS) {
     try {
       const result = fn();
