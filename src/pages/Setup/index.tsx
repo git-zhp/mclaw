@@ -1582,7 +1582,7 @@ function InstallingContent({ skills, onComplete, onSkip }: InstallingContentProp
         setSkillStates(prev => prev.map(s => ({ ...s, status: 'installing' })));
         setOverallProgress(10);
 
-        // Step 2: Call the backend to install uv and setup Python
+        // Step 2: Call the backend to validate bundled runtime readiness
         const result = await invokeIpc('uv:install-all') as {
           success: boolean;
           error?: string

@@ -18,24 +18,80 @@
  */
 import { EventEmitter } from 'events';
 import { BrowserWindow, shell } from 'electron';
+import { join } from 'path';
+import { pathToFileURL } from 'url';
 import { logger } from './logger';
 import { saveProvider, getProvider, ProviderConfig } from './secure-storage';
 import { getProviderDefaultModel } from './provider-registry';
-import { isOpenClawPresent } from './paths';
+import { getOpenClawDir, isOpenClawPresent } from './paths';
 import { proxyAwareFetch } from './proxy-fetch';
-import {
-    loginMiniMaxPortalOAuth,
-    type MiniMaxOAuthToken,
-    type MiniMaxRegion,
-} from '../../node_modules/openclaw/extensions/minimax-portal-auth/oauth';
-import {
-    loginQwenPortalOAuth,
-    type QwenOAuthToken,
-} from '../../node_modules/openclaw/extensions/qwen-portal-auth/oauth';
 import { saveOAuthTokenToOpenClaw, setOpenClawDefaultModelWithOverride } from './openclaw-auth';
 
 export type OAuthProviderType = 'minimax-portal' | 'minimax-portal-cn' | 'qwen-portal';
+export type MiniMaxRegion = 'global' | 'cn';
 export type { MiniMaxRegion };
+
+type MiniMaxOAuthToken = {
+    access: string;
+    refresh: string;
+    expires: number;
+    resourceUrl?: string;
+};
+
+type QwenOAuthToken = {
+    access: string;
+    refresh: string;
+    expires: number;
+    resourceUrl?: string;
+};
+
+type OAuthFns = {
+    loginMiniMaxPortalOAuth: (options: {
+        region?: MiniMaxRegion;
+        openUrl: (url: string) => Promise<void>;
+        note: (message: string, title?: string) => Promise<void>;
+        progress: {
+            update: (msg: string) => void;
+            stop: (msg?: string) => void;
+        };
+    }) => Promise<MiniMaxOAuthToken>;
+    loginQwenPortalOAuth: (options: {
+        openUrl: (url: string) => Promise<void>;
+        note: (message: string, title?: string) => Promise<void>;
+        progress: {
+            update: (msg: string) => void;
+            stop: (msg?: string) => void;
+        };
+    }) => Promise<QwenOAuthToken>;
+};
+
+let oauthFnsPromise: Promise<OAuthFns> | null = null;
+
+async function loadOAuthFns(): Promise<OAuthFns> {
+    if (oauthFnsPromise) return oauthFnsPromise;
+    oauthFnsPromise = (async () => {
+        const openclawDir = getOpenClawDir();
+        const minimaxPath = pathToFileURL(join(openclawDir, 'dist', 'extensions', 'minimax', 'oauth.js')).href;
+        const qwenPath = pathToFileURL(join(openclawDir, 'dist', 'extensions', 'qwen-portal-auth', 'oauth.js')).href;
+        const minimaxModule = await import(minimaxPath) as {
+            loginMiniMaxPortalOAuth?: OAuthFns['loginMiniMaxPortalOAuth'];
+        };
+        const qwenModule = await import(qwenPath) as {
+            loginQwenPortalOAuth?: OAuthFns['loginQwenPortalOAuth'];
+        };
+        if (!minimaxModule.loginMiniMaxPortalOAuth) {
+            throw new Error(`Missing loginMiniMaxPortalOAuth export in ${minimaxPath}`);
+        }
+        if (!qwenModule.loginQwenPortalOAuth) {
+            throw new Error(`Missing loginQwenPortalOAuth export in ${qwenPath}`);
+        }
+        return {
+            loginMiniMaxPortalOAuth: minimaxModule.loginMiniMaxPortalOAuth,
+            loginQwenPortalOAuth: qwenModule.loginQwenPortalOAuth,
+        };
+    })();
+    return oauthFnsPromise;
+}
 
 // ─────────────────────────────────────────────────────────────
 // DeviceOAuthManager
@@ -119,6 +175,7 @@ class DeviceOAuthManager extends EventEmitter {
         if (!isOpenClawPresent()) {
             throw new Error('OpenClaw package not found');
         }
+        const { loginMiniMaxPortalOAuth } = await loadOAuthFns();
         const provider = this.activeProvider!;
 
         const token: MiniMaxOAuthToken = await this.runWithProxyAwareFetch(() => loginMiniMaxPortalOAuth({
@@ -169,6 +226,7 @@ class DeviceOAuthManager extends EventEmitter {
         if (!isOpenClawPresent()) {
             throw new Error('OpenClaw package not found');
         }
+        const { loginQwenPortalOAuth } = await loadOAuthFns();
         const provider = this.activeProvider!;
 
         const token: QwenOAuthToken = await this.runWithProxyAwareFetch(() => loginQwenPortalOAuth({

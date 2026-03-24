@@ -1,10 +1,11 @@
-import { app, utilityProcess } from 'electron';
+import { app } from 'electron';
 import { existsSync, writeFileSync } from 'fs';
 import path from 'path';
 import type { GatewayLaunchContext } from './config-sync';
 import type { GatewayLifecycleState } from './process-policy';
 import { logger } from '../utils/logger';
 import { appendNodeRequireToNodeOptions } from '../utils/paths';
+import { resolveNodeExecutablePath, resolveRuntimeExecutablePath } from './runtime-path';
 
 const GATEWAY_FETCH_PRELOAD_SOURCE = `'use strict';
 (function () {
@@ -96,9 +97,9 @@ export async function launchGatewayProcess(options: {
   getShouldReconnect: () => boolean;
   onStderrLine: (line: string) => void;
   onSpawn: (pid: number | undefined) => void;
-  onExit: (child: Electron.UtilityProcess, code: number | null) => void;
-  onError: (error: Error) => void;
-}): Promise<{ child: Electron.UtilityProcess; lastSpawnSummary: string }> {
+  onExit: (child: any, code: number | null) => void;
+  onError: (error: Error, child?: any) => void;
+}): Promise<{ child: any; lastSpawnSummary: string }> {
   const {
     openclawDir,
     entryScript,
@@ -131,12 +132,31 @@ export async function launchGatewayProcess(options: {
     }
   }
 
-  return await new Promise<{ child: Electron.UtilityProcess; lastSpawnSummary: string }>((resolve, reject) => {
-    const child = utilityProcess.fork(entryScript, gatewayArgs, {
+  return await new Promise<{ child: any; lastSpawnSummary: string }>((resolve, reject) => {
+    const { spawn } = require('child_process');
+    let executablePath = '';
+    let spawnArgs = [...gatewayArgs];
+    try {
+      executablePath = resolveRuntimeExecutablePath();
+    } catch (error) {
+      const runtimeErr = error instanceof Error ? error : new Error(String(error));
+      try {
+        executablePath = resolveNodeExecutablePath();
+        spawnArgs = [entryScript, ...gatewayArgs];
+        logger.warn(`openclaw-runtime not found, falling back to node executable: ${runtimeErr.message}`);
+      } catch (nodeError) {
+        const nodeErr = nodeError instanceof Error ? nodeError : new Error(String(nodeError));
+        const err = new Error(`${runtimeErr.message}; ${nodeErr.message}`);
+        options.onError(err);
+        reject(err);
+        return;
+      }
+    }
+
+    const child = spawn(executablePath, spawnArgs, {
       cwd: openclawDir,
       stdio: 'pipe',
       env: runtimeEnv as NodeJS.ProcessEnv,
-      serviceName: 'OpenClaw Gateway',
     });
 
     let settled = false;
@@ -153,7 +173,7 @@ export async function launchGatewayProcess(options: {
 
     child.on('error', (error) => {
       logger.error('Gateway process spawn error:', error);
-      options.onError(error);
+      options.onError(error, child);
       rejectOnce(error);
     });
 

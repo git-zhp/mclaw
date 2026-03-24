@@ -22,8 +22,23 @@ import { getProviderService } from '../../services/providers/provider-service';
 import { providerAccountToConfig } from '../../services/providers/provider-store';
 import type { ProviderAccount } from '../../shared/providers/types';
 import { logger } from '../../utils/logger';
+import type { GatewayManager } from '../../gateway/manager';
 
 const legacyProviderRoutesWarned = new Set<string>();
+
+async function ensureDefaultProvider(gatewayManager?: GatewayManager) {
+  const providerService = getProviderService();
+  const currentDefault = await providerService.getDefaultAccountId();
+  const allAccounts = await providerService.listAccounts();
+  
+  const defaultExists = allAccounts.some(a => a.id === currentDefault);
+  
+  if ((!currentDefault || !defaultExists) && allAccounts.length > 0) {
+    const newDefaultId = allAccounts[0].id;
+    await providerService.setDefaultAccount(newDefaultId);
+    await syncDefaultProviderToRuntime(newDefaultId, gatewayManager);
+  }
+}
 
 function hasObjectChanges<T extends Record<string, unknown>>(
   existing: T,
@@ -65,6 +80,9 @@ export async function handleProviderRoutes(
       const body = await parseJsonBody<{ account: ProviderAccount; apiKey?: string }>(req);
       const account = await providerService.createAccount(body.account, body.apiKey);
       await syncSavedProviderToRuntime(providerAccountToConfig(account), body.apiKey, ctx.gatewayManager);
+      
+      await ensureDefaultProvider(ctx.gatewayManager);
+      
       sendJson(res, 200, { success: true, account });
     } catch (error) {
       sendJson(res, 500, { success: false, error: String(error) });
@@ -149,6 +167,9 @@ export async function handleProviderRoutes(
         ctx.gatewayManager,
         runtimeProviderKey,
       );
+      
+      await ensureDefaultProvider(ctx.gatewayManager);
+      
       sendJson(res, 200, { success: true });
     } catch (error) {
       sendJson(res, 500, { success: false, error: String(error) });
@@ -271,6 +292,9 @@ export async function handleProviderRoutes(
         }
       }
       await syncSavedProviderToRuntime(config, body.apiKey, ctx.gatewayManager);
+      
+      await ensureDefaultProvider(ctx.gatewayManager);
+      
       sendJson(res, 200, { success: true });
     } catch (error) {
       sendJson(res, 500, { success: false, error: String(error) });
@@ -343,6 +367,9 @@ export async function handleProviderRoutes(
       }
       await providerService.deleteLegacyProvider(providerId);
       await syncDeletedProviderToRuntime(existing, providerId, ctx.gatewayManager);
+      
+      await ensureDefaultProvider(ctx.gatewayManager);
+      
       sendJson(res, 200, { success: true });
     } catch (error) {
       sendJson(res, 500, { success: false, error: String(error) });

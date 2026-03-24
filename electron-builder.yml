@@ -22,6 +22,11 @@ extraResources:
       - "!icons/*.svg"
       - "!bin/**"
       - "!screenshot/**"
+  - from: resources/bin/
+    to: bin
+    filter:
+      - "openclaw-runtime"
+      - "openclaw-runtime.exe"
   - from: node_modules/skillhub/dist/
     to: skillhub/
   # OpenClaw package (node_modules copied separately by afterPack hook

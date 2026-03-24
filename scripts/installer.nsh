@@ -118,7 +118,7 @@
 
   ; Ask user if they want to completely remove all user data
   MessageBox MB_YESNO|MB_ICONQUESTION \
-    "Do you want to completely remove all MClaw user data?$\r$\n$\r$\nThis will delete:$\r$\n  • .openclaw folder (configuration & skills)$\r$\n  • AppData\Local\clawx (local app data)$\r$\n  • AppData\Roaming\clawx (roaming app data)$\r$\n  • AppData\Local\openclaw (OpenClaw background processes)$\r$\n$\r$\nSelect 'No' to keep your data for future reinstallation." \
+    "Do you want to completely remove all MClaw user data?$\r$\n$\r$\nThis will delete:$\r$\n  • .mclaw-app folder (configuration & skills)$\r$\n  • .openclaw folder (legacy data)$\r$\n  • AppData\Local\clawx (local app data)$\r$\n  • AppData\Roaming\clawx (roaming app data)$\r$\n  • AppData\Local\openclaw (OpenClaw background processes)$\r$\n$\r$\nSelect 'No' to keep your data for future reinstallation." \
     /SD IDNO IDYES _cu_removeData IDNO _cu_skipRemove
 
   _cu_removeData:
@@ -138,13 +138,24 @@
     Sleep 2000
 
     ; --- Always remove current user's data first ---
+    RMDir /r "$PROFILE\.mclaw-app"
     RMDir /r "$PROFILE\.openclaw"
     RMDir /r "$LOCALAPPDATA\clawx"
     RMDir /r "$APPDATA\clawx"
     RMDir /r "$LOCALAPPDATA\openclaw"
 
     ; --- Retry: if directories still exist (locked files), wait and try again ---
-    ; Check .openclaw
+    ; Check .mclaw-app
+    IfFileExists "$PROFILE\.mclaw-app\*.*" 0 _cu_mclawDone
+      Sleep 3000
+      RMDir /r "$PROFILE\.mclaw-app"
+      IfFileExists "$PROFILE\.mclaw-app\*.*" 0 _cu_mclawDone
+        nsExec::ExecToStack 'cmd.exe /c rd /s /q "$PROFILE\.mclaw-app"'
+        Pop $0
+        Pop $1
+    _cu_mclawDone:
+
+    ; Check .openclaw (legacy)
     IfFileExists "$PROFILE\.openclaw\*.*" 0 _cu_openclawDone
       Sleep 3000
       RMDir /r "$PROFILE\.openclaw"
@@ -186,6 +197,8 @@
 
     ; --- Final check: warn user if any directories could not be removed ---
     StrCpy $R3 ""
+    IfFileExists "$PROFILE\.mclaw-app\*.*" 0 +2
+      StrCpy $R3 "$R3$\r$\n  • $PROFILE\.mclaw-app"
     IfFileExists "$PROFILE\.openclaw\*.*" 0 +2
       StrCpy $R3 "$R3$\r$\n  • $PROFILE\.openclaw"
     IfFileExists "$LOCALAPPDATA\clawx\*.*" 0 +2
@@ -212,6 +225,7 @@
     ExpandEnvStrings $R2 $R2
     StrCmp $R2 $PROFILE _cu_enumNext
 
+    RMDir /r "$R2\.mclaw-app"
     RMDir /r "$R2\.openclaw"
     RMDir /r "$R2\AppData\Local\clawx"
     RMDir /r "$R2\AppData\Roaming\clawx"
@@ -224,4 +238,3 @@
   _cu_enumDone:
   _cu_skipRemove:
 !macroend
-

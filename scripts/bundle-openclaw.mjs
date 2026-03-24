@@ -143,6 +143,28 @@ const SKIP_PACKAGES = new Set([
 const SKIP_SCOPES = ['@cloudflare/', '@types/'];
 let skippedDevCount = 0;
 
+const FORCE_INCLUDE_PACKAGES = [
+  '@whiskeysockets/baileys',
+  'qrcode-terminal',
+  'pino',
+];
+
+for (const pkgName of FORCE_INCLUDE_PACKAGES) {
+  const pkgLink = path.join(NODE_MODULES, pkgName);
+  if (!fs.existsSync(pkgLink)) continue;
+  try {
+    const pkgRealPath = fs.realpathSync(pkgLink);
+    if (!collected.has(pkgRealPath)) {
+      collected.set(pkgRealPath, pkgName);
+      const depVirtualNM = getVirtualStoreNodeModules(pkgRealPath);
+      if (depVirtualNM) {
+        queue.push({ nodeModulesDir: depVirtualNM, skipPkg: pkgName });
+      }
+    }
+  } catch {
+  }
+}
+
 while (queue.length > 0) {
   const { nodeModulesDir, skipPkg } = queue.shift();
   const packages = listPackages(nodeModulesDir);

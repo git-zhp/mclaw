@@ -8,7 +8,7 @@ import fs from 'fs';
 import https from 'https';
 import { URL } from 'url';
 import path from 'path';
-import { shell } from 'electron';
+import { shell, app } from 'electron';
 import { getOpenClawConfigDir, ensureDir, getSkillHubCliBinPath, getBundledSkillHubPath, quoteForCmd } from '../utils/paths';
 
 // SkillHub 安装脚本 URL
@@ -64,7 +64,7 @@ export class ClawHubService {
     private autoInstallPromise: Promise<void> | null = null;
 
     constructor() {
-        // Use the user's OpenClaw config directory (~/.openclaw) for skill management
+        // Use the user's OpenClaw config directory (~/.mclaw-app) for skill management
         this.workDir = getOpenClawConfigDir();
         ensureDir(this.workDir);
 
@@ -72,19 +72,20 @@ export class ClawHubService {
         const bundledPath = getBundledSkillHubPath();
         const skillHubPath = getSkillHubCliBinPath();
 
-        if (bundledPath && fs.existsSync(bundledPath)) {
-            // 优先使用打包内置的 SkillHub CLI
-            // 使用 Electron 主进程本身 (Node环境) 来运行 bundled script
-            this.cliPath = process.execPath;
-            this.cliScriptArgs = [bundledPath];
-            this.useNpx = false;
-            console.log(`Using Bundled SkillHub CLI: ${bundledPath}`);
-        } else if (skillHubPath && fs.existsSync(skillHubPath)) {
+        if (skillHubPath && fs.existsSync(skillHubPath)) {
             // 使用本地安装的 SkillHub CLI
             this.cliPath = skillHubPath;
             this.cliScriptArgs = [];
             this.useNpx = false;
             console.log(`Using Local SkillHub CLI: ${skillHubPath}`);
+        } else if (bundledPath && fs.existsSync(bundledPath)) {
+            // 优先使用打包内置的 SkillHub CLI (Node.js version)
+            // 在开发环境下（未打包），process.execPath 可能是 node_modules/.bin/electron 脚本
+            // 这会导致子进程的 process.argv 多出一个 cli.js，从而破坏 commander 的参数解析
+            this.cliPath = app.isPackaged ? process.execPath : 'node';
+            this.cliScriptArgs = [bundledPath];
+            this.useNpx = false;
+            console.log(`Using Bundled SkillHub CLI: ${bundledPath}`);
         } else {
             // CLI 未安装，自动后台静默安装
             this.cliPath = 'npx';
@@ -254,7 +255,7 @@ export class ClawHubService {
                 : [...this.cliScriptArgs, '--version'];
             
             const env = { ...process.env };
-            if (this.cliPath === process.execPath) {
+            if (this.cliPath === process.execPath || this.cliPath === 'node') {
                 env.ELECTRON_RUN_AS_NODE = '1';
             }
 
@@ -332,7 +333,7 @@ export class ClawHubService {
             return { success: false, error: 'SkillHub CLI not installed' };
         }
 
-        if (this.cliPath === process.execPath) {
+        if (this.cliPath === process.execPath || this.cliPath === 'node') {
              return { success: false, error: 'Cannot upgrade bundled CLI. Please update the application.' };
         }
 
@@ -409,7 +410,7 @@ export class ClawHubService {
     }
 
     private resolveSkillDirByManifestName(candidates: string[]): string | null {
-        const skillsRoot = path.join(this.workDir, 'skills');
+        const skillsRoot = path.join(this.workDir, '.openclaw', 'skills');
         if (!fs.existsSync(skillsRoot)) return null;
 
         const wanted = new Set(
@@ -451,81 +452,56 @@ export class ClawHubService {
         const displayCommand = [this.cliPath, ...commandArgs].join(' ');
         console.log(`Running SkillHub command: ${displayCommand}`);
 
-        const runOnce = async (apiBaseUrl?: string): Promise<string> => {
-            return await new Promise((resolve, reject) => {
-                const isWin = process.platform === 'win32';
-                const useShell = isWin && this.cliPath !== process.execPath;
-                const { NODE_OPTIONS: _nodeOptions, ...baseEnv } = process.env;
-                const env: NodeJS.ProcessEnv = {
-                    ...baseEnv,
-                    CI: 'true',
-                    FORCE_COLOR: '0',
-                    SKILLHUB_WORKDIR: this.workDir,
-                };
+        return await new Promise((resolve, reject) => {
+            const isWin = process.platform === 'win32';
+            const useShell = isWin && this.cliPath !== process.execPath && this.cliPath !== 'node';
+            const { NODE_OPTIONS: _nodeOptions, ...baseEnv } = process.env;
+            const env: NodeJS.ProcessEnv = {
+                ...baseEnv,
+                CI: 'true',
+                FORCE_COLOR: '0',
+                SKILLHUB_WORKDIR: this.workDir,
+            };
 
-                if (apiBaseUrl) {
-                    env.SKILLHUB_API_URL = apiBaseUrl;
-                    console.log(`Running SkillHub with API base: ${apiBaseUrl}`);
-                }
-
-                if (this.cliPath === process.execPath) {
-                    env.ELECTRON_RUN_AS_NODE = '1';
-                }
-
-                const spawnCmd = useShell ? quoteForCmd(this.cliPath) : this.cliPath;
-                const spawnArgs = useShell ? commandArgs.map(a => quoteForCmd(a)) : commandArgs;
-                const child = spawn(spawnCmd, spawnArgs, {
-                    cwd: this.workDir,
-                    shell: useShell,
-                    env,
-                    windowsHide: true,
-                });
-
-                let stdout = '';
-                let stderr = '';
-
-                child.stdout.on('data', (data) => {
-                    stdout += data.toString();
-                });
-
-                child.stderr.on('data', (data) => {
-                    stderr += data.toString();
-                });
-
-                child.on('error', (error) => {
-                    console.error('SkillHub process error:', error);
-                    reject(error);
-                });
-
-                child.on('close', (code) => {
-                    if (code !== 0 && code !== null) {
-                        console.error(`SkillHub command failed with code ${code}`);
-                        console.error('Stderr:', stderr);
-                        reject(new Error(`Command failed: ${stderr || stdout}`));
-                    } else {
-                        resolve(stdout.trim());
-                    }
-                });
-            });
-        };
-
-        const apiCandidates = process.env.SKILLHUB_API_URL
-            ? [process.env.SKILLHUB_API_URL]
-            : ['https://lightmake.site/api', 'https://skills.palebluedot.live/api'];
-
-        let lastError: unknown = null;
-        for (const apiBaseUrl of apiCandidates) {
-            try {
-                return await runOnce(apiBaseUrl);
-            } catch (error) {
-                lastError = error;
+            if (this.cliPath === process.execPath || this.cliPath === 'node') {
+                env.ELECTRON_RUN_AS_NODE = '1';
             }
-        }
 
-        if (lastError) {
-            throw lastError;
-        }
-        return await runOnce();
+            const spawnCmd = useShell ? quoteForCmd(this.cliPath) : this.cliPath;
+            const spawnArgs = useShell ? commandArgs.map(a => quoteForCmd(a)) : commandArgs;
+            const child = spawn(spawnCmd, spawnArgs, {
+                cwd: this.workDir,
+                shell: useShell,
+                env,
+                windowsHide: true,
+            });
+
+            let stdout = '';
+            let stderr = '';
+
+            child.stdout.on('data', (data) => {
+                stdout += data.toString();
+            });
+
+            child.stderr.on('data', (data) => {
+                stderr += data.toString();
+            });
+
+            child.on('error', (error) => {
+                console.error('SkillHub process error:', error);
+                reject(error);
+            });
+
+            child.on('close', (code) => {
+                if (code !== 0 && code !== null) {
+                    console.error(`SkillHub command failed with code ${code}`);
+                    console.error('Stderr:', stderr);
+                    reject(new Error(`Command failed: ${stderr || stdout}`));
+                } else {
+                    resolve(stdout.trim());
+                }
+            });
+        });
     }
 
     /**
@@ -551,6 +527,7 @@ export class ClawHubService {
      * Search for skills
      */
     async search(params: ClawHubSearchParams): Promise<ClawHubSkillResult[]> {
+        // The python CLI uses --search-limit, Node CLI uses --limit, but we use HTTP now
         try {
             // If query is empty, use explore to show trending skills
             if (!params.query || params.query.trim() === '') {
@@ -608,7 +585,7 @@ export class ClawHubService {
             // 回退到 API 搜索（优先 HTTP 直连，绕过 CLI 子进程）
             const apiBases = process.env.SKILLHUB_API_URL
                 ? [process.env.SKILLHUB_API_URL]
-                : ['https://lightmake.site/api', 'https://skills.palebluedot.live/api'];
+                : ['https://skillhub.mclaw.app/api'];
             for (const apiBase of apiBases) {
                 try {
                     const raw = await this.httpGet<Array<{
@@ -679,7 +656,7 @@ export class ClawHubService {
         // HTTP 直连（绕过 CLI 子进程）
         const apiBases = process.env.SKILLHUB_API_URL
             ? [process.env.SKILLHUB_API_URL]
-            : ['https://lightmake.site/api', 'https://skills.palebluedot.live/api'];
+            : ['https://skillhub.mclaw.app/api'];
         for (const apiBase of apiBases) {
             try {
                 const raw = await this.httpGet<Array<{
@@ -704,9 +681,17 @@ export class ClawHubService {
      * Install a skill
      */
     async install(params: ClawHubInstallParams): Promise<void> {
-        const args = ['install', params.slug];
+        const slug = params.slug;
+        const installDir = path.join(this.workDir, '.openclaw', 'skills');
+        const isLocalSkillhubBinary =
+            !this.useNpx &&
+            this.cliScriptArgs.length === 0 &&
+            this.cliPath !== process.execPath &&
+            this.cliPath !== 'node';
+        const args = isLocalSkillhubBinary
+            ? ['--dir', installDir, 'install', slug]
+            : ['install', slug];
 
-        // SkillHub 使用 --force 而非 --version
         if (params.force) {
             args.push('--force');
         }
@@ -721,7 +706,7 @@ export class ClawHubService {
         const fsPromises = fs.promises;
 
         // 1. Delete the skill directory
-        const skillDir = path.join(this.workDir, 'skills', params.slug);
+        const skillDir = path.join(this.workDir, '.openclaw', 'skills', params.slug);
         if (fs.existsSync(skillDir)) {
             console.log(`Deleting skill directory: ${skillDir}`);
             await fsPromises.rm(skillDir, { recursive: true, force: true });
@@ -747,7 +732,7 @@ export class ClawHubService {
      * List installed skills by scanning the skills directory
      */
     async listInstalled(): Promise<ClawHubInstalledSkillResult[]> {
-        const skillsDir = path.join(this.workDir, 'skills');
+        const skillsDir = path.join(this.workDir, '.openclaw', 'skills');
         const results: ClawHubInstalledSkillResult[] = [];
 
         if (!fs.existsSync(skillsDir)) {
@@ -803,7 +788,7 @@ export class ClawHubService {
             return preferredBaseDir.trim();
         }
         const directSkillDir = uniqueCandidates
-            .map((id) => path.join(this.workDir, 'skills', id))
+            .map((id) => path.join(this.workDir, '.openclaw', 'skills', id))
             .find((dir) => fs.existsSync(dir));
         return directSkillDir || this.resolveSkillDirByManifestName(uniqueCandidates);
     }

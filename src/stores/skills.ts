@@ -36,6 +36,22 @@ type ClawHubListResult = {
   baseDir?: string;
 };
 
+const ALLOWED_RUNTIME_BUNDLED_SKILLS = new Set([
+  'skill-creator',
+]);
+
+function shouldHideBundledSkill(skill: {
+  slug?: string;
+  id?: string;
+  isBundled?: boolean;
+  source?: string;
+}): boolean {
+  const slug = (skill.slug || skill.id || '').trim().toLowerCase();
+  const isBundledSource = !!skill.isBundled || skill.source === 'openclaw-bundled';
+  if (!isBundledSource) return false;
+  return !ALLOWED_RUNTIME_BUNDLED_SKILLS.has(slug);
+}
+
 function mapErrorCodeToSkillErrorKey(
   code: AppError['code'],
   operation: 'fetch' | 'search' | 'install',
@@ -138,6 +154,9 @@ export const useSkillsStore = create<SkillsState>((set, get) => ({
       // Merge with ClawHub results
       if (clawhubResult.success && clawhubResult.results) {
         clawhubResult.results.forEach((cs: ClawHubListResult) => {
+          if (shouldHideBundledSkill({ slug: cs.slug, source: cs.source })) {
+            return;
+          }
           const existing = combinedSkills.find(s => s.id === cs.slug);
           if (existing) {
             if (!existing.baseDir && cs.baseDir) {
@@ -166,6 +185,13 @@ export const useSkillsStore = create<SkillsState>((set, get) => ({
           });
         });
       }
+
+      combinedSkills = combinedSkills.filter((skill) => !shouldHideBundledSkill({
+        slug: skill.slug,
+        id: skill.id,
+        isBundled: skill.isBundled,
+        source: skill.source,
+      }));
 
       set({ skills: combinedSkills, loading: false });
     } catch (error) {

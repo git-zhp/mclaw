@@ -1,25 +1,8 @@
-import { app, utilityProcess } from 'electron';
 import path from 'path';
-import { existsSync } from 'fs';
 import WebSocket from 'ws';
-import { getOpenClawDir, getOpenClawEntryPath } from '../utils/paths';
-import { getUvMirrorEnv } from '../utils/uv-env';
-import { isPythonReady, setupManagedPython } from '../utils/uv-setup';
+import { getOpenClawDir } from '../utils/paths';
 import { logger } from '../utils/logger';
-import { prependPathEntry } from '../utils/env-path';
-
-export function warmupManagedPythonReadiness(): void {
-  void isPythonReady().then((pythonReady) => {
-    if (!pythonReady) {
-      logger.info('Python environment missing or incomplete, attempting background repair...');
-      void setupManagedPython().catch((err) => {
-        logger.error('Background Python repair failed:', err);
-      });
-    }
-  }).catch((err) => {
-    logger.error('Failed to check Python environment:', err);
-  });
-}
+import { resolveRuntimeExecutablePath } from './runtime-path';
 
 export async function terminateOwnedGatewayProcess(child: Electron.UtilityProcess): Promise<void> {
   let exited = false;
@@ -257,41 +240,31 @@ export async function findExistingGatewayProcess(options: {
 
 export async function runOpenClawDoctorRepair(): Promise<boolean> {
   const openclawDir = getOpenClawDir();
-  const entryScript = getOpenClawEntryPath();
-  if (!existsSync(entryScript)) {
-    logger.error(`Cannot run OpenClaw doctor repair: entry script not found at ${entryScript}`);
+  let executablePath = '';
+  try {
+    executablePath = resolveRuntimeExecutablePath();
+  } catch (error) {
+    logger.error('Cannot run OpenClaw doctor repair:', error);
     return false;
   }
 
-  const platform = process.platform;
-  const arch = process.arch;
-  const target = `${platform}-${arch}`;
-  const binPath = app.isPackaged
-    ? path.join(process.resourcesPath, 'bin')
-    : path.join(process.cwd(), 'resources', 'bin', target);
-  const binPathExists = existsSync(binPath);
-  const baseProcessEnv = process.env as Record<string, string | undefined>;
-  const baseEnvPatched = binPathExists
-    ? prependPathEntry(baseProcessEnv, binPath).env
-    : baseProcessEnv;
-
-  const uvEnv = await getUvMirrorEnv();
   const doctorArgs = ['doctor', '--fix', '--yes', '--non-interactive'];
   logger.info(
-    `Running OpenClaw doctor repair (entry="${entryScript}", args="${doctorArgs.join(' ')}", cwd="${openclawDir}", bundledBin=${binPathExists ? 'yes' : 'no'})`,
+    `Running OpenClaw doctor repair (entry="${executablePath}", args="${doctorArgs.join(' ')}", cwd="${openclawDir}")`,
   );
 
   return await new Promise<boolean>((resolve) => {
     const forkEnv: Record<string, string | undefined> = {
-      ...baseEnvPatched,
-      ...uvEnv,
+      ...process.env,
       OPENCLAW_NO_RESPAWN: '1',
     };
 
-    const child = utilityProcess.fork(entryScript, doctorArgs, {
+    const { spawn } = require('child_process');
+    const child = spawn(executablePath, doctorArgs, {
       cwd: openclawDir,
       stdio: 'pipe',
       env: forkEnv as NodeJS.ProcessEnv,
+      windowsHide: true,
     });
 
     let settled = false;
@@ -306,18 +279,17 @@ export async function runOpenClawDoctorRepair(): Promise<boolean> {
       try {
         child.kill();
       } catch {
-        // ignore
       }
       finish(false);
     }, 120000);
 
-    child.on('error', (err) => {
+    child.on('error', (err: Error) => {
       clearTimeout(timeout);
       logger.error('Failed to spawn OpenClaw doctor repair process:', err);
       finish(false);
     });
 
-    child.stdout?.on('data', (data) => {
+    child.stdout?.on('data', (data: Buffer) => {
       const raw = data.toString();
       for (const line of raw.split(/\r?\n/)) {
         const normalized = line.trim();
@@ -326,7 +298,7 @@ export async function runOpenClawDoctorRepair(): Promise<boolean> {
       }
     });
 
-    child.stderr?.on('data', (data) => {
+    child.stderr?.on('data', (data: Buffer) => {
       const raw = data.toString();
       for (const line of raw.split(/\r?\n/)) {
         const normalized = line.trim();
@@ -335,7 +307,7 @@ export async function runOpenClawDoctorRepair(): Promise<boolean> {
       }
     });
 
-    child.on('exit', (code: number) => {
+    child.on('exit', (code: number | null) => {
       clearTimeout(timeout);
       if (code === 0) {
         logger.info('OpenClaw doctor repair completed successfully');

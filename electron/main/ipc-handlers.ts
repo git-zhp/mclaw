@@ -31,7 +31,6 @@ import {
   validateChannelConfig,
   validateChannelCredentials,
 } from '../utils/channel-config';
-import { checkUvInstalled, installUv, setupManagedPython } from '../utils/uv-setup';
 import {
   ensureDingTalkPluginInstalled,
   ensureFeishuPluginInstalled,
@@ -775,7 +774,7 @@ function registerUnifiedRequestHandlers(gatewayManager: GatewayManager): void {
 
 /**
  * Skill config IPC handlers
- * Direct read/write to ~/.openclaw/openclaw.json (bypasses Gateway RPC)
+ * Direct read/write to ~/.mclaw-app/openclaw.json (bypasses Gateway RPC)
  */
 function registerSkillConfigHandlers(): void {
   // Update skill config (apiKey and env)
@@ -1015,25 +1014,12 @@ function registerCronHandlers(gatewayManager: GatewayManager): void {
  * UV-related IPC handlers
  */
 function registerUvHandlers(): void {
-  // Check if uv is installed
   ipcMain.handle('uv:check', async () => {
-    return await checkUvInstalled();
+    return true;
   });
 
-  // Install uv and setup managed Python
   ipcMain.handle('uv:install-all', async () => {
-    try {
-      const isInstalled = await checkUvInstalled();
-      if (!isInstalled) {
-        await installUv();
-      }
-      // Always run python setup to ensure it exists in uv's cache
-      await setupManagedPython();
-      return { success: true };
-    } catch (error) {
-      console.error('Failed to setup uv/python:', error);
-      return { success: false, error: String(error) };
-    }
+    return { success: true };
   });
 }
 
@@ -1407,12 +1393,12 @@ function registerOpenClawHandlers(gatewayManager: GatewayManager): void {
     return getOpenClawDir();
   });
 
-  // Get the OpenClaw config directory (~/.openclaw)
+  // Get the OpenClaw config directory (~/.mclaw-app)
   ipcMain.handle('openclaw:getConfigDir', () => {
     return getOpenClawConfigDir();
   });
 
-  // Get the OpenClaw skills directory (~/.openclaw/skills)
+  // Get the OpenClaw skills directory (~/.mclaw-app/.openclaw/skills)
   ipcMain.handle('openclaw:getSkillsDir', () => {
     const dir = getOpenClawSkillsDir();
     ensureDir(dir);
@@ -2274,7 +2260,7 @@ function mimeToExt(mimeType: string): string {
   return '';
 }
 
-const OUTBOUND_DIR = join(homedir(), '.openclaw', 'media', 'outbound');
+const OUTBOUND_DIR = join(homedir(), '.mclaw-app', 'media', 'outbound');
 
 /**
  * Generate a preview data URL for image files.
@@ -2306,7 +2292,7 @@ async function generateImagePreview(filePath: string, mimeType: string): Promise
 
 /**
  * File staging IPC handlers
- * Stage files to ~/.openclaw/media/outbound/ for gateway access
+ * Stage files to ~/.mclaw-app/media/outbound/ for gateway access
  */
 function registerFileHandlers(): void {
   // Stage files from real disk paths (used with dialog:open)
@@ -2428,7 +2414,7 @@ function registerFileHandlers(): void {
  *
  * Performs a soft-delete of a session's JSONL transcript on disk.
  * sessionKey format: "agent:<agentId>:<suffix>" — e.g. "agent:main:session-1234567890".
- * The JSONL file lives at: ~/.openclaw/agents/<agentId>/sessions/<suffix>.jsonl
+ * The JSONL file lives at: ~/.mclaw-app/agents/<agentId>/sessions/<suffix>.jsonl
  * Renaming to <suffix>.deleted.jsonl hides it from sessions.list.
  */
 function registerSessionHandlers(): void {

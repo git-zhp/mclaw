@@ -1,0 +1,1 @@
+{ "main": "resources/bin/openclaw-esbuild.js", "output": "resources/bin/sea-prep.blob", "disableExperimentalSEAWarning": true }

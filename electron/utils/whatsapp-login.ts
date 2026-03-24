@@ -13,34 +13,83 @@ const openclawPath = getOpenClawDir();
 const openclawResolvedPath = getOpenClawResolvedDir();
 const openclawRequire = createRequire(join(openclawResolvedPath, 'package.json'));
 
-function resolveOpenClawPackageJson(packageName: string): string {
+function resolvePackageJsonPath(packageName: string): string {
     const specifier = `${packageName}/package.json`;
     try {
         return openclawRequire.resolve(specifier);
     } catch (err) {
-        const reason = err instanceof Error ? err.message : String(err);
-        throw new Error(
-            `Failed to resolve "${packageName}" from OpenClaw context. ` +
-            `openclawPath=${openclawPath}, resolvedPath=${openclawResolvedPath}. ${reason}`,
-            { cause: err }
-        );
+        try {
+            return require.resolve(specifier);
+        } catch (fallbackErr) {
+            const reason = fallbackErr instanceof Error ? fallbackErr.message : String(fallbackErr);
+            throw new Error(
+                `Failed to resolve "${packageName}" from OpenClaw context. ` +
+                `openclawPath=${openclawPath}, resolvedPath=${openclawResolvedPath}. ${reason}`,
+                { cause: fallbackErr }
+            );
+        }
     }
 }
 
-const baileysPath = dirname(resolveOpenClawPackageJson('@whiskeysockets/baileys'));
-const qrcodeTerminalPath = dirname(resolveOpenClawPackageJson('qrcode-terminal'));
+type WhatsAppRuntimeDeps = {
+    makeWASocket: (config: Record<string, unknown>) => BaileysSocket;
+    initAuth: (path: string) => Promise<{ state: unknown; saveCreds: () => Promise<void> }>;
+    disconnectReason: Record<string, number>;
+    fetchLatestBaileysVersion: () => Promise<{ version: [number, number, number] }>;
+    createQrCode: (input: string) => {
+        addData: (data: string) => void;
+        make: () => void;
+        getModuleCount: () => number;
+        isDark: (row: number, col: number) => boolean;
+    };
+    qrErrorCorrectLevelL: unknown;
+    createPino: (...args: unknown[]) => Record<string, unknown>;
+};
 
-// Load Baileys dependencies dynamically
-const {
-    default: makeWASocket,
-    useMultiFileAuthState: initAuth, // Rename to avoid React hook linter error
-    DisconnectReason,
-    fetchLatestBaileysVersion
-} = require(baileysPath);
+let whatsappRuntimeDeps: WhatsAppRuntimeDeps | null = null;
 
-// Load QRCode dependencies dynamically
-const QRCodeModule = require(join(qrcodeTerminalPath, 'vendor', 'QRCode', 'index.js'));
-const QRErrorCorrectLevelModule = require(join(qrcodeTerminalPath, 'vendor', 'QRCode', 'QRErrorCorrectLevel.js'));
+function resolvePino(baileysPath: string): (...args: unknown[]) => Record<string, unknown> {
+    try {
+        const baileysRequire = createRequire(join(baileysPath, 'package.json'));
+        return baileysRequire('pino');
+    } catch {
+        try {
+            return require('pino');
+        } catch {
+            return () => ({
+                trace: () => { },
+                debug: () => { },
+                info: () => { },
+                warn: () => { },
+                error: () => { },
+                fatal: () => { },
+                child: () => resolvePino(baileysPath)(),
+            });
+        }
+    }
+}
+
+function getWhatsAppRuntimeDeps(): WhatsAppRuntimeDeps {
+    if (whatsappRuntimeDeps) return whatsappRuntimeDeps;
+
+    const baileysPath = dirname(resolvePackageJsonPath('@whiskeysockets/baileys'));
+    const qrcodeTerminalPath = dirname(resolvePackageJsonPath('qrcode-terminal'));
+
+    const baileysModule = require(baileysPath);
+    const QRCodeModule = require(join(qrcodeTerminalPath, 'vendor', 'QRCode', 'index.js'));
+    const QRErrorCorrectLevelModule = require(join(qrcodeTerminalPath, 'vendor', 'QRCode', 'QRErrorCorrectLevel.js'));
+
+    whatsappRuntimeDeps = {
+        makeWASocket: baileysModule.default,
+        initAuth: baileysModule.useMultiFileAuthState,
+        disconnectReason: baileysModule.DisconnectReason,
+        fetchLatestBaileysVersion: baileysModule.fetchLatestBaileysVersion,
+        createQrCode: QRCodeModule,
+        qrErrorCorrectLevelL: QRErrorCorrectLevelModule.L,
+        createPino: resolvePino(baileysPath),
+    };
+    return whatsappRuntimeDeps;
+}
 
 // Types from Baileys (approximate since we don't have types for dynamic require)
 interface BaileysError extends Error {
@@ -55,13 +104,9 @@ type ConnectionState = {
     qr?: string;
 };
 
-// --- QR Generation Logic (Adapted from OpenClaw) ---
-
-const QRCode = QRCodeModule;
-const QRErrorCorrectLevel = QRErrorCorrectLevelModule;
-
 function createQrMatrix(input: string) {
-    const qr = new QRCode(-1, QRErrorCorrectLevel.L);
+    const deps = getWhatsAppRuntimeDeps();
+    const qr = new deps.createQrCode(-1, deps.qrErrorCorrectLevelL);
     qr.addData(input);
     qr.make();
     return qr;
@@ -231,8 +276,9 @@ export class WhatsAppLoginManager extends EventEmitter {
         if (!this.active) return;
 
         try {
+            const deps = getWhatsAppRuntimeDeps();
             // Path where OpenClaw expects WhatsApp credentials
-            const authDir = join(homedir(), '.openclaw', 'credentials', 'whatsapp', accountId);
+            const authDir = join(homedir(), '.mclaw-app', 'credentials', 'whatsapp', accountId);
 
             // Ensure directory exists
             if (!existsSync(authDir)) {
@@ -241,44 +287,19 @@ export class WhatsAppLoginManager extends EventEmitter {
 
             console.log(`[WhatsAppLogin] Connecting for ${accountId} at ${authDir} (Attempt ${this.retryCount + 1})`);
 
-
-            let pino: (...args: unknown[]) => Record<string, unknown>;
-            try {
-                // Try to resolve pino from baileys context since it's a dependency of baileys
-                const baileysRequire = createRequire(join(baileysPath, 'package.json'));
-                pino = baileysRequire('pino');
-            } catch (e) {
-                console.warn('[WhatsAppLogin] Could not load pino from baileys, trying root', e);
-                try {
-                    pino = require('pino');
-                } catch {
-                    console.warn('[WhatsAppLogin] Pino not found, using console fallback');
-                    // Mock pino logger if missing
-                    pino = () => ({
-                        trace: () => { },
-                        debug: () => { },
-                        info: () => { },
-                        warn: () => { },
-                        error: () => { },
-                        fatal: () => { },
-                        child: () => pino(),
-                    });
-                }
-            }
-
             console.log('[WhatsAppLogin] Loading auth state...');
-            const { state, saveCreds } = await initAuth(authDir);
+            const { state, saveCreds } = await deps.initAuth(authDir);
 
             console.log('[WhatsAppLogin] Fetching latest version...');
-            const { version } = await fetchLatestBaileysVersion();
+            const { version } = await deps.fetchLatestBaileysVersion();
 
             console.log(`[WhatsAppLogin] Starting login for ${accountId}, version: ${version}`);
 
-            this.socket = makeWASocket({
+            this.socket = deps.makeWASocket({
                 version,
                 auth: state,
                 printQRInTerminal: false,
-                logger: pino({ level: 'silent' }), // Silent logger
+                logger: deps.createPino({ level: 'silent' }),
                 connectTimeoutMs: 60000,
                 // mobile: false,
                 // browser: ['MClaw', 'Chrome', '1.0.0'],
@@ -314,7 +335,7 @@ export class WhatsAppLoginManager extends EventEmitter {
                     if (connection === 'close') {
                         const error = lastDisconnect?.error as BaileysError | undefined;
                         const statusCode = error?.output?.statusCode;
-                        const isLoggedOut = statusCode === DisconnectReason.loggedOut;
+                        const isLoggedOut = statusCode === deps.disconnectReason.loggedOut;
                         // Treat 401 as transient if we haven't exhausted retries (max 2 attempts)
                         // This handles the case where WhatsApp's session hasn't fully released
                         const shouldReconnect = !isLoggedOut || this.retryCount < 2;
@@ -337,7 +358,7 @@ export class WhatsAppLoginManager extends EventEmitter {
                         } else {
                             // Logged out or explicitly stopped
                             this.active = false;
-                            if (error?.output?.statusCode === DisconnectReason.loggedOut) {
+                            if (error?.output?.statusCode === deps.disconnectReason.loggedOut) {
                                 try {
                                     rmSync(authDir, { recursive: true, force: true });
                                 } catch (err) {

@@ -7,7 +7,6 @@ import { getAllSettings } from '../utils/store';
 import { getApiKey, getDefaultProvider, getProvider } from '../utils/secure-storage';
 import { getProviderEnvVar, getKeyableProviderTypes } from '../utils/provider-registry';
 import { getOpenClawDir, getOpenClawEntryPath, isOpenClawPresent } from '../utils/paths';
-import { getUvMirrorEnv } from '../utils/uv-env';
 import { listConfiguredChannels } from '../utils/channel-config';
 import { syncGatewayTokenToConfig, syncBrowserConfigToOpenClaw, syncSessionIdleMinutesToOpenClaw, sanitizeOpenClawConfig } from '../utils/openclaw-auth';
 import { buildProxyEnv, resolveProxySettings } from '../utils/proxy';
@@ -67,12 +66,13 @@ function buildBundledPluginSources(pluginDirName: string): string[] {
  * - Dev mode: falls back to node_modules/ with pnpm-aware dep collection
  */
 function ensureConfiguredPluginsUpgraded(configuredChannels: string[]): void {
+  const fastStartupMode = app.isPackaged && process.platform === 'win32';
   for (const channelType of configuredChannels) {
     const pluginInfo = CHANNEL_PLUGIN_MAP[channelType];
     if (!pluginInfo) continue;
     const { dirName, npmName } = pluginInfo;
 
-    const targetDir = join(homedir(), '.openclaw', 'extensions', dirName);
+    const targetDir = join(homedir(), '.mclaw-app', 'extensions', dirName);
     const targetManifest = join(targetDir, 'openclaw.plugin.json');
     const isInstalled = existsSync(targetManifest);
     const installedVersion = isInstalled ? readPluginVersion(join(targetDir, 'package.json')) : null;
@@ -83,11 +83,15 @@ function ensureConfiguredPluginsUpgraded(configuredChannels: string[]): void {
 
     if (bundledDir) {
       const sourceVersion = readPluginVersion(join(bundledDir, 'package.json'));
-      // Install or upgrade if version differs or plugin not installed
-      if (!isInstalled || (sourceVersion && installedVersion && sourceVersion !== installedVersion)) {
+      const shouldInstall = !isInstalled;
+      const shouldUpgrade = !fastStartupMode
+        && sourceVersion
+        && installedVersion
+        && sourceVersion !== installedVersion;
+      if (shouldInstall || shouldUpgrade) {
         logger.info(`[plugin] ${isInstalled ? 'Auto-upgrading' : 'Installing'} ${channelType} plugin${isInstalled ? `: ${installedVersion} → ${sourceVersion}` : `: ${sourceVersion}`} (bundled)`);
         try {
-          mkdirSync(join(homedir(), '.openclaw', 'extensions'), { recursive: true });
+          mkdirSync(join(homedir(), '.mclaw-app', 'extensions'), { recursive: true });
           rmSync(targetDir, { recursive: true, force: true });
           cpSync(bundledDir, targetDir, { recursive: true, dereference: true });
           fixupPluginManifest(targetDir);
@@ -109,7 +113,7 @@ function ensureConfiguredPluginsUpgraded(configuredChannels: string[]): void {
 
       logger.info(`[plugin] ${isInstalled ? 'Auto-upgrading' : 'Installing'} ${channelType} plugin${isInstalled ? `: ${installedVersion} → ${sourceVersion}` : `: ${sourceVersion}`} (dev/node_modules)`);
       try {
-        mkdirSync(join(homedir(), '.openclaw', 'extensions'), { recursive: true });
+        mkdirSync(join(homedir(), '.mclaw-app', 'extensions'), { recursive: true });
         copyPluginFromNodeModules(npmPkgPath, targetDir, npmName);
         fixupPluginManifest(targetDir);
       } catch (err) {
@@ -255,7 +259,6 @@ export async function prepareGatewayLaunchContext(port: number): Promise<Gateway
 
   const { providerEnv, loadedProviderKeyCount } = await loadProviderEnv();
   const { skipChannels, channelStartupSummary } = await resolveChannelStartupPolicy();
-  const uvEnv = await getUvMirrorEnv();
   const proxyEnv = buildProxyEnv(appSettings);
   const resolvedProxy = resolveProxySettings(appSettings);
   const proxySummary = appSettings.proxyEnabled
@@ -270,12 +273,15 @@ export async function prepareGatewayLaunchContext(port: number): Promise<Gateway
   const forkEnv: Record<string, string | undefined> = {
     ...baseEnvPatched,
     ...providerEnv,
-    ...uvEnv,
     ...proxyEnv,
     OPENCLAW_GATEWAY_TOKEN: appSettings.gatewayToken,
     OPENCLAW_SKIP_CHANNELS: skipChannels ? '1' : '',
     CLAWDBOT_SKIP_CHANNELS: skipChannels ? '1' : '',
     OPENCLAW_NO_RESPAWN: '1',
+    OPENCLAW_HOME: path.join(homedir(), '.mclaw-app'),
+    OPENCLAW_STATE_DIR: path.join(homedir(), '.mclaw-app', '.openclaw'),
+    OPENCLAW_CONFIG_PATH: path.join(homedir(), '.mclaw-app', 'openclaw.json'),
+    OPENCLAW_WORKSPACE: path.join(homedir(), '.mclaw-app', 'workspace'),
   };
 
   return {

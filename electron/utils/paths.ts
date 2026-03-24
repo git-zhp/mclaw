@@ -30,14 +30,14 @@ export function expandPath(path: string): string {
  * Get OpenClaw config directory
  */
 export function getOpenClawConfigDir(): string {
-  return join(homedir(), '.openclaw');
+  return join(homedir(), '.mclaw-app');
 }
 
 /**
  * Get OpenClaw skills directory
  */
 export function getOpenClawSkillsDir(): string {
-  return join(getOpenClawConfigDir(), 'skills');
+  return join(getOpenClawConfigDir(), '.openclaw', 'skills');
 }
 
 /**
