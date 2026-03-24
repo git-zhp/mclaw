@@ -1,6 +1,6 @@
 {
     "name": "clawx",
-    "version": "0.2.7-beta.0",
+    "version": "0.3.0",
     "pnpm": {
         "onlyBuiltDependencies": [
             "@discordjs/opus",
@@ -15,6 +15,15 @@
         "overrides": {
             "isbinaryfile": "^5.0.0",
             "https-proxy-agent": "7.0.6"
+        },
+        "supportedArchitectures": {
+            "os": [
+                "current"
+            ],
+            "cpu": [
+                "x64",
+                "arm64"
+            ]
         }
     },
     "description": "ClawX - Graphical AI Assistant based on OpenClaw",
@@ -23,7 +32,7 @@
     "license": "MIT",
     "private": true,
     "scripts": {
-        "init": "pnpm install",
+        "init": "pnpm install && pnpm run uv:download",
         "predev": "zx scripts/prepare-preinstalled-skills-dev.mjs",
         "dev": "vite",
         "build": "vite build && zx scripts/bundle-openclaw.mjs && zx scripts/bundle-openclaw-plugins.mjs && zx scripts/bundle-preinstalled-skills.mjs && electron-builder",
@@ -36,17 +45,20 @@
         "comms:replay": "node scripts/comms/replay.mjs",
         "comms:baseline": "node scripts/comms/baseline.mjs",
         "comms:compare": "node scripts/comms/compare.mjs",
-        "perf:startup:report": "node scripts/perf/gateway-startup-report.mjs",
-        "perf:startup:check": "node scripts/perf/gateway-startup-report.mjs --enforce --max-gap=15",
+        "uv:download": "zx scripts/download-bundled-uv.mjs",
+        "uv:download:mac": "zx scripts/download-bundled-uv.mjs --platform=mac",
+        "uv:download:win": "zx scripts/download-bundled-uv.mjs --platform=win",
+        "uv:download:linux": "zx scripts/download-bundled-uv.mjs --platform=linux",
+        "uv:download:all": "zx scripts/download-bundled-uv.mjs --all",
         "node:download:win": "zx scripts/download-bundled-node.mjs --platform=win",
-        "prep:win-binaries": "pnpm run node:download:win",
+        "prep:win-binaries": "pnpm run uv:download:win && pnpm run node:download:win",
         "icons": "zx scripts/generate-icons.mjs",
         "package": "vite build && zx scripts/bundle-openclaw.mjs && zx scripts/bundle-openclaw-plugins.mjs && zx scripts/bundle-preinstalled-skills.mjs",
         "package:mac": "pnpm run package && electron-builder --mac --publish never",
         "package:mac:local": "SKIP_PREINSTALLED_SKILLS=1 pnpm run package && electron-builder --mac --publish never",
         "package:win": "pnpm run prep:win-binaries && pnpm run package && electron-builder --win --publish never",
         "package:linux": "pnpm run package && electron-builder --linux --publish never",
-        "release": "pnpm run package && electron-builder --publish always",
+        "release": "pnpm run uv:download && pnpm run package && electron-builder --publish always",
         "version:patch": "pnpm version patch",
         "version:minor": "pnpm version minor",
         "version:major": "pnpm version major",
@@ -57,7 +69,8 @@
         "electron-store": "^11.0.2",
         "electron-updater": "^6.8.3",
         "ms": "^2.1.3",
-        "skillhub": "^0.2.9",
+        "node-machine-id": "^1.1.12",
+        "posthog-node": "^5.28.0",
         "ws": "^8.19.0"
     },
     "devDependencies": {
@@ -75,8 +88,9 @@
         "@radix-ui/react-tabs": "^1.1.13",
         "@radix-ui/react-toast": "^1.2.15",
         "@radix-ui/react-tooltip": "^1.2.8",
-        "@sliverp/qqbot": "^1.5.4",
-        "@soimy/dingtalk": "^3.1.4",
+        "@sliverp/qqbot": "^1.6.1",
+        "@tencent-weixin/openclaw-weixin": "^1.0.2",
+        "@soimy/dingtalk": "^3.3.0",
         "@testing-library/jest-dom": "^6.9.1",
         "@testing-library/react": "^16.3.2",
         "@types/node": "^25.3.0",
@@ -86,11 +100,11 @@
         "@typescript-eslint/eslint-plugin": "^8.56.0",
         "@typescript-eslint/parser": "^8.56.0",
         "@vitejs/plugin-react": "^5.1.4",
-        "@wecom/wecom-openclaw-plugin": "^1.0.13",
+        "@wecom/wecom-openclaw-plugin": "^2026.3.20",
         "autoprefixer": "^10.4.24",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
-        "electron": "41.0.3",
+        "electron": "^40.6.0",
         "electron-builder": "^26.8.1",
         "eslint": "^10.0.0",
         "eslint-plugin-react-hooks": "^7.0.1",
@@ -100,7 +114,7 @@
         "i18next": "^25.8.11",
         "jsdom": "^28.1.0",
         "lucide-react": "^0.563.0",
-        "openclaw": "2026.3.23-1",
+        "openclaw": "2026.3.13",
         "png2icons": "^2.0.1",
         "postcss": "^8.5.6",
         "react": "^19.2.4",

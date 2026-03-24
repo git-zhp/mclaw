@@ -9,6 +9,7 @@ import WebSocket from 'ws';
 import { PORTS } from '../utils/config';
 import { JsonRpcNotification, isNotification, isResponse } from './protocol';
 import { logger } from '../utils/logger';
+import { captureTelemetryEvent, trackMetric } from '../utils/telemetry';
 import {
   loadOrCreateDeviceIdentity,
   type DeviceIdentity,
@@ -36,6 +37,7 @@ import {
   terminateOwnedGatewayProcess,
   unloadLaunchctlGatewayService,
   waitForPortFree,
+  warmupManagedPythonReadiness,
 } from './supervisor';
 import { GatewayConnectionMonitor } from './connection-monitor';
 import { GatewayLifecycleController, LifecycleSupersededError } from './lifecycle-controller';
@@ -60,16 +62,6 @@ export interface GatewayStatus {
   version?: string;
   reconnectAttempts?: number;
 }
-
-type GatewayStartupStageSample = {
-  name: string;
-  ms: number;
-  atMs: number;
-  rssMb: number;
-  heapUsedMb: number;
-  cpuUserMs: number;
-  cpuSystemMs: number;
-};
 
 /**
  * Gateway Manager Events
@@ -122,43 +114,6 @@ export class GatewayManager extends EventEmitter {
   private static readonly HEARTBEAT_MAX_MISSES = 3;
   public static readonly RESTART_COOLDOWN_MS = 5_000;
   private lastRestartAt = 0;
-
-  private static toMb(value: number): number {
-    return Math.round((value / (1024 * 1024)) * 10) / 10;
-  }
-
-  private captureStartupStage(
-    name: string,
-    stageStartedAt: number,
-    startupStartedAt: number,
-    startupCpuStart: NodeJS.CpuUsage,
-    stages: GatewayStartupStageSample[],
-  ): void {
-    const now = performance.now();
-    const mem = process.memoryUsage();
-    const cpu = process.cpuUsage(startupCpuStart);
-    stages.push({
-      name,
-      ms: Math.round((now - stageStartedAt) * 10) / 10,
-      atMs: Math.round((now - startupStartedAt) * 10) / 10,
-      rssMb: GatewayManager.toMb(mem.rss),
-      heapUsedMb: GatewayManager.toMb(mem.heapUsed),
-      cpuUserMs: Math.round((cpu.user / 1000) * 10) / 10,
-      cpuSystemMs: Math.round((cpu.system / 1000) * 10) / 10,
-    });
-  }
-
-  private async runStartupStage(
-    name: string,
-    startupStartedAt: number,
-    startupCpuStart: NodeJS.CpuUsage,
-    stages: GatewayStartupStageSample[],
-    operation: () => Promise<void>,
-  ): Promise<void> {
-    const stageStartedAt = performance.now();
-    await operation();
-    this.captureStartupStage(name, stageStartedAt, startupStartedAt, startupCpuStart, stages);
-  }
 
   constructor(config?: Partial<ReconnectConfig>) {
     super();
@@ -248,32 +203,11 @@ export class GatewayManager extends EventEmitter {
     logger.info(`Gateway start requested (port=${this.status.port})`);
     this.lastSpawnSummary = null;
     this.shouldReconnect = true;
-    const startupStartedAt = performance.now();
-    const startupCpuStart = process.cpuUsage();
-    const startupStages: GatewayStartupStageSample[] = [];
-    let startupResult: 'success' | 'error' | 'superseded' = 'error';
-
-    await this.runStartupStage(
-      'refresh-reload-policy',
-      startupStartedAt,
-      startupCpuStart,
-      startupStages,
-      async () => {
-        await this.refreshReloadPolicy(true);
-      },
-    );
+    await this.refreshReloadPolicy(true);
 
     // Lazily load device identity (async file I/O + key generation).
     // Must happen before connect() which uses the identity for the handshake.
-    await this.runStartupStage(
-      'init-device-identity',
-      startupStartedAt,
-      startupCpuStart,
-      startupStages,
-      async () => {
-        await this.initDeviceIdentity();
-      },
-    );
+    await this.initDeviceIdentity();
 
     // Manual start should override and cancel any pending reconnect timer.
     if (this.reconnectTimer) {
@@ -284,6 +218,10 @@ export class GatewayManager extends EventEmitter {
 
     this.reconnectAttempts = 0;
     this.setStatus({ state: 'starting', reconnectAttempts: 0 });
+
+    // Check if Python environment is ready (self-healing) asynchronously.
+    // Fire-and-forget: only needs to run once, not on every retry.
+    warmupManagedPythonReadiness();
 
     try {
       await runGatewayStartupSequence({
@@ -298,29 +236,13 @@ export class GatewayManager extends EventEmitter {
           this.lifecycleController.assert(startEpoch, phase);
         },
         findExistingGateway: async (port, ownedPid) => {
-          const stageStartedAt = performance.now();
-          const existing = await findExistingGatewayProcess({ port, ownedPid });
-          this.captureStartupStage(
-            existing ? 'find-existing-gateway-hit' : 'find-existing-gateway-miss',
-            stageStartedAt,
-            startupStartedAt,
-            startupCpuStart,
-            startupStages,
-          );
-          return existing;
+          return await findExistingGatewayProcess({ port, ownedPid });
         },
         connect: async (port, externalToken) => {
-          const stageStartedAt = performance.now();
           await this.connect(port, externalToken);
-          this.captureStartupStage(
-            externalToken ? 'connect-existing-gateway' : 'connect-managed-gateway',
-            stageStartedAt,
-            startupStartedAt,
-            startupCpuStart,
-            startupStages,
-          );
         },
         onConnectedToExistingGateway: () => {
+
           // If the existing gateway is actually our own spawned UtilityProcess
           // (e.g. after a self-restart code=1012), keep ownership so that
           // stop() can still terminate the process during a restart() cycle.
@@ -329,43 +251,20 @@ export class GatewayManager extends EventEmitter {
             this.ownsProcess = false;
             this.setStatus({ pid: undefined });
           }
+
           this.startHealthCheck();
         },
         waitForPortFree: async (port) => {
-          await this.runStartupStage(
-            'wait-port-free',
-            startupStartedAt,
-            startupCpuStart,
-            startupStages,
-            async () => {
-              await waitForPortFree(port);
-            },
-          );
+          await waitForPortFree(port);
         },
         startProcess: async () => {
-          await this.runStartupStage(
-            'spawn-gateway-process',
-            startupStartedAt,
-            startupCpuStart,
-            startupStages,
-            async () => {
-              await this.startProcess();
-            },
-          );
+          await this.startProcess();
         },
         waitForReady: async (port) => {
-          await this.runStartupStage(
-            'wait-gateway-ready',
-            startupStartedAt,
-            startupCpuStart,
-            startupStages,
-            async () => {
-              await waitForGatewayReady({
-                port,
-                getProcessExitCode: () => this.processExitCode,
-              });
-            },
-          );
+          await waitForGatewayReady({
+            port,
+            getProcessExitCode: () => this.processExitCode,
+          });
         },
         onConnectedToManagedGateway: () => {
           this.startHealthCheck();
@@ -379,10 +278,8 @@ export class GatewayManager extends EventEmitter {
           await new Promise((resolve) => setTimeout(resolve, ms));
         },
       });
-      startupResult = 'success';
     } catch (error) {
       if (error instanceof LifecycleSupersededError) {
-        startupResult = 'superseded';
         logger.debug(error.message);
         return;
       }
@@ -393,17 +290,6 @@ export class GatewayManager extends EventEmitter {
       this.setStatus({ state: 'error', error: String(error) });
       throw error;
     } finally {
-      const startupTotalMs = Math.round((performance.now() - startupStartedAt) * 10) / 10;
-      logger.info(`[gateway-startup-profile] ${JSON.stringify({
-        platform: process.platform,
-        arch: process.arch,
-        packaged: app.isPackaged,
-        port: this.status.port,
-        result: startupResult,
-        totalMs: startupTotalMs,
-        stages: startupStages,
-        timestamp: new Date().toISOString(),
-      })}`);
       this.startLock = false;
       this.restartController.flushDeferredRestart(
         'start:finally',
@@ -473,6 +359,25 @@ export class GatewayManager extends EventEmitter {
   }
 
   /**
+   * Best-effort emergency cleanup for app-quit timeout paths.
+   * Only terminates a process this manager still owns.
+   */
+  async forceTerminateOwnedProcessForQuit(): Promise<boolean> {
+    if (!this.process || !this.ownsProcess) {
+      return false;
+    }
+
+    const child = this.process;
+    await terminateOwnedGatewayProcess(child);
+    if (this.process === child) {
+      this.process = null;
+    }
+    this.ownsProcess = false;
+    this.setStatus({ pid: undefined });
+    return true;
+  }
+
+  /**
    * Restart Gateway process
    */
   async restart(): Promise<void> {
@@ -500,6 +405,15 @@ export class GatewayManager extends EventEmitter {
         `[gateway-restart-governor] restart suppressed reason=${decision.reason} retryAfterMs=${decision.retryAfterMs} ` +
         `suppressed=${observability.suppressed_total} executed=${observability.executed_total} circuitOpenUntil=${observability.circuit_open_until}`,
       );
+      const props = {
+        reason: decision.reason,
+        retry_after_ms: decision.retryAfterMs,
+        gateway_restart_suppressed_total: observability.suppressed_total,
+        gateway_restart_executed_total: observability.executed_total,
+        gateway_restart_circuit_open_until: observability.circuit_open_until,
+      };
+      trackMetric('gateway.restart.suppressed', props);
+      captureTelemetryEvent('gateway_restart_suppressed', props);
       return;
     }
 
@@ -514,6 +428,13 @@ export class GatewayManager extends EventEmitter {
       await this.restartInFlight;
       this.restartGovernor.recordExecuted();
       const observability = this.restartGovernor.getObservability();
+      const props = {
+        gateway_restart_executed_total: observability.executed_total,
+        gateway_restart_suppressed_total: observability.suppressed_total,
+        gateway_restart_circuit_open_until: observability.circuit_open_until,
+      };
+      trackMetric('gateway.restart.executed', props);
+      captureTelemetryEvent('gateway_restart_executed', props);
       logger.info(
         `[gateway-refresh] mode=restart result=applied pidBefore=${pidBefore ?? 'n/a'} pidAfter=${this.status.pid ?? 'n/a'} ` +
         `suppressed=${observability.suppressed_total} executed=${observability.executed_total} circuitOpenUntil=${observability.circuit_open_until}`,
@@ -814,9 +735,9 @@ export class GatewayManager extends EventEmitter {
           this.scheduleReconnect();
         }
       },
-      onError: (_, erroredChild) => {
+      onError: () => {
         this.ownsProcess = false;
-        if (erroredChild && this.process === erroredChild) {
+        if (this.process === child) {
           this.process = null;
         }
       },
@@ -824,6 +745,7 @@ export class GatewayManager extends EventEmitter {
 
     this.process = child;
     this.ownsProcess = true;
+    logger.debug(`Gateway manager now owns process pid=${child.pid ?? 'unknown'}`);
     this.lastSpawnSummary = lastSpawnSummary;
   }
 
@@ -1005,18 +927,58 @@ export class GatewayManager extends EventEmitter {
         logger.debug(`Skipping reconnect attempt: ${skipReason}`);
         return;
       }
+      const attemptNo = this.reconnectAttempts;
       this.reconnectAttemptsTotal += 1;
       try {
         // Use the guarded start() flow so reconnect attempts cannot bypass
         // lifecycle locking and accidentally start duplicate Gateway processes.
         await this.start();
         this.reconnectSuccessTotal += 1;
+        this.emitReconnectMetric('success', {
+          attemptNo,
+          maxAttempts,
+          delayMs: effectiveDelay,
+        });
         this.reconnectAttempts = 0;
       } catch (error) {
         logger.error('Gateway reconnection attempt failed:', error);
+        this.emitReconnectMetric('failure', {
+          attemptNo,
+          maxAttempts,
+          delayMs: effectiveDelay,
+          error: error instanceof Error ? error.message : String(error),
+        });
         this.scheduleReconnect();
       }
     }, effectiveDelay);
+  }
+
+  private emitReconnectMetric(
+    outcome: 'success' | 'failure',
+    payload: {
+      attemptNo: number;
+      maxAttempts: number;
+      delayMs: number;
+      error?: string;
+    },
+  ): void {
+    const successRate = this.reconnectAttemptsTotal > 0
+      ? this.reconnectSuccessTotal / this.reconnectAttemptsTotal
+      : 0;
+
+    const properties = {
+      outcome,
+      attemptNo: payload.attemptNo,
+      maxAttempts: payload.maxAttempts,
+      delayMs: payload.delayMs,
+      gateway_reconnect_success_count: this.reconnectSuccessTotal,
+      gateway_reconnect_attempt_count: this.reconnectAttemptsTotal,
+      gateway_reconnect_success_rate: Number(successRate.toFixed(4)),
+      ...(payload.error ? { error: payload.error } : {}),
+    };
+
+    trackMetric('gateway.reconnect', properties);
+    // Keep local metrics only; do not upload reconnect details to PostHog.
   }
 
   /**
