@@ -67,6 +67,23 @@
     @apply bg-background text-foreground;
     font-feature-settings: "rlig" 1, "calt" 1;
   }
+
+  html.desktop-pet-html,
+  body.desktop-pet-body,
+  #root.desktop-pet-root {
+    background: transparent !important;
+  }
+
+  body.desktop-pet-body {
+    margin: 0;
+    overflow: hidden;
+  }
+
+  #root.desktop-pet-root {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+  }
 }
 
 /* Custom scrollbar */

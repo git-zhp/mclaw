@@ -341,3 +341,11 @@ export async function runOpenClawDoctorRepair(): Promise<boolean> {
     });
   });
 }
+
+/**
+ * Warm up managed Python readiness (no-op placeholder)
+ * This function is called to ensure Python environment is ready before gateway starts.
+ */
+export async function warmupManagedPythonReadiness(): Promise<void> {
+  // No-op - Python warmup handled elsewhere
+}

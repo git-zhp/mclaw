@@ -1,26 +1,16 @@
 /**
  * Channel Type Definitions
- * Types for messaging channels (WhatsApp, Telegram, etc.)
+ * Types for messaging channels
  */
 
 /**
  * Supported channel types
  */
 export type ChannelType =
-  | 'whatsapp'
   | 'wechat'
   | 'dingtalk'
-  | 'telegram'
-  | 'discord'
-  | 'signal'
   | 'feishu'
   | 'wecom'
-  | 'imessage'
-  | 'matrix'
-  | 'line'
-  | 'msteams'
-  | 'googlechat'
-  | 'mattermost'
   | 'qqbot';
 
 /**
@@ -81,20 +71,10 @@ export interface ChannelMeta {
  * Channel icons mapping
  */
 export const CHANNEL_ICONS: Record<ChannelType, string> = {
-  whatsapp: '📱',
   wechat: '💬',
   dingtalk: '💬',
-  telegram: '✈️',
-  discord: '🎮',
-  signal: '🔒',
   feishu: '🐦',
   wecom: '💼',
-  imessage: '💬',
-  matrix: '🔗',
-  line: '🟢',
-  msteams: '👔',
-  googlechat: '💭',
-  mattermost: '💠',
   qqbot: '🐧',
 };
 
@@ -102,20 +82,10 @@ export const CHANNEL_ICONS: Record<ChannelType, string> = {
  * Channel display names
  */
 export const CHANNEL_NAMES: Record<ChannelType, string> = {
-  whatsapp: 'WhatsApp',
   wechat: 'WeChat',
   dingtalk: 'DingTalk',
-  telegram: 'Telegram',
-  discord: 'Discord',
-  signal: 'Signal',
   feishu: 'Feishu / Lark',
   wecom: 'WeCom',
-  imessage: 'iMessage',
-  matrix: 'Matrix',
-  line: 'LINE',
-  msteams: 'Microsoft Teams',
-  googlechat: 'Google Chat',
-  mattermost: 'Mattermost',
   qqbot: 'QQ Bot',
 };
 
@@ -235,97 +205,7 @@ export const CHANNEL_META: Record<ChannelType, ChannelMeta> = {
     ],
     isPlugin: true,
   },
-  telegram: {
-    id: 'telegram',
-    name: 'Telegram',
-    icon: '✈️',
-    description: 'channels:meta.telegram.description',
-    connectionType: 'token',
-    docsUrl: 'channels:meta.telegram.docsUrl',
-    configFields: [
-      {
-        key: 'botToken',
-        label: 'channels:meta.telegram.fields.botToken.label',
-        type: 'password',
-        placeholder: 'channels:meta.telegram.fields.botToken.placeholder',
-        required: true,
-        envVar: 'TELEGRAM_BOT_TOKEN',
-      },
-      {
-        key: 'allowedUsers',
-        label: 'channels:meta.telegram.fields.allowedUsers.label',
-        type: 'text',
-        placeholder: 'channels:meta.telegram.fields.allowedUsers.placeholder',
-        description: 'channels:meta.telegram.fields.allowedUsers.description',
-        required: true,
-      },
-    ],
-    instructions: [
-      'channels:meta.telegram.instructions.0',
-      'channels:meta.telegram.instructions.1',
-      'channels:meta.telegram.instructions.2',
-      'channels:meta.telegram.instructions.3',
-      'channels:meta.telegram.instructions.4',
-    ],
-  },
-  discord: {
-    id: 'discord',
-    name: 'Discord',
-    icon: '🎮',
-    description: 'channels:meta.discord.description',
-    connectionType: 'token',
-    docsUrl: 'channels:meta.discord.docsUrl',
-    configFields: [
-      {
-        key: 'token',
-        label: 'channels:meta.discord.fields.token.label',
-        type: 'password',
-        placeholder: 'channels:meta.discord.fields.token.placeholder',
-        required: true,
-        envVar: 'DISCORD_BOT_TOKEN',
-      },
-      {
-        key: 'guildId',
-        label: 'channels:meta.discord.fields.guildId.label',
-        type: 'text',
-        placeholder: 'channels:meta.discord.fields.guildId.placeholder',
-        required: true,
-        description: 'channels:meta.discord.fields.guildId.description',
-      },
-      {
-        key: 'channelId',
-        label: 'channels:meta.discord.fields.channelId.label',
-        type: 'text',
-        placeholder: 'channels:meta.discord.fields.channelId.placeholder',
-        required: false,
-        description: 'channels:meta.discord.fields.channelId.description',
-      },
-    ],
-    instructions: [
-      'channels:meta.discord.instructions.0',
-      'channels:meta.discord.instructions.1',
-      'channels:meta.discord.instructions.2',
-      'channels:meta.discord.instructions.3',
-      'channels:meta.discord.instructions.4',
-      'channels:meta.discord.instructions.5',
-    ],
-  },
 
-  whatsapp: {
-    id: 'whatsapp',
-    name: 'WhatsApp',
-    icon: '📱',
-    description: 'channels:meta.whatsapp.description',
-    connectionType: 'qr',
-    docsUrl: 'channels:meta.whatsapp.docsUrl',
-    configFields: [],
-    instructions: [
-      'channels:meta.whatsapp.instructions.0',
-      'channels:meta.whatsapp.instructions.1',
-      'channels:meta.whatsapp.instructions.2',
-      'channels:meta.whatsapp.instructions.3',
-    ],
-  },
   wechat: {
     id: 'wechat',
     name: 'WeChat',
@@ -341,28 +221,6 @@ export const CHANNEL_META: Record<ChannelType, ChannelMeta> = {
       'channels:meta.wechat.instructions.3',
     ],
     isPlugin: true,
-  },
-  signal: {
-    id: 'signal',
-    name: 'Signal',
-    icon: '🔒',
-    description: 'channels:meta.signal.description',
-    connectionType: 'token',
-    docsUrl: 'channels:meta.signal.docsUrl',
-    configFields: [
-      {
-        key: 'phoneNumber',
-        label: 'channels:meta.signal.fields.phoneNumber.label',
-        type: 'text',
-        placeholder: 'channels:meta.signal.fields.phoneNumber.placeholder',
-        required: true,
-      },
-    ],
-    instructions: [
-      'channels:meta.signal.instructions.0',
-      'channels:meta.signal.instructions.1',
-      'channels:meta.signal.instructions.2',
-    ],
   },
   feishu: {
     id: 'feishu',
@@ -397,190 +255,13 @@ export const CHANNEL_META: Record<ChannelType, ChannelMeta> = {
     ],
     isPlugin: true,
   },
-  imessage: {
-    id: 'imessage',
-    name: 'iMessage',
-    icon: '💬',
-    description: 'channels:meta.imessage.description',
-    connectionType: 'token',
-    docsUrl: 'channels:meta.imessage.docsUrl',
-    configFields: [
-      {
-        key: 'serverUrl',
-        label: 'channels:meta.imessage.fields.serverUrl.label',
-        type: 'text',
-        placeholder: 'channels:meta.imessage.fields.serverUrl.placeholder',
-        required: true,
-      },
-      {
-        key: 'password',
-        label: 'channels:meta.imessage.fields.password.label',
-        type: 'password',
-        placeholder: 'channels:meta.imessage.fields.password.placeholder',
-        required: true,
-      },
-    ],
-    instructions: [
-      'channels:meta.imessage.instructions.0',
-      'channels:meta.imessage.instructions.1',
-      'channels:meta.imessage.instructions.2',
-    ],
-  },
-  matrix: {
-    id: 'matrix',
-    name: 'Matrix',
-    icon: '🔗',
-    description: 'channels:meta.matrix.description',
-    connectionType: 'token',
-    docsUrl: 'channels:meta.matrix.docsUrl',
-    configFields: [
-      {
-        key: 'homeserver',
-        label: 'channels:meta.matrix.fields.homeserver.label',
-        type: 'text',
-        placeholder: 'channels:meta.matrix.fields.homeserver.placeholder',
-        required: true,
-      },
-      {
-        key: 'accessToken',
-        label: 'channels:meta.matrix.fields.accessToken.label',
-        type: 'password',
-        placeholder: 'channels:meta.matrix.fields.accessToken.placeholder',
-        required: true,
-      },
-    ],
-    instructions: [
-      'channels:meta.matrix.instructions.0',
-      'channels:meta.matrix.instructions.1',
-      'channels:meta.matrix.instructions.2',
-    ],
-    isPlugin: true,
-  },
-  line: {
-    id: 'line',
-    name: 'LINE',
-    icon: '🟢',
-    description: 'channels:meta.line.description',
-    connectionType: 'token',
-    docsUrl: 'channels:meta.line.docsUrl',
-    configFields: [
-      {
-        key: 'channelAccessToken',
-        label: 'channels:meta.line.fields.channelAccessToken.label',
-        type: 'password',
-        placeholder: 'channels:meta.line.fields.channelAccessToken.placeholder',
-        required: true,
-        envVar: 'LINE_CHANNEL_ACCESS_TOKEN',
-      },
-      {
-        key: 'channelSecret',
-        label: 'channels:meta.line.fields.channelSecret.label',
-        type: 'password',
-        placeholder: 'channels:meta.line.fields.channelSecret.placeholder',
-        required: true,
-        envVar: 'LINE_CHANNEL_SECRET',
-      },
-    ],
-    instructions: [
-      'channels:meta.line.instructions.0',
-      'channels:meta.line.instructions.1',
-      'channels:meta.line.instructions.2',
-    ],
-    isPlugin: true,
-  },
-  msteams: {
-    id: 'msteams',
-    name: 'Microsoft Teams',
-    icon: '👔',
-    description: 'channels:meta.msteams.description',
-    connectionType: 'token',
-    docsUrl: 'channels:meta.msteams.docsUrl',
-    configFields: [
-      {
-        key: 'appId',
-        label: 'channels:meta.msteams.fields.appId.label',
-        type: 'text',
-        placeholder: 'channels:meta.msteams.fields.appId.placeholder',
-        required: true,
-        envVar: 'MSTEAMS_APP_ID',
-      },
-      {
-        key: 'appPassword',
-        label: 'channels:meta.msteams.fields.appPassword.label',
-        type: 'password',
-        placeholder: 'channels:meta.msteams.fields.appPassword.placeholder',
-        required: true,
-        envVar: 'MSTEAMS_APP_PASSWORD',
-      },
-    ],
-    instructions: [
-      'channels:meta.msteams.instructions.0',
-      'channels:meta.msteams.instructions.1',
-      'channels:meta.msteams.instructions.2',
-      'channels:meta.msteams.instructions.3',
-    ],
-    isPlugin: true,
-  },
-  googlechat: {
-    id: 'googlechat',
-    name: 'Google Chat',
-    icon: '💭',
-    description: 'channels:meta.googlechat.description',
-    connectionType: 'webhook',
-    docsUrl: 'channels:meta.googlechat.docsUrl',
-    configFields: [
-      {
-        key: 'serviceAccountKey',
-        label: 'channels:meta.googlechat.fields.serviceAccountKey.label',
-        type: 'text',
-        placeholder: 'channels:meta.googlechat.fields.serviceAccountKey.placeholder',
-        required: true,
-      },
-    ],
-    instructions: [
-      'channels:meta.googlechat.instructions.0',
-      'channels:meta.googlechat.instructions.1',
-      'channels:meta.googlechat.instructions.2',
-      'channels:meta.googlechat.instructions.3',
-    ],
-  },
-  mattermost: {
-    id: 'mattermost',
-    name: 'Mattermost',
-    icon: '💠',
-    description: 'channels:meta.mattermost.description',
-    connectionType: 'token',
-    docsUrl: 'channels:meta.mattermost.docsUrl',
-    configFields: [
-      {
-        key: 'serverUrl',
-        label: 'channels:meta.mattermost.fields.serverUrl.label',
-        type: 'text',
-        placeholder: 'channels:meta.mattermost.fields.serverUrl.placeholder',
-        required: true,
-      },
-      {
-        key: 'botToken',
-        label: 'channels:meta.mattermost.fields.botToken.label',
-        type: 'password',
-        placeholder: 'channels:meta.mattermost.fields.botToken.placeholder',
-        required: true,
-      },
-    ],
-    instructions: [
-      'channels:meta.mattermost.instructions.0',
-      'channels:meta.mattermost.instructions.1',
-      'channels:meta.mattermost.instructions.2',
-    ],
-    isPlugin: true,
-  },
 };
 
 /**
  * Get primary supported channels (non-plugin, commonly used)
  */
 export function getPrimaryChannels(): ChannelType[] {
-  return ['telegram', 'discord', 'whatsapp', 'wechat', 'dingtalk', 'feishu', 'wecom', 'qqbot'];
+  return ['wechat', 'dingtalk', 'feishu', 'wecom', 'qqbot'];
 }
 
 /**

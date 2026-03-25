@@ -12,6 +12,7 @@ export const DEFAULT_WECHAT_BASE_URL = 'https://ilinkai.weixin.qq.com';
 const DEFAULT_ILINK_BOT_TYPE = '3';
 const ACTIVE_LOGIN_TTL_MS = 5 * 60_000;
 const QR_POLL_TIMEOUT_MS = 35_000;
+const QR_FETCH_TIMEOUT_MS = 30_000;
 const MAX_QR_REFRESH_COUNT = 3;
 const OPENCLAW_DIR = join(homedir(), '.openclaw');
 const WECHAT_STATE_DIR = join(OPENCLAW_DIR, 'openclaw-weixin');
@@ -50,6 +51,7 @@ type ActiveLogin = {
 type QrCodeResponse = {
   qrcode: string;
   qrcode_img_content: string;
+  ret?: number;
 };
 
 type QrStatusResponse = {
@@ -236,12 +238,27 @@ async function fetchWeChatQrCode(apiBaseUrl: string, accountId?: string, botType
     headers.SKRouteTag = routeTag;
   }
 
-  const response = await fetch(url.toString(), { headers });
-  if (!response.ok) {
-    const body = await response.text().catch(() => '(unreadable)');
-    throw new Error(`Failed to fetch QR code: ${response.status} ${response.statusText} ${body}`);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), QR_FETCH_TIMEOUT_MS);
+  try {
+    const response = await fetch(url.toString(), { headers, signal: controller.signal });
+    clearTimeout(timer);
+    if (!response.ok) {
+      const body = await response.text().catch(() => '(unreadable)');
+      throw new Error(`Failed to fetch QR code: ${response.status} ${response.statusText} ${body}`);
+    }
+    const data = await response.json() as QrCodeResponse;
+    if (data.ret !== undefined && data.ret !== 0) {
+      throw new Error(`WeChat API returned error: ret=${data.ret}`);
+    }
+    return data;
+  } catch (error) {
+    clearTimeout(timer);
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new Error('WeChat QR code request timed out. Please check your network connection and try again.', { cause: error });
+    }
+    throw error;
   }
-  return await response.json() as QrCodeResponse;
 }
 
 async function pollWeChatQrStatus(apiBaseUrl: string, qrcode: string, accountId?: string): Promise<QrStatusResponse> {

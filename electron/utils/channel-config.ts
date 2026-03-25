@@ -10,7 +10,6 @@ import { join } from 'path';
 import { homedir } from 'os';
 import { getOpenClawResolvedDir } from './paths';
 import * as logger from './logger';
-import { proxyAwareFetch } from './proxy-fetch';
 import { withConfigLock } from './config-mutex';
 import {
     OPENCLAW_WECHAT_CHANNEL_TYPE,
@@ -33,7 +32,7 @@ const LEGACY_WECHAT_CREDENTIALS_DIR = join(OPENCLAW_DIR, 'credentials', WECHAT_P
 const LEGACY_WECHAT_SYNC_DIR = join(OPENCLAW_DIR, 'agents', 'default', 'sessions', '.openclaw-weixin-sync');
 
 // Channels that are managed as plugins (config goes under plugins.entries, not channels)
-const PLUGIN_CHANNELS = ['whatsapp'];
+const PLUGIN_CHANNELS: string[] = [];
 
 // Unique credential key per channel type – used for duplicate bot detection.
 // Maps each channel type to the field that uniquely identifies a bot/account.
@@ -42,16 +41,7 @@ const CHANNEL_UNIQUE_CREDENTIAL_KEY: Record<string, string> = {
     feishu: 'appId',
     wecom: 'botId',
     dingtalk: 'clientId',
-    telegram: 'botToken',
-    discord: 'token',
     qqbot: 'appId',
-    signal: 'phoneNumber',
-    imessage: 'serverUrl',
-    matrix: 'accessToken',
-    line: 'channelAccessToken',
-    msteams: 'appId',
-    googlechat: 'serviceAccountKey',
-    mattermost: 'botToken',
 };
 
 // ── Helpers ──────────────────────────────────────────────────────
@@ -400,56 +390,6 @@ function transformChannelConfig(
 ): ChannelConfigData {
     let transformedConfig: ChannelConfigData = { ...config };
 
-    if (channelType === 'discord') {
-        const { guildId, channelId, ...restConfig } = config;
-        transformedConfig = { ...restConfig };
-
-        transformedConfig.groupPolicy = 'allowlist';
-        transformedConfig.dm = { enabled: false };
-        transformedConfig.retry = {
-            attempts: 3,
-            minDelayMs: 500,
-            maxDelayMs: 30000,
-            jitter: 0.1,
-        };
-
-        if (guildId && typeof guildId === 'string' && guildId.trim()) {
-            const guildConfig: Record<string, unknown> = {
-                users: ['*'],
-                requireMention: true,
-            };
-
-            if (channelId && typeof channelId === 'string' && channelId.trim()) {
-                guildConfig.channels = {
-                    [channelId.trim()]: { allow: true, requireMention: true }
-                };
-            } else {
-                guildConfig.channels = {
-                    '*': { allow: true, requireMention: true }
-                };
-            }
-
-            transformedConfig.guilds = {
-                [guildId.trim()]: guildConfig
-            };
-        }
-    }
-
-    if (channelType === 'telegram') {
-        const { allowedUsers, ...restConfig } = config;
-        transformedConfig = { ...restConfig };
-
-        if (allowedUsers && typeof allowedUsers === 'string') {
-            const users = allowedUsers.split(',')
-                .map(u => u.trim())
-                .filter(u => u.length > 0);
-
-            if (users.length > 0) {
-                transformedConfig.allowFrom = users;
-            }
-        }
-    }
-
     if (channelType === 'feishu' || channelType === 'wecom') {
         const existingDmPolicy = existingAccountConfig.dmPolicy === 'pairing' ? 'open' : existingAccountConfig.dmPolicy;
         transformedConfig.dmPolicy = transformedConfig.dmPolicy ?? existingDmPolicy ?? 'open';
@@ -705,26 +645,7 @@ export async function getChannelConfig(channelType: string, accountId?: string):
 function extractFormValues(channelType: string, saved: ChannelConfigData): Record<string, string> {
     const values: Record<string, string> = {};
 
-    if (channelType === 'discord') {
-        if (saved.token && typeof saved.token === 'string') {
-            values.token = saved.token;
-        }
-        const guilds = saved.guilds as Record<string, Record<string, unknown>> | undefined;
-        if (guilds) {
-            const guildIds = Object.keys(guilds);
-            if (guildIds.length > 0) {
-                values.guildId = guildIds[0];
-                const guildConfig = guilds[guildIds[0]];
-                const channels = guildConfig?.channels as Record<string, unknown> | undefined;
-                if (channels) {
-                    const channelIds = Object.keys(channels).filter((id) => id !== '*');
-                    if (channelIds.length > 0) {
-                        values.channelId = channelIds[0];
-                    }
-                }
-            }
-        }
-    } else if (channelType === 'telegram') {
+    if (channelType === 'telegram') {
         if (Array.isArray(saved.allowFrom)) {
             values.allowedUsers = saved.allowFrom.join(', ');
         }
@@ -844,17 +765,7 @@ export async function deleteChannelConfig(channelType: string): Promise<void> {
             await deleteWeChatState();
         }
 
-        if (resolvedChannelType === 'whatsapp') {
-            try {
-                const whatsappDir = join(homedir(), '.mclaw-app', 'credentials', 'whatsapp');
-                if (await fileExists(whatsappDir)) {
-                    await rm(whatsappDir, { recursive: true, force: true });
-                    console.log('Deleted WhatsApp credentials directory');
-                }
-            } catch (error) {
-                console.error('Failed to delete WhatsApp credentials:', error);
-            }
-        }
+
     });
 }
 
@@ -1180,8 +1091,6 @@ export async function validateChannelCredentials(
     switch (resolveStoredChannelType(channelType)) {
         case 'discord':
             return validateDiscordCredentials(config);
-        case 'telegram':
-            return validateTelegramCredentials(config);
         default:
             return { valid: true, errors: [], warnings: ['No online validation available for this channel type.'] };
     }
@@ -1272,26 +1181,7 @@ async function validateDiscordCredentials(
     return result;
 }
 
-async function validateTelegramCredentials(
-    config: Record<string, string>
-): Promise<CredentialValidationResult> {
-    const botToken = config.botToken?.trim();
-    const allowedUsers = config.allowedUsers?.trim();
 
-    if (!botToken) return { valid: false, errors: ['Bot token is required'], warnings: [] };
-    if (!allowedUsers) return { valid: false, errors: ['At least one allowed user ID is required'], warnings: [] };
-
-    try {
-        const response = await proxyAwareFetch(`https://api.telegram.org/bot${botToken}/getMe`);
-        const data = (await response.json()) as { ok?: boolean; description?: string; result?: { username?: string } };
-        if (data.ok) {
-            return { valid: true, errors: [], warnings: [], details: { botUsername: data.result?.username || 'Unknown' } };
-        }
-        return { valid: false, errors: [data.description || 'Invalid bot token'], warnings: [] };
-    } catch (error) {
-        return { valid: false, errors: [`Connection error: ${error instanceof Error ? error.message : String(error)}`], warnings: [] };
-    }
-}
 
 export async function validateChannelConfig(channelType: string): Promise<ValidationResult> {
     const { exec } = await import('child_process');

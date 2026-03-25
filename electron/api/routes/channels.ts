@@ -44,7 +44,6 @@ import {
   startWeChatLoginSession,
   waitForWeChatLoginSession,
 } from '../../utils/wechat-login';
-import { whatsAppLoginManager } from '../../utils/whatsapp-login';
 import type { HostApiContext } from '../context';
 import { parseJsonBody, sendJson } from '../route-utils';
 
@@ -445,27 +444,6 @@ export async function handleChannelRoutes(
       sendJson(res, 200, { success: true, ...(await validateChannelCredentials(body.channelType, body.config)) });
     } catch (error) {
       sendJson(res, 500, { success: false, valid: false, errors: [String(error)], warnings: [] });
-    }
-    return true;
-  }
-
-  if (url.pathname === '/api/channels/whatsapp/start' && req.method === 'POST') {
-    try {
-      const body = await parseJsonBody<{ accountId: string }>(req);
-      await whatsAppLoginManager.start(body.accountId);
-      sendJson(res, 200, { success: true });
-    } catch (error) {
-      sendJson(res, 500, { success: false, error: String(error) });
-    }
-    return true;
-  }
-
-  if (url.pathname === '/api/channels/whatsapp/cancel' && req.method === 'POST') {
-    try {
-      await whatsAppLoginManager.stop();
-      sendJson(res, 200, { success: true });
-    } catch (error) {
-      sendJson(res, 500, { success: false, error: String(error) });
     }
     return true;
   }

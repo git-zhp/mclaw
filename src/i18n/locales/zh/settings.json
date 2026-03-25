@@ -10,7 +10,9 @@
     "system": "跟随系统",
     "language": "语言",
     "launchAtStartup": "开机自动启动",
-    "launchAtStartupDesc": "登录系统后自动启动 MClaw"
+    "launchAtStartupDesc": "登录系统后自动启动 MClaw",
+    "desktopPet": "桌面宠物",
+    "desktopPetDesc": "在桌面上显示可爱的螃蟹机器人"
   },
   "aiProviders": {
     "title": "AI 模型提供商",

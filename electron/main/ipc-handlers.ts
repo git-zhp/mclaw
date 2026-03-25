@@ -39,7 +39,6 @@ import {
   ensureWeComPluginInstalled,
 } from '../utils/plugin-install';
 import { updateSkillConfig, getSkillConfig, getAllSkillConfigs } from '../utils/skill-config';
-import { whatsAppLoginManager } from '../utils/whatsapp-login';
 import { getProviderConfig } from '../utils/provider-registry';
 import { deviceOAuthManager, OAuthProviderType } from '../utils/device-oauth';
 import { browserOAuthManager, type BrowserOAuthProviderType } from '../utils/browser-oauth';
@@ -60,6 +59,7 @@ import {
 import { validateApiKeyWithProvider } from '../services/providers/provider-validation';
 import { appUpdater } from './updater';
 import { registerHostApiProxyHandlers } from './ipc/host-api-proxy';
+import { showPetWindow, hidePetWindow, togglePetWindow, closePetWindow } from './pet-window';
 import {
   isLaunchAtStartupKey,
   isProxyKey,
@@ -127,14 +127,11 @@ export function registerIpcHandlers(
   // Window control handlers (for custom title bar on Windows/Linux)
   registerWindowHandlers(mainWindow);
 
-  // WhatsApp handlers
-  registerWhatsAppHandlers(mainWindow);
-
-  // Device OAuth handlers (Code Plan)
-  registerDeviceOAuthHandlers(mainWindow);
-
   // File staging handlers (upload/send separation)
   registerFileHandlers();
+
+  // Desktop pet handlers
+  registerPetHandlers();
 }
 
 function registerUnifiedRequestHandlers(gatewayManager: GatewayManager): void {
@@ -1485,58 +1482,6 @@ function registerOpenClawHandlers(gatewayManager: GatewayManager): void {
 }
 
 /**
- * WhatsApp Login Handlers
- */
-function registerWhatsAppHandlers(mainWindow: BrowserWindow): void {
-  // Request WhatsApp QR code
-  ipcMain.handle('channel:requestWhatsAppQr', async (_, accountId: string) => {
-    try {
-      logger.info('channel:requestWhatsAppQr', { accountId });
-      await whatsAppLoginManager.start(accountId);
-      return { success: true };
-    } catch (error) {
-      logger.error('channel:requestWhatsAppQr failed', error);
-      return { success: false, error: String(error) };
-    }
-  });
-
-  // Cancel WhatsApp login
-  ipcMain.handle('channel:cancelWhatsAppQr', async () => {
-    try {
-      await whatsAppLoginManager.stop();
-      return { success: true };
-    } catch (error) {
-      logger.error('channel:cancelWhatsAppQr failed', error);
-      return { success: false, error: String(error) };
-    }
-  });
-
-  // Check WhatsApp status (is it active?)
-  // ipcMain.handle('channel:checkWhatsAppStatus', ...)
-
-  // Forward events to renderer
-  whatsAppLoginManager.on('qr', (data) => {
-    if (!mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('channel:whatsapp-qr', data);
-    }
-  });
-
-  whatsAppLoginManager.on('success', (data) => {
-    if (!mainWindow.isDestroyed()) {
-      logger.info('whatsapp:login-success', data);
-      mainWindow.webContents.send('channel:whatsapp-success', data);
-    }
-  });
-
-  whatsAppLoginManager.on('error', (error) => {
-    if (!mainWindow.isDestroyed()) {
-      logger.error('whatsapp:login-error', error);
-      mainWindow.webContents.send('channel:whatsapp-error', error);
-    }
-  });
-}
-
-/**
  * Device OAuth Handlers (Code Plan)
  */
 function registerDeviceOAuthHandlers(mainWindow: BrowserWindow): void {
@@ -2107,6 +2052,15 @@ function registerWindowHandlers(mainWindow: BrowserWindow): void {
   ipcMain.handle('window:isMaximized', () => {
     return mainWindow.isMaximized();
   });
+
+  // Window move handler for draggable windows (like desktop pet)
+  ipcMain.handle('window:move-by', (event, args: { dx: number; dy: number }) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) {
+      const [x, y] = win.getPosition();
+      win.setPosition(x + args.dx, y + args.dy);
+    }
+  });
 }
 
 // ── Mime type helpers ────────────────────────────────────────────
@@ -2448,5 +2402,30 @@ function registerSessionHandlers(): void {
       logger.error(`[session:delete] Unexpected error for ${sessionKey}:`, err);
       return { success: false, error: String(err) };
     }
+  });
+}
+
+/**
+ * Desktop Pet Handlers
+ */
+function registerPetHandlers(): void {
+  ipcMain.handle('pet:show', async () => {
+    await showPetWindow();
+    return { success: true };
+  });
+
+  ipcMain.handle('pet:hide', async () => {
+    await hidePetWindow();
+    return { success: true };
+  });
+
+  ipcMain.handle('pet:toggle', async () => {
+    const visible = await togglePetWindow();
+    return { success: true, visible };
+  });
+
+  ipcMain.handle('pet:close', () => {
+    closePetWindow();
+    return { success: true };
   });
 }

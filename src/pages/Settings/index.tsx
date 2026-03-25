@@ -93,6 +93,7 @@ export function Settings() {
   const [showLogs, setShowLogs] = useState(false);
   const [logContent, setLogContent] = useState('');
   const [doctorRunningMode, setDoctorRunningMode] = useState<'diagnose' | 'fix' | null>(null);
+  const [petVisible, setPetVisible] = useState(false);
   const [doctorResult, setDoctorResult] = useState<{
     mode: 'diagnose' | 'fix';
     success: boolean;
@@ -410,6 +411,25 @@ export function Settings() {
                     </Button>
                   ))}
                 </div>
+              </div>
+              <div className="flex items-center justify-between">
+                <div>
+                  <Label className="text-[15px] font-medium text-foreground/80">{t('appearance.desktopPet')}</Label>
+                  <p className="text-[13px] text-muted-foreground mt-1">
+                    {t('appearance.desktopPetDesc')}
+                  </p>
+                </div>
+                <Switch
+                  checked={petVisible}
+                  onCheckedChange={async (checked) => {
+                    setPetVisible(checked);
+                    if (checked) {
+                      await invokeIpc('pet:show');
+                    } else {
+                      await invokeIpc('pet:hide');
+                    }
+                  }}
+                />
               </div>
               <div className="flex items-center justify-between">
                 <div>

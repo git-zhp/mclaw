@@ -49,6 +49,12 @@ const electronAPI = {
         'window:maximize',
         'window:close',
         'window:isMaximized',
+        'window:move-by',
+        // Desktop Pet
+        'pet:show',
+        'pet:hide',
+        'pet:toggle',
+        'pet:close',
         // Settings
         'settings:get',
         'settings:set',

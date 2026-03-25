@@ -1,0 +1,15 @@
+{
+  "frames": [
+    {
+      "file": "pet_frame_0.png",
+      "duration": 500
+    },
+    {
+      "file": "pet_frame_1.png",
+      "duration": 500
+    }
+  ],
+  "width": 96,
+  "height": 96,
+  "loop": true
+}
