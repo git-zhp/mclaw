@@ -15,9 +15,11 @@ const DesktopPet: React.FC = () => {
   const [isDragging, setIsDragging] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
 
-  // 拖拽相关
-  const pressStartRef = useRef<{ x: number; y: number } | null>(null);
+  // 拖拽相关（右键拖动）
+  const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
+  // 左键长按相关
+  const pressStartRef = useRef<{ x: number; y: number } | null>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const workingTimerRef = useRef<number | null>(null);
   const pressStartTimeRef = useRef<number>(0);
@@ -98,13 +100,23 @@ const DesktopPet: React.FC = () => {
   // 鼠标按下
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
+      const startPoint = { x: e.screenX, y: e.screenY };
+
+      // 右键：开始拖动
+      if (e.button === 2) {
+        dragStartRef.current = startPoint;
+        lastPointerRef.current = startPoint;
+        setIsDragging(false);
+        e.preventDefault();
+        return;
+      }
+
+      // 左键：点击/长按
       if (e.button !== 0) return;
 
-      const startPoint = { x: e.screenX, y: e.screenY };
       pressStartRef.current = startPoint;
       lastPointerRef.current = startPoint;
       pressStartTimeRef.current = Date.now();
-      setIsDragging(false);
       clearLongPressTimer();
 
       // 设置长按计时器
@@ -117,7 +129,6 @@ const DesktopPet: React.FC = () => {
 
         console.log('[Pet] Long press detected - switching to thinking mode');
         transition('long-press-start');
-        setIsDragging(false);
       }, PET_CONFIG.longPressDuration);
 
       e.preventDefault();
@@ -125,9 +136,25 @@ const DesktopPet: React.FC = () => {
     [clearLongPressTimer, transition]
   );
 
-  // 鼠标移动（拖拽）
+  // 鼠标移动（拖拽 - 右键拖动）
   const handleMouseMove = useCallback(
     (e: React.MouseEvent) => {
+      // 右键拖动
+      if (dragStartRef.current && lastPointerRef.current) {
+        const dx = e.screenX - lastPointerRef.current.x;
+        const dy = e.screenY - lastPointerRef.current.y;
+
+        if (dx !== 0 || dy !== 0) {
+          if (!isDragging) {
+            setIsDragging(true);
+          }
+          invokeIpc('window:move-by', { dx, dy });
+          lastPointerRef.current = { x: e.screenX, y: e.screenY };
+        }
+        return;
+      }
+
+      // 左键移动检测
       if (!pressStartRef.current || !lastPointerRef.current) return;
 
       const totalDx = e.screenX - pressStartRef.current.x;
@@ -136,55 +163,63 @@ const DesktopPet: React.FC = () => {
         Math.abs(totalDx) > PET_CONFIG.dragThreshold ||
         Math.abs(totalDy) > PET_CONFIG.dragThreshold;
 
-      if (!isDragging && hasMoved) {
+      if (hasMoved) {
         clearLongPressTimer();
-        setIsDragging(true);
       }
 
-      if (!hasMoved) return;
-
-      const dx = e.screenX - lastPointerRef.current.x;
-      const dy = e.screenY - lastPointerRef.current.y;
-
-      if (dx !== 0 || dy !== 0) {
-        invokeIpc('window:move-by', { dx, dy });
-        lastPointerRef.current = { x: e.screenX, y: e.screenY };
-      }
+      lastPointerRef.current = { x: e.screenX, y: e.screenY };
     },
     [clearLongPressTimer, isDragging]
   );
 
   // 鼠标松开
-  const handleMouseUp = useCallback(() => {
-    const pressDuration = Date.now() - pressStartTimeRef.current;
-    const wasLongPress = pressDuration >= PET_CONFIG.longPressDuration;
+  const handleMouseUp = useCallback(
+    (e: React.MouseEvent) => {
+      // 右键松开：结束拖动
+      if (e.button === 2) {
+        setIsDragging(false);
+        dragStartRef.current = null;
+        lastPointerRef.current = null;
+        return;
+      }
 
-    clearLongPressTimer();
+      // 左键松开
+      const pressDuration = Date.now() - pressStartTimeRef.current;
+      const wasLongPress = pressDuration >= PET_CONFIG.longPressDuration;
 
-    // 如果当前是 thinking 状态，松开触发 working
-    if (state === 'thinking') {
-      transition('long-press-end');
-    } else if (!wasLongPress && !isDragging) {
-      // 短按点击（非拖拽）
-      transition('click');
-    }
+      clearLongPressTimer();
 
-    setIsDragging(false);
-    pressStartRef.current = null;
-    lastPointerRef.current = null;
-  }, [clearLongPressTimer, state, isDragging, transition]);
+      // 如果当前是 thinking 状态，松开触发 working
+      if (state === 'thinking') {
+        transition('long-press-end');
+      } else if (!wasLongPress && !isDragging) {
+        // 短按点击（非拖拽）
+        transition('click');
+      }
+
+      pressStartRef.current = null;
+      lastPointerRef.current = null;
+    },
+    [clearLongPressTimer, state, isDragging, transition]
+  );
 
   // 鼠标离开
   const handleMouseLeave = useCallback(() => {
     clearLongPressTimer();
     setIsDragging(false);
-    pressStartRef.current = null;
+    dragStartRef.current = null;
     lastPointerRef.current = null;
+    pressStartRef.current = null;
   }, [clearLongPressTimer]);
 
   // 双击
   const handleDoubleClick = useCallback(() => {
     console.log('[Pet] Double-clicked!');
+  }, []);
+
+  // 阻止右键菜单
+  const handleContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
   }, []);
 
   // 获取状态对应的样式
@@ -200,22 +235,6 @@ const DesktopPet: React.FC = () => {
       borderRadius: '50%',
     };
 
-    // thinking 状态添加发光效果
-    if (state === 'thinking') {
-      return {
-        ...baseStyle,
-        boxShadow: '0 0 20px rgba(0, 200, 255, 0.8)',
-      };
-    }
-
-    // working 状态添加不同颜色的发光
-    if (state === 'working') {
-      return {
-        ...baseStyle,
-        boxShadow: '0 0 20px rgba(255, 200, 0, 0.8)',
-      };
-    }
-
     return baseStyle;
   };
 
@@ -229,6 +248,7 @@ const DesktopPet: React.FC = () => {
       onMouseLeave={handleMouseLeave}
       onMouseEnter={() => setIsHovered(true)}
       onDoubleClick={handleDoubleClick}
+      onContextMenu={handleContextMenu}
     >
       <img
         src={frameUrl}

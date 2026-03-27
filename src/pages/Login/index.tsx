@@ -32,6 +32,7 @@ export function Login() {
   const setOneApiToken = useSettingsStore((state) => state.setOneApiToken);
   const setOneApiModels = useSettingsStore((state) => state.setOneApiModels);
   const setSelectedModel = useSettingsStore((state) => state.setSelectedModel);
+  const markSetupComplete = useSettingsStore((state) => state.markSetupComplete);
 
   // Handle login
   const handleLogin = async () => {
@@ -85,6 +86,9 @@ export function Login() {
       if (models.length > 0) {
         setSelectedModel(models[0]);
       }
+
+      // Mark setup as complete since One-API login is the only auth method
+      markSetupComplete();
 
       // Success
       toast.success(t('login.success.welcome', { name: result.data.display_name || result.data.username }));

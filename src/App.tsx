@@ -124,8 +124,8 @@ function App() {
       return;
     }
 
-    // Handle login destination
-    if (startupDestination === '/login') {
+    // Handle login destination (only if not already logged in)
+    if (startupDestination === '/login' && !oneApiUser) {
       if (!location.pathname.startsWith('/login')) {
         navigate('/login', { replace: true });
       }
