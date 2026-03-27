@@ -3,6 +3,7 @@
  * Application configuration
  */
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Sun,
   Moon,
@@ -11,6 +12,8 @@ import {
   ExternalLink,
   Copy,
   FileText,
+  LogOut,
+  User,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -22,6 +25,7 @@ import { toast } from 'sonner';
 import { useSettingsStore } from '@/stores/settings';
 import { useGatewayStore } from '@/stores/gateway';
 import { useUpdateStore } from '@/stores/update';
+import { oneAPIService } from '@/lib/one-api';
 // TODO: 临时隐藏更新检查功能
 // import { UpdateSettings } from '@/components/settings/UpdateSettings';
 import {
@@ -42,6 +46,8 @@ type ControlUiInfo = {
 
 export function Settings() {
   const { t } = useTranslation('settings');
+  const navigate = useNavigate();
+
   const {
     theme,
     setTheme,
@@ -70,6 +76,10 @@ export function Settings() {
     // setAutoDownloadUpdate,
     devModeUnlocked,
     setDevModeUnlocked,
+    // One-API user state
+    oneApiUser,
+    oneApiToken,
+    logoutOneApi,
   } = useSettingsStore();
 
   const { status: gatewayStatus, restart: restartGateway } = useGatewayStore();
@@ -343,6 +353,18 @@ export function Settings() {
     );
   };
 
+  // Handle logout
+  const handleLogout = async () => {
+    try {
+      await oneAPIService.logout();
+      logoutOneApi();
+      toast.success(t('account.logoutSuccess'));
+      navigate('/login', { replace: true });
+    } catch (error) {
+      toast.error(String(error));
+    }
+  };
+
   return (
     <div className="flex flex-col -m-6 dark:bg-background h-[calc(100vh-2.5rem)] overflow-hidden">
       <div className="w-full max-w-5xl mx-auto flex flex-col h-full p-10 pt-16">
@@ -445,6 +467,64 @@ export function Settings() {
               </div>
             </div>
           </div>
+
+          <Separator className="bg-black/5 dark:bg-white/5" />
+
+          {/* Account */}
+          {oneApiUser && (
+            <div>
+              <h2 className="text-3xl font-serif text-foreground mb-6 font-normal tracking-tight" style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif' }}>
+                {t('account.title')}
+              </h2>
+              <div className="space-y-6">
+                <div className="flex items-center justify-between p-4 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/5 dark:border-white/5">
+                  <div className="flex items-center gap-4">
+                    <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
+                      <User className="h-6 w-6 text-primary" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-[15px]">{oneApiUser.display_name || oneApiUser.username}</p>
+                      <p className="text-[13px] text-muted-foreground">
+                        {t('account.quota')}: {oneApiUser.quota != null ? oneApiUser.quota.toLocaleString() : t('account.unlimited')}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleLogout}
+                    className="rounded-full h-9 px-4 border-black/10 dark:border-white/10 bg-transparent hover:bg-red-500/10 hover:text-red-600 hover:border-red-500/20"
+                  >
+                    <LogOut className="h-4 w-4 mr-2" />
+                    {t('account.logout')}
+                  </Button>
+                </div>
+                {oneApiToken && (
+                  <div className="space-y-2">
+                    <Label className="text-[14px] font-medium text-foreground/80">{t('account.apiToken')}</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        readOnly
+                        value={oneApiToken}
+                        className="font-mono text-[13px] h-10 rounded-xl bg-black/5 dark:bg-white/5 border-transparent flex-1"
+                      />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={async () => {
+                          await navigator.clipboard.writeText(oneApiToken);
+                          toast.success(t('account.tokenCopied'));
+                        }}
+                        className="rounded-xl h-10 px-4 bg-transparent border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5"
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           <Separator className="bg-black/5 dark:bg-white/5" />
 

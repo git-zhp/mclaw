@@ -170,6 +170,7 @@ const DesktopPet: React.FC = () => {
           if (!isDraggingRef.current) {
             isDraggingRef.current = true;
           }
+          // 拖拽时也移动窗口，但不需要边界检测（让用户自由拖动）
           invokeIpc('window:move-by', { dx, dy });
           lastPointerRef.current = { x: e.screenX, y: e.screenY };
         }
@@ -258,13 +259,8 @@ const DesktopPet: React.FC = () => {
       userSelect: 'none',
       WebkitUserSelect: 'none',
       backgroundColor: 'transparent',
-      borderRadius: '50%',
       opacity: isLoaded ? 1 : 0,
       transition: 'opacity 0.3s ease',
-      // 优化渲染，减少虚影
-      willChange: 'opacity',
-      WebkitTransform: 'translateZ(0)',
-      transform: 'translateZ(0)',
     };
 
     return baseStyle;
@@ -276,13 +272,10 @@ const DesktopPet: React.FC = () => {
     height: '100%',
     objectFit: 'contain',
     pointerEvents: 'none',
-    // 优化渲染性能
-    WebkitBackfaceVisibility: 'hidden',
-    backfaceVisibility: 'hidden',
-    WebkitTransform: isHovered ? 'scale(1.05) translateZ(0)' : 'translateZ(0)',
-    transform: isHovered ? 'scale(1.05) translateZ(0)' : 'translateZ(0)',
-    willChange: 'transform',
+    imageRendering: 'auto',
+    // 移除可能导致虚影的 transform 属性
     transition: isHovered ? 'transform 0.2s ease' : 'none',
+    transform: isHovered ? 'scale(1.05)' : 'scale(1)',
   };
 
   return (
@@ -297,6 +290,7 @@ const DesktopPet: React.FC = () => {
       onContextMenu={handleContextMenu}
     >
       <img
+        key={frameUrl}
         src={frameUrl}
         alt="Desktop Pet"
         style={imgStyle}

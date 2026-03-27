@@ -309,5 +309,14 @@
     "status": "ステータス",
     "connected": "接続済み",
     "disconnected": "未接続"
+  },
+  "account": {
+    "title": "アカウント",
+    "quota": "クォータ",
+    "unlimited": "無制限",
+    "apiToken": "APIトークン",
+    "logout": "ログアウト",
+    "logoutSuccess": "ログアウトしました",
+    "tokenCopied": "トークンをコピーしました"
   }
 }

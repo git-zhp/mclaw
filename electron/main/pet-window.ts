@@ -16,12 +16,19 @@ interface PetWindowState {
   visible: boolean;
 }
 
-// Default position: bottom-right corner
+// Default position: bottom center of screen
 function getDefaultPosition(): { x: number; y: number } {
-  const { width: screenWidth, height: screenHeight } = screen.getPrimaryDisplay().workAreaSize;
+  const workArea = screen.getPrimaryDisplay().workArea;
+  const petWidth = 128;
+  const petHeight = 128;
+  const margin = 20;
+
+  // 随机水平位置（在屏幕底部）
+  const randomX = Math.random() * (workArea.width - petWidth - margin * 2) + margin;
+
   return {
-    x: screenWidth - 152,  // 128px width + 24px margin
-    y: screenHeight - 168, // 128px height + 40px margin
+    x: workArea.x + Math.round(randomX),
+    y: workArea.y + workArea.height - petHeight - margin,
   };
 }
 

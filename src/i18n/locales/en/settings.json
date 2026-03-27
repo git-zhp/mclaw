@@ -312,5 +312,14 @@
     "status": "Status",
     "connected": "Connected",
     "disconnected": "Disconnected"
+  },
+  "account": {
+    "title": "Account",
+    "quota": "Quota",
+    "unlimited": "Unlimited",
+    "apiToken": "API Token",
+    "logout": "Logout",
+    "logoutSuccess": "Logged out successfully",
+    "tokenCopied": "Token copied"
   }
 }

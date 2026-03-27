@@ -2,7 +2,7 @@
  * 宠物移动逻辑 Hook
  */
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useCallback } from 'react';
 import type { PetState, ScreenBounds } from './types';
 import { PET_CONFIG } from './constants';
 import { invokeIpc } from '@/lib/api-client';
@@ -17,6 +17,7 @@ interface UsePetMovementOptions {
 
 interface UsePetMovementReturn {
   isMoving: boolean;
+  syncPosition: () => Promise<void>;
 }
 
 /** 屏幕显示信息 */
@@ -78,6 +79,7 @@ export function usePetMovement({
   const animationFrameRef = useRef<number | null>(null);
   const lastTimeRef = useRef<number>(0);
   const stateRef = useRef<PetState>(state);
+  const prevStateRef = useRef<PetState>(state);
 
   // 保持 stateRef 同步
   useEffect(() => {
@@ -88,21 +90,56 @@ export function usePetMovement({
   useEffect(() => {
     const initPosition = async () => {
       try {
+        const bounds = await getScreenBounds();
+        boundsRef.current = bounds;
+
         const pos = (await invokeIpc('window:get-position')) as WindowPosition | null;
         if (pos) {
-          positionRef.current = { x: pos.x, y: pos.y };
+          // 确保 Y 坐标在底部
+          positionRef.current = {
+            x: pos.x,
+            y: bounds.maxY, // 固定在底部
+          };
+
+          // 如果当前 Y 不在底部，更新窗口位置
+          if (pos.y !== bounds.maxY) {
+            invokeIpc('window:set-position', {
+              x: Math.round(pos.x),
+              y: Math.round(bounds.maxY),
+            }).catch((error) => {
+              console.warn('[Pet] Failed to set initial position:', error);
+            });
+          }
         }
       } catch (error) {
         console.warn('[Pet] Failed to get initial position:', error);
       }
-
-      boundsRef.current = await getScreenBounds();
     };
 
     initPosition();
   }, []);
 
-  // 移动循环（仅处理移动，不处理随机行为）
+  // 同步窗口位置（拖拽后调用）
+  const syncPosition = useCallback(async () => {
+    try {
+      const pos = (await invokeIpc('window:get-position')) as WindowPosition | null;
+      if (pos) {
+        positionRef.current = { x: pos.x, y: pos.y };
+      }
+    } catch (error) {
+      console.warn('[Pet] Failed to sync position:', error);
+    }
+  }, []);
+
+  // 状态从 dragging 变为其他状态时，同步位置
+  useEffect(() => {
+    if (prevStateRef.current === 'dragging' && state !== 'dragging') {
+      syncPosition();
+    }
+    prevStateRef.current = state;
+  }, [state, syncPosition]);
+
+  // 移动循环（仅处理行走状态下的移动）
   useEffect(() => {
     const moveLoop = (timestamp: number) => {
       if (!boundsRef.current) {
@@ -112,12 +149,18 @@ export function usePetMovement({
 
       const current = stateRef.current;
 
+      // 只有在行走状态下才移动窗口
+      if (current !== 'walk-left' && current !== 'walk-right') {
+        animationFrameRef.current = requestAnimationFrame(moveLoop);
+        return;
+      }
+
       // 根据 deltaTime 计算移动距离
       const deltaTime = timestamp - lastTimeRef.current;
       lastTimeRef.current = timestamp;
       const frameMultiplier = deltaTime / 16.67;
 
-      // 根据状态设置移动
+      // 根据状态设置移动方向
       let dx = 0;
       if (current === 'walk-left') {
         dx = -PET_CONFIG.moveSpeed * frameMultiplier;
@@ -132,7 +175,6 @@ export function usePetMovement({
 
         // 边界检测
         if (newX <= bounds.minX) {
-          // 到达左边界，确保窗口位置同步
           positionRef.current.x = bounds.minX;
           invokeIpc('window:set-position', {
             x: Math.round(bounds.minX),
@@ -142,7 +184,6 @@ export function usePetMovement({
           });
           onHitLeftBoundary();
         } else if (newX >= bounds.maxX) {
-          // 到达右边界，确保窗口位置同步
           positionRef.current.x = bounds.maxX;
           invokeIpc('window:set-position', {
             x: Math.round(bounds.maxX),
@@ -205,5 +246,6 @@ export function usePetMovement({
 
   return {
     isMoving: state === 'walk-left' || state === 'walk-right',
+    syncPosition,
   };
 }
