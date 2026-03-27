@@ -117,6 +117,7 @@ export function Sidebar() {
   const setSidebarCollapsed = useSettingsStore((state) => state.setSidebarCollapsed);
   const officePanelOpen = useSettingsStore((state) => state.officePanelOpen);
   const toggleOfficePanel = useSettingsStore((state) => state.toggleOfficePanel);
+  const oneApiUser = useSettingsStore((state) => state.oneApiUser);
 
   const sessions = useChatStore((s) => s.sessions);
   const currentSessionKey = useChatStore((s) => s.currentSessionKey);
@@ -231,13 +232,25 @@ export function Sidebar() {
       )}
     >
       {/* Top Header Toggle */}
-      <div className={cn("flex items-center p-2 h-12", sidebarCollapsed ? "justify-center" : "justify-between")}>
+      <div className={cn("flex items-center p-2", sidebarCollapsed ? "justify-center h-12" : "justify-between min-h-[56px]")}>
         {!sidebarCollapsed && (
-          <div className="flex items-center gap-2 px-2 overflow-hidden">
-            <img src={logoSvg} alt="MClaw" className="h-8 w-8 shrink-0 rounded-xl object-cover" />
-            <span className="text-sm font-semibold truncate whitespace-nowrap text-foreground/90">
-              MClaw
-            </span>
+          <div className="flex items-center gap-3 px-1 overflow-hidden">
+            <img src={logoSvg} alt="MClaw" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm" />
+            <div className="flex flex-col min-w-0">
+              <span className="text-sm font-semibold truncate whitespace-nowrap text-foreground">
+                MClaw
+              </span>
+              {oneApiUser && (
+                <span className="text-[12px] font-medium text-primary truncate whitespace-nowrap">
+                  {oneApiUser.display_name || oneApiUser.username}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+        {sidebarCollapsed && oneApiUser && (
+          <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-primary/70 text-primary-foreground text-sm font-bold shadow-sm" title={oneApiUser.display_name || oneApiUser.username}>
+            {(oneApiUser.display_name || oneApiUser.username).charAt(0).toUpperCase()}
           </div>
         )}
         <Button
