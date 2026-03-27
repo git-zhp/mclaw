@@ -5,7 +5,6 @@ import { invokeIpc } from '@/lib/api-client';
 import { delay } from '@/lib/utils';
 import {
   calculateStartupProgress,
-  getPreferredProviderLabel,
   resolveLocalizedText,
   type StartupTaskId,
   type StartupTaskState,
@@ -26,7 +25,7 @@ type StartupPhase = 'idle' | 'running' | 'success' | 'error';
 
 interface StartupTaskResult {
   detail?: string;
-  destination?: '/' | '/setup';
+  destination?: '/' | '/setup' | '/login';
 }
 
 interface StartupState {
@@ -36,7 +35,7 @@ interface StartupState {
   currentTaskId: StartupTaskId | null;
   activeMessage: string | null;
   errorMessage: string | null;
-  destination: '/' | '/setup';
+  destination: '/' | '/setup' | '/login';
   startedAt: number | null;
   completedAt: number | null;
   attempt: number;
@@ -189,27 +188,20 @@ async function runNetworkTask(): Promise<StartupTaskResult> {
 }
 
 async function runAuthTask(): Promise<StartupTaskResult> {
-  await useProviderStore.getState().init();
+  // Check One-API login status
+  const { oneApiUser, oneApiToken } = useSettingsStore.getState();
 
-  const providerState = useProviderStore.getState();
-  const providerLabel = getPreferredProviderLabel(providerState);
-
-  if (providerLabel) {
+  // Already logged in to One-API
+  if (oneApiUser && oneApiToken) {
     return {
-      detail: t('common:startup.details.authReady', { provider: providerLabel }),
+      detail: t('common:startup.details.authReady', { provider: `One-API (${oneApiUser.username})` }),
     };
   }
 
-  if (!useSettingsStore.getState().setupComplete) {
-    return {
-      detail: t('common:startup.details.authSetupPending'),
-      destination: '/setup',
-    };
-  }
-
+  // Not logged in → redirect to login page
   return {
-    detail: t('common:startup.errors.authenticationRequired'),
-    destination: '/setup',
+    detail: t('common:startup.details.authLoginRequired'),
+    destination: '/login',
   };
 }
 
@@ -276,7 +268,7 @@ async function runStartupSequence(set: StartupState['start'] extends () => Promi
     .filter((task) => task.enabled !== false)
     .map((task) => task.id);
 
-  let destination: '/' | '/setup' = '/';
+  let destination: '/' | '/setup' | '/login' = '/';
 
   for (const taskId of tasks) {
     const startedAt = Date.now();
@@ -398,7 +390,7 @@ export const useStartupStore = create<StartupState>((set, get) => ({
           ? String(error.message)
           : String(error);
         const destination = error && typeof error === 'object' && 'destination' in error
-          ? (error.destination as '/' | '/setup' | undefined)
+          ? (error.destination as '/' | '/setup' | '/login' | undefined)
           : undefined;
 
         set((state) => ({

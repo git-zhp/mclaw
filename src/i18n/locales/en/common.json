@@ -84,6 +84,7 @@
             "networkReady": "Network connection looks good",
             "networkReadyWithType": "Network connection looks good ({{type}})",
             "authReady": "Authentication verified: {{provider}}",
+            "authLoginRequired": "One-API login required",
             "authSetupPending": "Account setup is still required and the setup wizard will open next",
             "preloadReady": "Workspace data preloaded ({{count}} sessions)"
         },

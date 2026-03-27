@@ -50,6 +50,10 @@ const electronAPI = {
         'window:close',
         'window:isMaximized',
         'window:move-by',
+        'window:get-position',
+        'window:set-position',
+        // Screen info
+        'screen:get-displays',
         // Desktop Pet
         'pet:show',
         'pet:hide',
@@ -143,6 +147,15 @@ const electronAPI = {
         'openclaw:getConfigDir',
         'openclaw:getSkillsDir',
         'openclaw:getCliCommand',
+        // One-API
+        'oneapi:login',
+        'oneapi:getCurrentUser',
+        'oneapi:getTokens',
+        'oneapi:createToken',
+        'oneapi:deleteToken',
+        'oneapi:getAvailableModels',
+        'oneapi:logout',
+        'oneapi:testConnection',
       ];
 
       if (validChannels.includes(channel)) {

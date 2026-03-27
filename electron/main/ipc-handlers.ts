@@ -57,7 +57,7 @@ import {
   syncUpdatedProviderToRuntime,
 } from '../services/providers/provider-runtime-sync';
 import { validateApiKeyWithProvider } from '../services/providers/provider-validation';
-import { appUpdater } from './updater';
+import { getAppUpdater } from './updater';
 import { registerHostApiProxyHandlers } from './ipc/host-api-proxy';
 import { showPetWindow, hidePetWindow, togglePetWindow, closePetWindow } from './pet-window';
 import {
@@ -132,6 +132,9 @@ export function registerIpcHandlers(
 
   // Desktop pet handlers
   registerPetHandlers();
+
+  // One-API handlers
+  registerOneApiHandlers();
 }
 
 function registerUnifiedRequestHandlers(gatewayManager: GatewayManager): void {
@@ -421,26 +424,27 @@ function registerUnifiedRequestHandlers(gatewayManager: GatewayManager): void {
           };
         }
         case 'update': {
+          const updater = getAppUpdater();
           if (request.action === 'status') {
-            data = appUpdater.getStatus();
+            data = updater.getStatus();
             break;
           }
           if (request.action === 'version') {
-            data = appUpdater.getCurrentVersion();
+            data = updater.getCurrentVersion();
             break;
           }
           if (request.action === 'check') {
             try {
-              await appUpdater.checkForUpdates();
-              data = { success: true, status: appUpdater.getStatus() };
+              await updater.checkForUpdates();
+              data = { success: true, status: updater.getStatus() };
             } catch (error) {
-              data = { success: false, error: String(error), status: appUpdater.getStatus() };
+              data = { success: false, error: String(error), status: updater.getStatus() };
             }
             break;
           }
           if (request.action === 'download') {
             try {
-              await appUpdater.downloadUpdate();
+              await updater.downloadUpdate();
               data = { success: true };
             } catch (error) {
               data = { success: false, error: String(error) };
@@ -448,7 +452,7 @@ function registerUnifiedRequestHandlers(gatewayManager: GatewayManager): void {
             break;
           }
           if (request.action === 'install') {
-            appUpdater.quitAndInstall();
+            updater.quitAndInstall();
             data = { success: true };
             break;
           }
@@ -456,7 +460,7 @@ function registerUnifiedRequestHandlers(gatewayManager: GatewayManager): void {
             const payload = request.payload as { channel?: 'stable' | 'beta' | 'dev' } | 'stable' | 'beta' | 'dev' | undefined;
             const channel = typeof payload === 'string' ? payload : payload?.channel;
             if (!channel) throw new Error('Invalid update.setChannel payload');
-            appUpdater.setChannel(channel);
+            updater.setChannel(channel);
             data = { success: true };
             break;
           }
@@ -464,12 +468,12 @@ function registerUnifiedRequestHandlers(gatewayManager: GatewayManager): void {
             const payload = request.payload as { enable?: boolean } | boolean | undefined;
             const enable = typeof payload === 'boolean' ? payload : payload?.enable;
             if (typeof enable !== 'boolean') throw new Error('Invalid update.setAutoDownload payload');
-            appUpdater.setAutoDownload(enable);
+            updater.setAutoDownload(enable);
             data = { success: true };
             break;
           }
           if (request.action === 'cancelAutoInstall') {
-            appUpdater.cancelAutoInstall();
+            updater.cancelAutoInstall();
             data = { success: true };
             break;
           }
@@ -2061,6 +2065,36 @@ function registerWindowHandlers(mainWindow: BrowserWindow): void {
       win.setPosition(x + args.dx, y + args.dy);
     }
   });
+
+  // Window position handlers for desktop pet
+  ipcMain.handle('window:get-position', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) {
+      const [x, y] = win.getPosition();
+      return { x, y };
+    }
+    return null;
+  });
+
+  ipcMain.handle('window:set-position', (event, args: { x: number; y: number }) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) {
+      win.setPosition(Math.round(args.x), Math.round(args.y));
+    }
+  });
+
+  // Screen info handler for desktop pet
+  ipcMain.handle('screen:get-displays', () => {
+    const { screen } = require('electron');
+    const displays = screen.getAllDisplays();
+    const primaryDisplay = screen.getPrimaryDisplay();
+    return displays.map((display: { id: number; bounds: { x: number; y: number; width: number; height: number }; workArea: { x: number; y: number; width: number; height: number } }) => ({
+      id: display.id,
+      isPrimary: display.id === primaryDisplay.id,
+      bounds: display.bounds,
+      workArea: display.workArea,
+    }));
+  });
 }
 
 // ── Mime type helpers ────────────────────────────────────────────
@@ -2427,5 +2461,193 @@ function registerPetHandlers(): void {
   ipcMain.handle('pet:close', () => {
     closePetWindow();
     return { success: true };
+  });
+}
+
+/**
+ * One-API Handlers
+ * Proxy One-API requests through main process to avoid CORS issues in renderer
+ */
+function registerOneApiHandlers(): void {
+  const ONE_API_BASE_URL = 'http://192.168.1.180:3001';
+  let sessionCookie: string | null = null;
+
+  // Login to One-API
+  ipcMain.handle('oneapi:login', async (_, username: string, password: string) => {
+    try {
+      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/user/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ username, password }),
+      });
+
+      // Extract session cookie from response headers
+      const setCookie = response.headers.get('set-cookie');
+      if (setCookie) {
+        sessionCookie = setCookie;
+      }
+
+      const result = await response.json();
+      return result;
+    } catch (error) {
+      return { success: false, message: String(error) };
+    }
+  });
+
+  // Get current user info
+  ipcMain.handle('oneapi:getCurrentUser', async () => {
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (sessionCookie) {
+        headers['Cookie'] = sessionCookie;
+      }
+
+      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/user/self`, {
+        method: 'GET',
+        headers,
+      });
+
+      const result = await response.json();
+      return result;
+    } catch (error) {
+      return { success: false, message: String(error) };
+    }
+  });
+
+  // Get tokens
+  ipcMain.handle('oneapi:getTokens', async () => {
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (sessionCookie) {
+        headers['Cookie'] = sessionCookie;
+      }
+
+      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/token/`, {
+        method: 'GET',
+        headers,
+      });
+
+      const result = await response.json();
+      return result.success ? (result.data ?? []) : [];
+    } catch (error) {
+      return [];
+    }
+  });
+
+  // Create token
+  ipcMain.handle('oneapi:createToken', async (_, name: string) => {
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (sessionCookie) {
+        headers['Cookie'] = sessionCookie;
+      }
+
+      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/token/`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          name,
+          remain_quota: 500000,
+          expired_time: -1,
+          unlimited_quota: false,
+          models: [],
+        }),
+      });
+
+      const result = await response.json();
+      if (!result.success) {
+        throw new Error(result.message || 'Failed to create token');
+      }
+      return result.data;
+    } catch (error) {
+      throw error;
+    }
+  });
+
+  // Delete token
+  ipcMain.handle('oneapi:deleteToken', async (_, tokenId: number) => {
+    try {
+      const headers: Record<string, string> = {};
+      if (sessionCookie) {
+        headers['Cookie'] = sessionCookie;
+      }
+
+      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/token/${tokenId}`, {
+        method: 'DELETE',
+        headers,
+      });
+
+      const result = await response.json();
+      return result.success;
+    } catch (error) {
+      return false;
+    }
+  });
+
+  // Get available models
+  ipcMain.handle('oneapi:getAvailableModels', async () => {
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (sessionCookie) {
+        headers['Cookie'] = sessionCookie;
+      }
+
+      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/user/available_models`, {
+        method: 'GET',
+        headers,
+      });
+
+      const result = await response.json();
+      return result.success ? (result.data ?? []) : [];
+    } catch (error) {
+      return [];
+    }
+  });
+
+  // Logout
+  ipcMain.handle('oneapi:logout', async () => {
+    try {
+      const headers: Record<string, string> = {};
+      if (sessionCookie) {
+        headers['Cookie'] = sessionCookie;
+      }
+
+      await proxyAwareFetch(`${ONE_API_BASE_URL}/api/user/logout`, {
+        method: 'GET',
+        headers,
+      });
+    } catch (error) {
+      // Ignore logout errors
+    }
+
+    sessionCookie = null;
+    return { success: true };
+  });
+
+  // Test connection
+  ipcMain.handle('oneapi:testConnection', async () => {
+    try {
+      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/status`, {
+        method: 'GET',
+      });
+
+      if (response.ok) {
+        return { success: true, message: 'Connection successful' };
+      } else {
+        return { success: false, message: `Server returned ${response.status}` };
+      }
+    } catch (error) {
+      return { success: false, message: `Connection failed: ${String(error)}` };
+    }
   });
 }

@@ -37,5 +37,10 @@
         "withinTwoWeeks": "2週間以内",
         "withinMonth": "1か月以内",
         "older": "1か月より前"
+    },
+    "modelSelector": {
+        "noModels": "利用可能なモデルがありません",
+        "refresh": "モデル一覧を更新",
+        "refreshSuccess": "モデル一覧を更新しました"
     }
 }

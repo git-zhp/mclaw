@@ -1,0 +1,19 @@
+{
+    "title": "MClaw",
+    "subtitle": "MClawへようこそ",
+    "prompt": "続行するにはOne-APIにログインしてください",
+    "username": "ユーザー名",
+    "usernamePlaceholder": "ユーザー名を入力",
+    "password": "パスワード",
+    "passwordPlaceholder": "パスワードを入力",
+    "loginButton": "ログイン",
+    "loggingIn": "ログイン中...",
+    "footer": "Powered by One-API",
+    "errors": {
+        "fieldsRequired": "ユーザー名とパスワードを入力してください",
+        "loginFailed": "ログインに失敗しました。認証情報を確認してください"
+    },
+    "success": {
+        "welcome": "おかえりなさい、{{name}}"
+    }
+}

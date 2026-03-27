@@ -84,6 +84,7 @@
             "networkReady": "当前网络状态正常",
             "networkReadyWithType": "当前网络状态正常（{{type}}）",
             "authReady": "已验证认证状态：{{provider}}",
+            "authLoginRequired": "需要登录 One-API 账号",
             "authSetupPending": "尚未完成账号配置，将进入设置向导",
             "preloadReady": "工作区数据已预加载（{{count}} 个会话）"
         },

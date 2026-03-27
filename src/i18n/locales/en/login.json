@@ -1,0 +1,19 @@
+{
+    "title": "MClaw",
+    "subtitle": "Welcome to MClaw",
+    "prompt": "Please login with One-API to continue",
+    "username": "Username",
+    "usernamePlaceholder": "Enter your username",
+    "password": "Password",
+    "passwordPlaceholder": "Enter your password",
+    "loginButton": "Login",
+    "loggingIn": "Logging in...",
+    "footer": "Powered by One-API",
+    "errors": {
+        "fieldsRequired": "Please enter username and password",
+        "loginFailed": "Login failed. Please check your credentials"
+    },
+    "success": {
+        "welcome": "Welcome back, {{name}}"
+    }
+}

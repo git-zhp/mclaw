@@ -25,7 +25,9 @@ export default defineConfig({
             outDir: 'dist-electron/main',
             rollupOptions: {
               external: (id) => (
-                id === 'electron-store'
+                id === 'electron'
+                || id.startsWith('electron/')
+                || id === 'electron-store'
                 || id === 'electron-updater'
                 || id === 'ws'
                 || id.startsWith('@node-llama-cpp/')

@@ -7,6 +7,7 @@
  */
 
 export const PROVIDER_TYPES = [
+  'one-api',
   'anthropic',
   'openai',
   'google',
@@ -23,6 +24,7 @@ export const PROVIDER_TYPES = [
 export type ProviderType = (typeof PROVIDER_TYPES)[number];
 
 export const BUILTIN_PROVIDER_TYPES = [
+  'one-api',
   'anthropic',
   'openai',
   'google',
@@ -128,6 +130,20 @@ import { providerIcons } from '@/assets/providers';
 
 /** All supported provider types with UI metadata */
 export const PROVIDER_TYPE_INFO: ProviderTypeInfo[] = [
+  {
+    id: 'one-api',
+    name: 'One-API',
+    icon: '🔌',
+    placeholder: 'sk-...',
+    model: 'Multi-Model',
+    requiresApiKey: true,
+    showBaseUrl: true,
+    defaultBaseUrl: 'http://192.168.1.180:3001/v1',
+    showModelId: true,
+    modelIdPlaceholder: 'gpt-4 / claude-3-opus / gemini-pro',
+    docsUrl: 'https://github.com/songquanpeng/one-api',
+    docsUrlZh: 'https://github.com/songquanpeng/one-api/blob/main/README.md',
+  },
   {
     id: 'anthropic',
     name: 'Anthropic',

@@ -84,6 +84,7 @@
             "networkReady": "ネットワーク接続は正常です",
             "networkReadyWithType": "ネットワーク接続は正常です（{{type}}）",
             "authReady": "認証状態を確認しました: {{provider}}",
+            "authLoginRequired": "One-APIへのログインが必要です",
             "authSetupPending": "アカウント設定が未完了のため、セットアップウィザードを開きます",
             "preloadReady": "ワークスペースデータを先読みしました（{{count}} セッション）"
         },

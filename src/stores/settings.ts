@@ -11,6 +11,19 @@ import { resolveSupportedLanguage } from '../../shared/language';
 type Theme = 'light' | 'dark' | 'system';
 type UpdateChannel = 'stable' | 'beta' | 'dev';
 
+/**
+ * One-API User Info
+ */
+export interface OneAPIUser {
+  id: number;
+  username: string;
+  display_name: string;
+  role: number;
+  status: number;
+  quota?: number;
+  used_quota?: number;
+}
+
 interface SettingsState {
   // General
   theme: Theme;
@@ -41,6 +54,12 @@ interface SettingsState {
   // Setup
   setupComplete: boolean;
 
+  // One-API Authentication
+  oneApiUser: OneAPIUser | null;
+  oneApiToken: string | null;
+  oneApiModels: string[];
+  selectedModel: string | null;
+
   // Actions
   init: () => Promise<void>;
   setTheme: (theme: Theme) => void;
@@ -64,6 +83,12 @@ interface SettingsState {
   toggleOfficePanel: () => void;
   markSetupComplete: () => void;
   resetSettings: () => void;
+  // One-API Actions
+  setOneApiUser: (user: OneAPIUser | null) => void;
+  setOneApiToken: (token: string | null) => void;
+  setOneApiModels: (models: string[]) => void;
+  setSelectedModel: (model: string | null) => void;
+  logoutOneApi: () => void;
 }
 
 const defaultSettings = {
@@ -86,6 +111,11 @@ const defaultSettings = {
   devModeUnlocked: false,
   officePanelOpen: true,
   setupComplete: false,
+  // One-API defaults
+  oneApiUser: null as OneAPIUser | null,
+  oneApiToken: null as string | null,
+  oneApiModels: [] as string[],
+  selectedModel: null as string | null,
 };
 
 export const useSettingsStore = create<SettingsState>()(
@@ -172,6 +202,17 @@ export const useSettingsStore = create<SettingsState>()(
       },
       markSetupComplete: () => set({ setupComplete: true }),
       resetSettings: () => set(defaultSettings),
+      // One-API Actions
+      setOneApiUser: (oneApiUser) => set({ oneApiUser }),
+      setOneApiToken: (oneApiToken) => set({ oneApiToken }),
+      setOneApiModels: (oneApiModels) => set({ oneApiModels }),
+      setSelectedModel: (selectedModel) => set({ selectedModel }),
+      logoutOneApi: () => set({
+        oneApiUser: null,
+        oneApiToken: null,
+        oneApiModels: [],
+        selectedModel: null,
+      }),
     }),
     {
       name: 'clawx-settings',

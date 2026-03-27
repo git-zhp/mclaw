@@ -1,0 +1,69 @@
+/**
+ * 桌面宠物类型定义
+ */
+
+/**
+ * 宠物状态枚举
+ */
+export type PetState =
+  | 'idle' // 待机（静止）
+  | 'walk-left' // 向左走
+  | 'walk-right' // 向右走
+  | 'greet' // 打招呼（点击触发）
+  | 'thinking' // 思考（长按触发）
+  | 'working' // 工作中
+  | 'complete'; // 工作完成
+
+/**
+ * 可行走状态（用于保存和恢复）
+ */
+export type WalkState = 'idle' | 'walk-left' | 'walk-right';
+
+/**
+ * 状态机事件
+ */
+export type PetEvent =
+  | 'click' // 短按点击
+  | 'long-press-start' // 长按开始
+  | 'long-press-end' // 长按结束
+  | 'animation-complete' // 动画播放完成
+  | 'working-timeout' // 工作超时
+  | 'hit-left-boundary' // 到达左边界
+  | 'hit-right-boundary' // 到达右边界
+  | 'random-pause' // 随机暂停
+  | 'random-resume'; // 随机恢复
+
+/**
+ * 动画帧配置
+ */
+export interface AnimationFrame {
+  file: string;
+  duration: number; // 毫秒
+}
+
+/**
+ * 动画配置
+ */
+export interface AnimationConfig {
+  frames: AnimationFrame[];
+  loop: boolean; // 是否循环播放
+  interruptible: boolean; // 是否可被中断
+}
+
+/**
+ * 宠物位置
+ */
+export interface PetPosition {
+  x: number;
+  y: number;
+}
+
+/**
+ * 屏幕边界
+ */
+export interface ScreenBounds {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}

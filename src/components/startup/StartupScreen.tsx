@@ -1,11 +1,12 @@
 import { motion } from 'framer-motion';
-import { AlertCircle, Loader2, RotateCcw } from 'lucide-react';
+import { AlertCircle, Loader2, RotateCcw, Check } from 'lucide-react';
 import { startupScreenConfig } from '@/config/startup-screen';
-import { resolveLocalizedText } from '@/lib/startup';
+import { resolveLocalizedText, type StartupTaskState, type StartupTaskStatus } from '@/lib/startup';
 import { useSettingsStore } from '@/stores/settings';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { useTranslation } from 'react-i18next';
+import { cn } from '@/lib/utils';
 
 interface StartupScreenProps {
   phase: 'idle' | 'running' | 'success' | 'error';
@@ -13,6 +14,61 @@ interface StartupScreenProps {
   activeMessage: string | null;
   errorMessage: string | null;
   onRetry: () => void;
+  tasks?: StartupTaskState[];
+}
+
+// 浮动粒子组件
+function FloatingParticles() {
+  const particles = Array.from({ length: 12 }, (_, i) => ({
+    id: i,
+    size: Math.random() * 4 + 2,
+    x: Math.random() * 100,
+    y: Math.random() * 100,
+    duration: Math.random() * 4 + 3,
+    delay: Math.random() * 2,
+  }));
+
+  return (
+    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      {particles.map((particle) => (
+        <motion.div
+          key={particle.id}
+          className="absolute rounded-full bg-primary/20 dark:bg-primary/30"
+          style={{
+            width: particle.size,
+            height: particle.size,
+            left: `${particle.x}%`,
+            top: `${particle.y}%`,
+          }}
+          animate={{
+            y: [0, -30, 0],
+            opacity: [0.2, 0.6, 0.2],
+            scale: [1, 1.2, 1],
+          }}
+          transition={{
+            duration: particle.duration,
+            delay: particle.delay,
+            repeat: Infinity,
+            ease: 'easeInOut',
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
+// 任务状态图标
+function TaskStatusIcon({ status }: { status: StartupTaskStatus }) {
+  switch (status) {
+    case 'running':
+      return <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />;
+    case 'success':
+      return <Check className="h-3.5 w-3.5 text-emerald-500" />;
+    case 'error':
+      return <AlertCircle className="h-3.5 w-3.5 text-rose-500" />;
+    default:
+      return <div className="h-3.5 w-3.5 rounded-full border-2 border-slate-300 dark:border-slate-600" />;
+  }
 }
 
 export function StartupScreen({
@@ -21,6 +77,7 @@ export function StartupScreen({
   activeMessage,
   errorMessage,
   onRetry,
+  tasks,
 }: StartupScreenProps) {
   const { t } = useTranslation('common');
   const language = useSettingsStore((state) => state.language);
@@ -33,7 +90,10 @@ export function StartupScreen({
   const logoAlt = resolveLocalizedText(visuals.logoAlt, language);
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top,_rgba(125,180,255,0.22),_transparent_42%),linear-gradient(180deg,_rgba(255,255,255,0.98),_rgba(246,248,252,0.96))] dark:bg-[radial-gradient(circle_at_top,_rgba(67,103,170,0.28),_transparent_38%),linear-gradient(180deg,_rgba(16,19,27,0.98),_rgba(10,13,20,0.97))]">
+    <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top,_rgba(125,180,255,0.22),_transparent_42%),linear-gradient(180deg,_rgba(255,255,255,0.98),_rgba(246,248,252,0.96))] dark:bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.18),_transparent_50%),linear-gradient(180deg,_rgba(16,19,27,0.98),_rgba(10,13,20,0.97))]">
+      {/* 浮动粒子背景 */}
+      <FloatingParticles />
+
       {visuals.backgroundImageSrc ? (
         <img
           src={visuals.backgroundImageSrc}
@@ -48,12 +108,19 @@ export function StartupScreen({
       <div className="relative flex min-h-screen items-center justify-center px-6 py-10">
         <div className="w-full max-w-5xl">
           <div className="mx-auto flex max-w-3xl flex-col items-center rounded-[36px] border border-white/50 bg-white/75 px-8 py-10 shadow-[0_30px_120px_rgba(15,23,42,0.12)] backdrop-blur-2xl dark:border-white/10 dark:bg-slate-950/60 dark:shadow-[0_30px_120px_rgba(2,8,23,0.5)]">
+            {/* Logo 区域 - 增强光效 */}
             <motion.div
               initial={{ opacity: 0, scale: 0.92 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.45, ease: 'easeOut' }}
               className="relative mb-8 flex h-32 w-32 items-center justify-center"
             >
+              {/* 外层发光效果 */}
+              <motion.div
+                className="absolute inset-[-8px] rounded-[40px] bg-gradient-to-br from-primary/25 via-primary/10 to-transparent blur-xl"
+                animate={{ opacity: [0.4, 0.7, 0.4], scale: [1, 1.05, 1] }}
+                transition={{ duration: 2.5, repeat: Infinity, ease: 'easeInOut' }}
+              />
               <motion.div
                 className="absolute inset-0 rounded-[32px] bg-primary/10"
                 animate={{ scale: [1, animation.pulseScale, 1], opacity: [0.5, 0.9, 0.5] }}
@@ -85,6 +152,7 @@ export function StartupScreen({
               </p>
             </motion.div>
 
+            {/* 进度区域 */}
             <div className="mt-8 w-full max-w-2xl">
               <div className="mb-4 flex items-center justify-between">
                 <div className="flex items-center gap-3">
@@ -103,18 +171,59 @@ export function StartupScreen({
                   {Math.round(progress)}%
                 </span>
               </div>
-              
+
+              {/* 进度条 - 增强波浪效果 */}
               <div className="relative overflow-hidden rounded-full bg-slate-100 p-1 dark:bg-slate-800/50">
-                <Progress 
-                  value={progress} 
-                  className="h-3 rounded-full bg-transparent [&>div]:bg-gradient-to-r [&>div]:from-primary/80 [&>div]:to-primary" 
+                <Progress
+                  value={progress}
+                  className="h-3 rounded-full bg-transparent [&>div]:bg-gradient-to-r [&>div]:from-primary/80 [&>div]:to-primary"
                 />
+                {/* 主闪光 */}
                 <motion.div
                   className="pointer-events-none absolute inset-y-0 left-0 w-32 rounded-full bg-white/40 blur-md dark:bg-white/10"
                   animate={{ x: ['-100%', '300%'] }}
                   transition={{ duration: animation.shimmerDurationSeconds, repeat: Infinity, ease: 'linear' }}
                 />
+                {/* 波浪纹理 */}
+                <motion.div
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent"
+                  animate={{ x: ['-100%', '100%'] }}
+                  transition={{ duration: 1.8, repeat: Infinity, ease: 'linear' }}
+                />
               </div>
+
+              {/* 任务列表 - 带动画 */}
+              {tasks && tasks.length > 0 && (
+                <motion.div
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: 'auto' }}
+                  transition={{ duration: 0.3, delay: 0.2 }}
+                  className="mt-4 space-y-1.5 overflow-hidden"
+                >
+                  {tasks.map((task, index) => (
+                    <motion.div
+                      key={task.id}
+                      initial={{ opacity: 0, x: -20 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ duration: 0.3, delay: index * 0.08 }}
+                      className={cn(
+                        'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors',
+                        task.status === 'running' && 'bg-primary/5',
+                        task.status === 'success' && 'text-slate-500 dark:text-slate-400',
+                        task.status === 'error' && 'text-rose-500'
+                      )}
+                    >
+                      <TaskStatusIcon status={task.status} />
+                      <span className="flex-1 truncate">{task.label}</span>
+                      {task.durationMs && task.status === 'success' && (
+                        <span className="text-xs text-slate-400">
+                          {(task.durationMs / 1000).toFixed(1)}s
+                        </span>
+                      )}
+                    </motion.div>
+                  ))}
+                </motion.div>
+              )}
             </div>
 
             {phase === 'error' ? (

@@ -10,7 +10,7 @@ import { registerIpcHandlers } from './ipc-handlers';
 import { createTray } from './tray';
 import { createMenu } from './menu';
 
-import { appUpdater, registerUpdateHandlers } from './updater';
+import { getAppUpdater, registerUpdateHandlers } from './updater';
 import { logger } from '../utils/logger';
 import { warmupNetworkOptimization } from '../utils/uv-env';
 import { initTelemetry } from '../utils/telemetry';
@@ -307,7 +307,7 @@ async function initialize(): Promise<void> {
   });
 
   // Register update handlers
-  registerUpdateHandlers(appUpdater, window);
+  registerUpdateHandlers(getAppUpdater(), window);
 
   // Note: Auto-check for updates is driven by the renderer (update store init)
   // so it respects the user's "Auto-check for updates" setting.

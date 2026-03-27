@@ -18,6 +18,7 @@ import { Skills } from './pages/Skills';
 import { Cron } from './pages/Cron';
 import { Settings } from './pages/Settings';
 import { Setup } from './pages/Setup';
+import { Login } from './pages/Login';
 import DesktopPet from './pages/DesktopPet';
 import { useSettingsStore } from './stores/settings';
 import { useStartupStore } from './stores/startup';
@@ -94,6 +95,7 @@ function App() {
   const theme = useSettingsStore((state) => state.theme);
   const language = useSettingsStore((state) => state.language);
   const setupComplete = useSettingsStore((state) => state.setupComplete);
+  const oneApiUser = useSettingsStore((state) => state.oneApiUser);
   const startupPhase = useStartupStore((state) => state.phase);
   const startupProgress = useStartupStore((state) => state.progress);
   const startupMessage = useStartupStore((state) => state.activeMessage);
@@ -122,6 +124,15 @@ function App() {
       return;
     }
 
+    // Handle login destination
+    if (startupDestination === '/login') {
+      if (!location.pathname.startsWith('/login')) {
+        navigate('/login', { replace: true });
+      }
+      return;
+    }
+
+    // Handle setup destination
     if (startupDestination === '/setup') {
       if (!location.pathname.startsWith('/setup')) {
         navigate('/setup', { replace: true });
@@ -129,15 +140,28 @@ function App() {
       return;
     }
 
+    // Already logged in on login page → redirect to home
+    if (oneApiUser && location.pathname === '/login') {
+      navigate('/', { replace: true });
+      return;
+    }
+
+    // Not logged in and not on login page → redirect to login
+    if (!oneApiUser && !location.pathname.startsWith('/login')) {
+      navigate('/login', { replace: true });
+      return;
+    }
+
+    // Legacy setup check
     if (setupComplete && location.pathname.startsWith('/setup')) {
       navigate('/', { replace: true });
       return;
     }
 
-    if (!setupComplete && !location.pathname.startsWith('/setup')) {
+    if (!setupComplete && !location.pathname.startsWith('/setup') && !location.pathname.startsWith('/login')) {
       navigate('/setup', { replace: true });
     }
-  }, [location.pathname, navigate, setupComplete, shouldBypassStartup, startupDestination, startupPhase]);
+  }, [location.pathname, navigate, setupComplete, shouldBypassStartup, startupDestination, startupPhase, oneApiUser]);
 
   useEffect(() => {
     const handleNavigate = (...args: unknown[]) => {
@@ -180,6 +204,7 @@ function App() {
         {shouldBypassStartup || startupPhase === 'success' ? (
           <Routes>
             <Route path="/desktop-pet" element={<DesktopPet />} />
+            <Route path="/login" element={<Login />} />
             <Route path="/setup/*" element={<Setup />} />
             <Route element={<MainLayout />}>
               <Route path="/" element={<Chat />} />

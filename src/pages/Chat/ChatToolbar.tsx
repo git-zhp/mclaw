@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useChatStore } from '@/stores/chat';
 import { useAgentsStore } from '@/stores/agents';
+import { ModelSelector } from '@/components/ModelSelector';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 
@@ -31,6 +32,10 @@ export function ChatToolbar() {
         <Bot className="h-3.5 w-3.5 text-primary" />
         <span>{t('toolbar.currentAgent', { agent: currentAgentName })}</span>
       </div>
+
+      {/* Model Selector */}
+      <ModelSelector />
+
       {/* Refresh */}
       <Tooltip>
         <TooltipTrigger asChild>

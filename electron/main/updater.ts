@@ -350,5 +350,12 @@ export function registerUpdateHandlers(
 
 }
 
-// Export singleton instance
-export const appUpdater = new AppUpdater();
+// Lazy-initialized singleton to avoid accessing app.getVersion() before app is ready
+let _appUpdater: AppUpdater | null = null;
+
+export function getAppUpdater(): AppUpdater {
+  if (!_appUpdater) {
+    _appUpdater = new AppUpdater();
+  }
+  return _appUpdater;
+}

@@ -37,5 +37,10 @@
         "withinTwoWeeks": "两周内",
         "withinMonth": "一个月内",
         "older": "一个月之前"
+    },
+    "modelSelector": {
+        "noModels": "无可用模型",
+        "refresh": "刷新模型列表",
+        "refreshSuccess": "模型列表已更新"
     }
 }
