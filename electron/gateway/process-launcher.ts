@@ -134,67 +134,94 @@ export async function launchGatewayProcess(options: {
 
   return await new Promise<{ child: any; lastSpawnSummary: string }>((resolve, reject) => {
     const { spawn } = require('child_process');
-    let executablePath = '';
-    let spawnArgs = [...gatewayArgs];
     try {
-      executablePath = resolveRuntimeExecutablePath();
+      const launchSpec = resolveGatewayLaunchSpec(entryScript, gatewayArgs);
+      const executablePath = launchSpec.executablePath;
+      const spawnArgs = launchSpec.spawnArgs;
+      Object.assign(runtimeEnv, launchSpec.envPatch);
+
+      const child = spawn(executablePath, spawnArgs, {
+        cwd: openclawDir,
+        stdio: 'pipe',
+        env: runtimeEnv as NodeJS.ProcessEnv,
+        windowsHide: true,
+      });
+
+      let settled = false;
+      const resolveOnce = () => {
+        if (settled) return;
+        settled = true;
+        resolve({ child, lastSpawnSummary });
+      };
+      const rejectOnce = (error: Error) => {
+        if (settled) return;
+        settled = true;
+        reject(error);
+      };
+
+      child.on('error', (error) => {
+        logger.error('Gateway process spawn error:', error);
+        options.onError(error, child);
+        rejectOnce(error);
+      });
+
+      child.on('exit', (code: number) => {
+        const expectedExit = !options.getShouldReconnect() || options.getCurrentState() === 'stopped';
+        const level = expectedExit ? logger.info : logger.warn;
+        level(`Gateway process exited (code=${code}, expected=${expectedExit ? 'yes' : 'no'})`);
+        options.onExit(child, code);
+      });
+
+      child.stderr?.on('data', (data) => {
+        const raw = data.toString();
+        for (const line of raw.split(/\r?\n/)) {
+          options.onStderrLine(line);
+        }
+      });
+
+      child.on('spawn', () => {
+        logger.info(`Gateway process started (pid=${child.pid})`);
+        options.onSpawn(child.pid);
+        resolveOnce();
+      });
     } catch (error) {
-      const runtimeErr = error instanceof Error ? error : new Error(String(error));
-      try {
-        executablePath = resolveNodeExecutablePath();
-        spawnArgs = [entryScript, ...gatewayArgs];
-        logger.warn(`openclaw-runtime not found, falling back to node executable: ${runtimeErr.message}`);
-      } catch (nodeError) {
-        const nodeErr = nodeError instanceof Error ? nodeError : new Error(String(nodeError));
-        const err = new Error(`${runtimeErr.message}; ${nodeErr.message}`);
-        options.onError(err);
-        reject(err);
-        return;
-      }
+      const err = error instanceof Error ? error : new Error(String(error));
+      options.onError(err);
+      reject(err);
     }
-
-    const child = spawn(executablePath, spawnArgs, {
-      cwd: openclawDir,
-      stdio: 'pipe',
-      env: runtimeEnv as NodeJS.ProcessEnv,
-    });
-
-    let settled = false;
-    const resolveOnce = () => {
-      if (settled) return;
-      settled = true;
-      resolve({ child, lastSpawnSummary });
-    };
-    const rejectOnce = (error: Error) => {
-      if (settled) return;
-      settled = true;
-      reject(error);
-    };
-
-    child.on('error', (error) => {
-      logger.error('Gateway process spawn error:', error);
-      options.onError(error, child);
-      rejectOnce(error);
-    });
-
-    child.on('exit', (code: number) => {
-      const expectedExit = !options.getShouldReconnect() || options.getCurrentState() === 'stopped';
-      const level = expectedExit ? logger.info : logger.warn;
-      level(`Gateway process exited (code=${code}, expected=${expectedExit ? 'yes' : 'no'})`);
-      options.onExit(child, code);
-    });
-
-    child.stderr?.on('data', (data) => {
-      const raw = data.toString();
-      for (const line of raw.split(/\r?\n/)) {
-        options.onStderrLine(line);
-      }
-    });
-
-    child.on('spawn', () => {
-      logger.info(`Gateway process started (pid=${child.pid})`);
-      options.onSpawn(child.pid);
-      resolveOnce();
-    });
   });
+}
+
+export function resolveGatewayLaunchSpec(entryScript: string, gatewayArgs: string[]) {
+  try {
+    return {
+      executablePath: resolveRuntimeExecutablePath(),
+      spawnArgs: [...gatewayArgs],
+      envPatch: {} as NodeJS.ProcessEnv,
+    };
+  } catch (error) {
+    const runtimeErr = error instanceof Error ? error : new Error(String(error));
+    try {
+      const nodeExecutablePath = resolveNodeExecutablePath();
+      logger.warn(`openclaw-runtime not found, falling back to node executable: ${runtimeErr.message}`);
+      return {
+        executablePath: nodeExecutablePath,
+        spawnArgs: [entryScript, ...gatewayArgs],
+        envPatch: {} as NodeJS.ProcessEnv,
+      };
+    } catch (nodeError) {
+      const nodeErr = nodeError instanceof Error ? nodeError : new Error(String(nodeError));
+      if (app.isPackaged) {
+        logger.warn(`Bundled node runtime not found, falling back to packaged Electron executable: ${nodeErr.message}`);
+        return {
+          executablePath: process.execPath,
+          spawnArgs: [entryScript, ...gatewayArgs],
+          envPatch: {
+            ELECTRON_RUN_AS_NODE: '1',
+          } as NodeJS.ProcessEnv,
+        };
+      }
+      throw new Error(`${runtimeErr.message}; ${nodeErr.message}`);
+    }
+  }
 }

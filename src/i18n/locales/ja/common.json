@@ -55,5 +55,47 @@
         "notRunning": "ゲートウェイが停止中",
         "notRunningDesc": "この機能を使用するには OpenClaw ゲートウェイが実行されている必要があります。自動的に起動するか、設定から起動できます。",
         "warning": "ゲートウェイが停止中です。"
+    },
+    "startup": {
+        "retry": "初期化を再試行",
+        "errorTitle": "起動準備が完了しませんでした",
+        "status": {
+            "ready": "準備完了"
+        },
+        "statusMap": {
+            "pending": "待機中",
+            "running": "実行中",
+            "success": "完了",
+            "error": "失敗"
+        },
+        "messages": {
+            "preparing": "起動環境を準備しています…",
+            "running": "処理中: {{task}}",
+            "ready": "すべてのコアサービスの準備が整いました。メイン画面へ移動します…",
+            "redirectSetup": "起動チェックが完了しました。セットアップウィザードを開きます…",
+            "failed": "起動中に問題が発生しました。再試行するか、現在の環境を確認してください。"
+        },
+        "details": {
+            "settingsLoaded": "アプリ設定を同期しました",
+            "settingsLoadedSetupPending": "アプリ設定を同期しました。次にセットアップウィザードを開きます",
+            "openclawReady": "OpenClaw ランタイムの準備ができました",
+            "openclawReadyWithVersion": "OpenClaw ランタイムの準備ができました（v{{version}}）",
+            "gatewayReady": "コアゲートウェイサービスに接続しました（ポート {{port}}）",
+            "networkReady": "ネットワーク接続は正常です",
+            "networkReadyWithType": "ネットワーク接続は正常です（{{type}}）",
+            "authReady": "認証状態を確認しました: {{provider}}",
+            "authSetupPending": "アカウント設定が未完了のため、セットアップウィザードを開きます",
+            "preloadReady": "ワークスペースデータを先読みしました（{{count}} セッション）"
+        },
+        "errors": {
+            "openclawMissing": "OpenClaw ランタイムが見つかりません。インストールが完全か確認してください。",
+            "openclawBuildMissing": "OpenClaw ランタイムのファイルが不足しています。アプリを再インストールしてください。",
+            "gatewayFailed": "コアゲートウェイサービスの起動に失敗しました。再試行してください。",
+            "gatewayTimeout": "コアゲートウェイサービスの起動がタイムアウトしました。",
+            "networkOffline": "ネットワークに接続されていません。再接続してから再試行してください。",
+            "authenticationRequired": "利用可能な認証情報が見つかりません。先にアカウント設定を完了してください。",
+            "taskTimeout": "初期化ステップがタイムアウトしました: {{task}}",
+            "overallTimeout": "起動に時間がかかりすぎています。再試行するか、実行環境を確認してください。"
+        }
     }
 }

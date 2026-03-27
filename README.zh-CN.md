@@ -74,6 +74,9 @@
 ### 🌙 自适应主题
 浅色模式、深色模式或跟随系统主题。
 
+### ✨ 启动就绪加载页
+应用每次启动都会先进入一个可配置的启动加载页，依次检查 OpenClaw 运行时、核心网关、网络状态、认证状态与工作区预加载，全部就绪后才进入主界面。
+
 ### 🚀 开机启动
 在 **设置 → 通用** 中开启 **开机自动启动**。
 
@@ -161,8 +164,12 @@ ClawX/
 
 ```bash
 pnpm run init              # 安装依赖
+pnpm run prep:binaries     # 为当前平台准备内置网关二进制
 pnpm dev                   # 以热重载模式启动
 pnpm build                 # 构建生产版本
+pnpm run package:mac       # 打包 macOS 应用
+pnpm run package:win       # 打包 Windows 应用
+pnpm run package:linux     # 打包 Linux 应用
 pnpm lint                  # 运行 ESLint 检查
 pnpm typecheck             # TypeScript 类型检查
 pnpm test                  # 运行单元测试

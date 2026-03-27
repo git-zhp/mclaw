@@ -39,8 +39,8 @@ const cropConfig = {
   cropWidth: 824,    // 裁剪宽度
   cropHeight: 900,   // 裁剪高度
   // 输出尺寸
-  outputWidth: 96,
-  outputHeight: 96,
+  outputWidth: 128,
+  outputHeight: 128,
 };
 
 async function processImage(inputPath, outputName) {

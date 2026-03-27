@@ -74,6 +74,9 @@ Track token usage history across providers with 7-day and 30-day rolling window 
 ### 🌙 Adaptive Theming
 Light mode, dark mode, or system-synchronized themes.
 
+### ✨ Startup Readiness Screen
+Every launch now goes through a configurable startup loading screen that checks OpenClaw runtime readiness, gateway startup, network state, authentication state, and workspace preloading before entering the main UI.
+
 ### � Startup Launch
 Launch automatically at system login via **Settings → General**.
 
@@ -161,8 +164,12 @@ ClawX/
 
 ```bash
 pnpm run init              # Install dependencies
+pnpm run prep:binaries     # Prepare bundled gateway binaries for current platform
 pnpm dev                   # Start with hot reload
 pnpm build                 # Build for production
+pnpm run package:mac       # Package macOS app
+pnpm run package:win       # Package Windows app
+pnpm run package:linux     # Package Linux app
 pnpm lint                  # Run ESLint
 pnpm typecheck             # TypeScript validation
 pnpm test                  # Run unit tests

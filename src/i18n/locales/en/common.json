@@ -55,5 +55,47 @@
         "notRunning": "Gateway Not Running",
         "notRunningDesc": "The OpenClaw Gateway needs to be running to use this feature. It will start automatically, or you can start it from Settings.",
         "warning": "Gateway is not running."
+    },
+    "startup": {
+        "retry": "Retry initialization",
+        "errorTitle": "Startup preparation did not finish",
+        "status": {
+            "ready": "Ready"
+        },
+        "statusMap": {
+            "pending": "Waiting",
+            "running": "In progress",
+            "success": "Completed",
+            "error": "Failed"
+        },
+        "messages": {
+            "preparing": "Preparing startup environment…",
+            "running": "Processing: {{task}}",
+            "ready": "All core services are ready. Entering the main workspace…",
+            "redirectSetup": "Startup checks finished. Opening the setup wizard…",
+            "failed": "Something went wrong during startup. Retry or inspect the current environment."
+        },
+        "details": {
+            "settingsLoaded": "Application settings synchronized",
+            "settingsLoadedSetupPending": "Application settings synchronized and setup wizard will open next",
+            "openclawReady": "OpenClaw runtime is ready",
+            "openclawReadyWithVersion": "OpenClaw runtime is ready (v{{version}})",
+            "gatewayReady": "Core gateway service connected on port {{port}}",
+            "networkReady": "Network connection looks good",
+            "networkReadyWithType": "Network connection looks good ({{type}})",
+            "authReady": "Authentication verified: {{provider}}",
+            "authSetupPending": "Account setup is still required and the setup wizard will open next",
+            "preloadReady": "Workspace data preloaded ({{count}} sessions)"
+        },
+        "errors": {
+            "openclawMissing": "OpenClaw runtime was not found. Please verify the installation is complete.",
+            "openclawBuildMissing": "OpenClaw runtime files are incomplete. Please reinstall the app.",
+            "gatewayFailed": "The core gateway service failed to start. Please try again.",
+            "gatewayTimeout": "The core gateway service timed out while starting.",
+            "networkOffline": "The network is offline. Please reconnect and try again.",
+            "authenticationRequired": "No usable authentication was detected. Please finish account setup first.",
+            "taskTimeout": "Initialization step timed out: {{task}}",
+            "overallTimeout": "Startup is taking too long. Please retry or inspect the runtime environment."
+        }
     }
 }

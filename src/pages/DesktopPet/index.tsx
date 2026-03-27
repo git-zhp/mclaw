@@ -14,8 +14,8 @@ interface AnimationFrame {
 }
 
 const ANIMATION_CONFIG = {
-  width: 96,
-  height: 96,
+  width: 128,
+  height: 128,
   animations: {
     thinking: [
       { file: 'pet_thinking_frame_0.png', duration: 280 },
@@ -226,7 +226,7 @@ const DesktopPet: React.FC = () => {
 
   const activeFrames = ANIMATION_CONFIG.animations[animationMode];
   const currentFrameData = activeFrames[currentFrame] ?? activeFrames[0];
-  const frameUrl = `/assets/pet/${currentFrameData.file}`;
+  const frameUrl = `${import.meta.env.BASE_URL}assets/pet/${currentFrameData.file}`;
 
   return (
     <div

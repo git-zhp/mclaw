@@ -304,7 +304,6 @@ async function buildChannelAccountsView(ctx: HostApiContext): Promise<ChannelAcc
   const channelTypes = new Set<string>([
     ...configuredChannels,
     ...Object.keys(configuredAccounts),
-    ...Object.keys(gatewayStatus?.channelAccounts || {}),
   ]);
 
   const channels: ChannelAccountsView[] = [];
@@ -328,8 +327,7 @@ async function buildChannelAccountsView(ctx: HostApiContext): Promise<ChannelAcc
       ?? gatewayStatus?.channelDefaultAccountId?.[rawChannelType]
       ?? fallbackDefault;
     const runtimeAccounts = gatewayStatus?.channelAccounts?.[rawChannelType] ?? [];
-    const hasRuntimeConfigured = runtimeAccounts.some((account) => account.configured === true);
-    if (!hasLocalConfig && !hasRuntimeConfigured) {
+    if (!hasLocalConfig) {
       continue;
     }
     const runtimeAccountIds = runtimeAccounts

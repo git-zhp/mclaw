@@ -72,6 +72,30 @@ describe('agent config lifecycle', () => {
     await expect(listConfiguredAgentIds()).resolves.toEqual(['main']);
   });
 
+  it('migrates the legacy main agent name to 小海', async () => {
+    await writeOpenClawJson({
+      agents: {
+        list: [
+          { id: 'main', name: 'Main Agent', default: true },
+        ],
+      },
+    });
+
+    const { listAgentsSnapshot } = await import('@electron/utils/agent-config');
+
+    const snapshot = await listAgentsSnapshot();
+
+    expect(snapshot.agents).toEqual([
+      expect.objectContaining({
+        id: 'main',
+        name: '小海',
+      }),
+    ]);
+
+    const config = await readOpenClawJson();
+    expect((config.agents as { list: Array<{ name: string }> }).list[0]?.name).toBe('小海');
+  });
+
   it('includes canonical per-agent main session keys in the snapshot', async () => {
     await writeOpenClawJson({
       session: {

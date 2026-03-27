@@ -8,6 +8,7 @@ import type { ErrorInfo, ReactNode } from 'react';
 import { Toaster } from 'sonner';
 import i18n from './i18n';
 import { MainLayout } from './components/layout/MainLayout';
+import { StartupScreen } from './components/startup/StartupScreen';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Models } from './pages/Models';
 import { Chat } from './pages/Chat';
@@ -19,8 +20,7 @@ import { Settings } from './pages/Settings';
 import { Setup } from './pages/Setup';
 import DesktopPet from './pages/DesktopPet';
 import { useSettingsStore } from './stores/settings';
-import { useGatewayStore } from './stores/gateway';
-import { useProviderStore } from './stores/providers';
+import { useStartupStore } from './stores/startup';
 import { applyGatewayTransportPreference } from './lib/api-client';
 
 
@@ -91,42 +91,54 @@ class ErrorBoundary extends Component<
 function App() {
   const navigate = useNavigate();
   const location = useLocation();
-  const initSettings = useSettingsStore((state) => state.init);
   const theme = useSettingsStore((state) => state.theme);
   const language = useSettingsStore((state) => state.language);
   const setupComplete = useSettingsStore((state) => state.setupComplete);
-  const initGateway = useGatewayStore((state) => state.init);
-  const initProviders = useProviderStore((state) => state.init);
+  const startupPhase = useStartupStore((state) => state.phase);
+  const startupProgress = useStartupStore((state) => state.progress);
+  const startupMessage = useStartupStore((state) => state.activeMessage);
+  const startupError = useStartupStore((state) => state.errorMessage);
+  const startupDestination = useStartupStore((state) => state.destination);
+  const startStartup = useStartupStore((state) => state.start);
+  const retryStartup = useStartupStore((state) => state.retry);
+  const shouldBypassStartup = location.pathname.startsWith('/desktop-pet');
 
-  useEffect(() => {
-    initSettings();
-  }, [initSettings]);
-
-  // Sync i18n language with persisted settings on mount
   useEffect(() => {
     if (language && language !== i18n.language) {
       i18n.changeLanguage(language);
     }
   }, [language]);
 
-  // Initialize Gateway connection on mount
   useEffect(() => {
-    initGateway();
-  }, [initGateway]);
-
-  // Initialize provider snapshot on mount
-  useEffect(() => {
-    initProviders();
-  }, [initProviders]);
-
-  // Redirect to setup wizard if not complete
-  useEffect(() => {
-    if (!setupComplete && !location.pathname.startsWith('/setup')) {
-      navigate('/setup');
+    if (shouldBypassStartup) {
+      return;
     }
-  }, [setupComplete, location.pathname, navigate]);
 
-  // Listen for navigation events from main process
+    void startStartup();
+  }, [shouldBypassStartup, startStartup]);
+
+  useEffect(() => {
+    if (shouldBypassStartup || startupPhase !== 'success') {
+      return;
+    }
+
+    if (startupDestination === '/setup') {
+      if (!location.pathname.startsWith('/setup')) {
+        navigate('/setup', { replace: true });
+      }
+      return;
+    }
+
+    if (setupComplete && location.pathname.startsWith('/setup')) {
+      navigate('/', { replace: true });
+      return;
+    }
+
+    if (!setupComplete && !location.pathname.startsWith('/setup')) {
+      navigate('/setup', { replace: true });
+    }
+  }, [location.pathname, navigate, setupComplete, shouldBypassStartup, startupDestination, startupPhase]);
+
   useEffect(() => {
     const handleNavigate = (...args: unknown[]) => {
       const path = args[0];
@@ -144,7 +156,6 @@ function App() {
     };
   }, [navigate]);
 
-  // Apply theme
   useEffect(() => {
     const root = window.document.documentElement;
     root.classList.remove('light', 'dark');
@@ -166,26 +177,31 @@ function App() {
   return (
     <ErrorBoundary>
       <TooltipProvider delayDuration={300}>
-        <Routes>
-          {/* Desktop pet (standalone transparent window) */}
-          <Route path="/desktop-pet" element={<DesktopPet />} />
-
-          {/* Setup wizard (shown on first launch) */}
-          <Route path="/setup/*" element={<Setup />} />
-
-          {/* Main application routes */}
-          <Route element={<MainLayout />}>
-            <Route path="/" element={<Chat />} />
-            <Route path="/models" element={<Models />} />
-            <Route path="/agents" element={<Agents />} />
-            <Route path="/channels" element={<Channels />} />
-            <Route path="/skills" element={<Skills />} />
-            <Route path="/cron" element={<Cron />} />
-            <Route path="/settings/*" element={<Settings />} />
-          </Route>
-        </Routes>
-
-        {/* Global toast notifications */}
+        {shouldBypassStartup || startupPhase === 'success' ? (
+          <Routes>
+            <Route path="/desktop-pet" element={<DesktopPet />} />
+            <Route path="/setup/*" element={<Setup />} />
+            <Route element={<MainLayout />}>
+              <Route path="/" element={<Chat />} />
+              <Route path="/models" element={<Models />} />
+              <Route path="/agents" element={<Agents />} />
+              <Route path="/channels" element={<Channels />} />
+              <Route path="/skills" element={<Skills />} />
+              <Route path="/cron" element={<Cron />} />
+              <Route path="/settings/*" element={<Settings />} />
+            </Route>
+          </Routes>
+        ) : (
+          <StartupScreen
+            phase={startupPhase}
+            progress={startupProgress}
+            activeMessage={startupMessage}
+            errorMessage={startupError}
+            onRetry={() => {
+              void retryStartup();
+            }}
+          />
+        )}
         <Toaster
           position="bottom-right"
           richColors

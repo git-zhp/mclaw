@@ -55,5 +55,47 @@
         "notRunning": "网关未运行",
         "notRunningDesc": "OpenClaw 网关需要运行才能使用此功能。它将自动启动，或者您可以从设置中启动。",
         "warning": "网关未运行。"
+    },
+    "startup": {
+        "retry": "重试初始化",
+        "errorTitle": "启动准备未完成",
+        "status": {
+            "ready": "已完成"
+        },
+        "statusMap": {
+            "pending": "等待执行",
+            "running": "正在执行",
+            "success": "已完成",
+            "error": "执行失败"
+        },
+        "messages": {
+            "preparing": "正在准备启动环境…",
+            "running": "正在处理：{{task}}",
+            "ready": "所有核心服务已就绪，正在进入主界面…",
+            "redirectSetup": "启动检查已完成，正在进入设置向导…",
+            "failed": "启动过程中遇到问题，请重试或检查当前环境。"
+        },
+        "details": {
+            "settingsLoaded": "应用设置已同步",
+            "settingsLoadedSetupPending": "应用设置已同步，将继续进入设置向导",
+            "openclawReady": "OpenClaw 运行时已就绪",
+            "openclawReadyWithVersion": "OpenClaw 运行时已就绪（v{{version}}）",
+            "gatewayReady": "核心网关服务已连接（端口 {{port}}）",
+            "networkReady": "当前网络状态正常",
+            "networkReadyWithType": "当前网络状态正常（{{type}}）",
+            "authReady": "已验证认证状态：{{provider}}",
+            "authSetupPending": "尚未完成账号配置，将进入设置向导",
+            "preloadReady": "工作区数据已预加载（{{count}} 个会话）"
+        },
+        "errors": {
+            "openclawMissing": "未找到 OpenClaw 运行时，请检查安装包是否完整。",
+            "openclawBuildMissing": "OpenClaw 运行时文件不完整，请重新安装应用。",
+            "gatewayFailed": "核心网关服务启动失败，请稍后重试。",
+            "gatewayTimeout": "核心网关服务启动超时。",
+            "networkOffline": "当前网络不可用，请检查网络连接后重试。",
+            "authenticationRequired": "未检测到可用认证信息，请先完成账号配置。",
+            "taskTimeout": "初始化步骤超时：{{task}}",
+            "overallTimeout": "启动初始化总耗时过长，请重试或检查运行环境。"
+        }
     }
 }

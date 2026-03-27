@@ -235,4 +235,57 @@ describe('handleChannelRoutes', () => {
       }),
     );
   });
+
+  it('does not resurrect deleted channels from stale runtime status', async () => {
+    listConfiguredChannelsMock.mockResolvedValue([]);
+    listConfiguredChannelAccountsMock.mockResolvedValue({});
+    readOpenClawConfigMock.mockResolvedValue({
+      channels: {},
+    });
+
+    const rpc = vi.fn().mockResolvedValue({
+      channels: {
+        telegram: {
+          configured: true,
+        },
+      },
+      channelAccounts: {
+        telegram: [
+          {
+            accountId: 'default',
+            configured: true,
+            connected: true,
+            running: true,
+          },
+        ],
+      },
+      channelDefaultAccountId: {
+        telegram: 'default',
+      },
+    });
+
+    const { handleChannelRoutes } = await import('@electron/api/routes/channels');
+    await handleChannelRoutes(
+      { method: 'GET' } as IncomingMessage,
+      {} as ServerResponse,
+      new URL('http://127.0.0.1:3210/api/channels/accounts'),
+      {
+        gatewayManager: {
+          rpc,
+          getStatus: () => ({ state: 'running' }),
+          debouncedReload: vi.fn(),
+          debouncedRestart: vi.fn(),
+        },
+      } as never,
+    );
+
+    expect(sendJsonMock).toHaveBeenCalledWith(
+      expect.anything(),
+      200,
+      expect.objectContaining({
+        success: true,
+        channels: [],
+      }),
+    );
+  });
 });

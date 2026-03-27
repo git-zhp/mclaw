@@ -85,6 +85,13 @@ async function resolveRuntimeProviderKey(config: ProviderConfig): Promise<string
   return getOpenClawProviderKey(config.type, config.id);
 }
 
+function getLegacyProviderKeysToCleanup(config: ProviderConfig, runtimeProviderKey: string): string[] {
+  if ((config.type !== 'custom' && config.type !== 'ollama') || config.id === runtimeProviderKey) {
+    return [];
+  }
+  return [config.id];
+}
+
 async function getBrowserOAuthRuntimeProvider(config: ProviderConfig): Promise<string | null> {
   const account = await getProviderAccount(config.id);
   if (account?.authMode !== 'oauth_browser') {
@@ -333,6 +340,9 @@ async function syncProviderToRuntime(
   await syncProviderSecretToRuntime(config, context.runtimeProviderKey, apiKey);
   await syncRuntimeProviderConfig(config, context);
   await syncCustomProviderAgentModel(config, context.runtimeProviderKey, apiKey);
+  for (const legacyProviderKey of getLegacyProviderKeysToCleanup(config, context.runtimeProviderKey)) {
+    await removeProviderFromOpenClaw(legacyProviderKey);
+  }
   return context;
 }
 
@@ -406,6 +416,9 @@ export async function syncDeletedProviderToRuntime(
 
   const ock = runtimeProviderKey ?? await resolveRuntimeProviderKey({ ...provider, id: providerId });
   await removeProviderFromOpenClaw(ock);
+  for (const legacyProviderKey of getLegacyProviderKeysToCleanup({ ...provider, id: providerId }, ock)) {
+    await removeProviderFromOpenClaw(legacyProviderKey);
+  }
 
   scheduleGatewayRefresh(
     gatewayManager,
@@ -425,6 +438,9 @@ export async function syncDeletedProviderApiKeyToRuntime(
 
   const ock = runtimeProviderKey ?? await resolveRuntimeProviderKey({ ...provider, id: providerId });
   await removeProviderFromOpenClaw(ock);
+  for (const legacyProviderKey of getLegacyProviderKeysToCleanup({ ...provider, id: providerId }, ock)) {
+    await removeProviderFromOpenClaw(legacyProviderKey);
+  }
 }
 
 export async function syncDefaultProviderToRuntime(

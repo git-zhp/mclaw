@@ -1,0 +1,165 @@
+import { motion } from 'framer-motion';
+import { AlertCircle, Loader2, RotateCcw } from 'lucide-react';
+import { startupScreenConfig } from '@/config/startup-screen';
+import { resolveLocalizedText } from '@/lib/startup';
+import { useSettingsStore } from '@/stores/settings';
+import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
+import { useTranslation } from 'react-i18next';
+
+interface StartupScreenProps {
+  phase: 'idle' | 'running' | 'success' | 'error';
+  progress: number;
+  activeMessage: string | null;
+  errorMessage: string | null;
+  onRetry: () => void;
+}
+
+export function StartupScreen({
+  phase,
+  progress,
+  activeMessage,
+  errorMessage,
+  onRetry,
+}: StartupScreenProps) {
+  const { t } = useTranslation('common');
+  const language = useSettingsStore((state) => state.language);
+  const visuals = startupScreenConfig.visuals;
+  const animation = startupScreenConfig.animation;
+  const title = resolveLocalizedText(visuals.title, language);
+  const subtitle = resolveLocalizedText(visuals.subtitle, language);
+  const hint = resolveLocalizedText(visuals.hint, language);
+  const footerText = resolveLocalizedText(visuals.footerText, language);
+  const logoAlt = resolveLocalizedText(visuals.logoAlt, language);
+
+  return (
+    <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top,_rgba(125,180,255,0.22),_transparent_42%),linear-gradient(180deg,_rgba(255,255,255,0.98),_rgba(246,248,252,0.96))] dark:bg-[radial-gradient(circle_at_top,_rgba(67,103,170,0.28),_transparent_38%),linear-gradient(180deg,_rgba(16,19,27,0.98),_rgba(10,13,20,0.97))]">
+      {visuals.backgroundImageSrc ? (
+        <img
+          src={visuals.backgroundImageSrc}
+          alt=""
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-20"
+        />
+      ) : null}
+
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-60 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.6),transparent)] opacity-70 blur-3xl dark:bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.08),transparent)]" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-[-120px] mx-auto h-72 w-[32rem] rounded-full bg-primary/10 blur-3xl dark:bg-primary/20" />
+
+      <div className="relative flex min-h-screen items-center justify-center px-6 py-10">
+        <div className="w-full max-w-5xl">
+          <div className="mx-auto flex max-w-3xl flex-col items-center rounded-[36px] border border-white/50 bg-white/75 px-8 py-10 shadow-[0_30px_120px_rgba(15,23,42,0.12)] backdrop-blur-2xl dark:border-white/10 dark:bg-slate-950/60 dark:shadow-[0_30px_120px_rgba(2,8,23,0.5)]">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.45, ease: 'easeOut' }}
+              className="relative mb-8 flex h-32 w-32 items-center justify-center"
+            >
+              <motion.div
+                className="absolute inset-0 rounded-[32px] bg-primary/10"
+                animate={{ scale: [1, animation.pulseScale, 1], opacity: [0.5, 0.9, 0.5] }}
+                transition={{ duration: animation.pulseDurationSeconds, repeat: Infinity, ease: 'easeInOut' }}
+              />
+              <motion.div
+                className="absolute inset-4 rounded-[28px] border border-primary/15 bg-white/80 dark:bg-slate-900/70"
+                animate={{ rotate: [0, animation.tiltDegrees, 0, -animation.tiltDegrees, 0] }}
+                transition={{ duration: animation.tiltDurationSeconds, repeat: Infinity, ease: 'easeInOut' }}
+              />
+              <img
+                src={visuals.logoSrc}
+                alt={logoAlt}
+                className="relative h-24 w-24 rounded-[24px] object-cover shadow-lg"
+              />
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4, delay: 0.05 }}
+              className="max-w-2xl text-center"
+            >
+              <h1 className="text-3xl font-semibold tracking-tight text-slate-900 dark:text-slate-50 sm:text-[2.2rem]">
+                {title}
+              </h1>
+              <p className="mt-3 text-sm leading-6 text-slate-500 dark:text-slate-300 sm:text-base">
+                {subtitle}
+              </p>
+            </motion.div>
+
+            <div className="mt-8 w-full max-w-2xl">
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 dark:bg-primary/20">
+                    {phase === 'error' ? (
+                      <AlertCircle className="h-4 w-4 text-rose-500" />
+                    ) : (
+                      <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                    )}
+                  </div>
+                  <span className="text-base font-medium text-slate-800 dark:text-slate-100">
+                    {activeMessage || t('startup.messages.preparing')}
+                  </span>
+                </div>
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-sm font-medium text-slate-500 dark:bg-slate-800 dark:text-slate-400">
+                  {Math.round(progress)}%
+                </span>
+              </div>
+              
+              <div className="relative overflow-hidden rounded-full bg-slate-100 p-1 dark:bg-slate-800/50">
+                <Progress 
+                  value={progress} 
+                  className="h-3 rounded-full bg-transparent [&>div]:bg-gradient-to-r [&>div]:from-primary/80 [&>div]:to-primary" 
+                />
+                <motion.div
+                  className="pointer-events-none absolute inset-y-0 left-0 w-32 rounded-full bg-white/40 blur-md dark:bg-white/10"
+                  animate={{ x: ['-100%', '300%'] }}
+                  transition={{ duration: animation.shimmerDurationSeconds, repeat: Infinity, ease: 'linear' }}
+                />
+              </div>
+            </div>
+
+            {phase === 'error' ? (
+              <div className="mt-8 w-full max-w-2xl rounded-2xl border border-rose-200 bg-rose-50/90 p-5 text-left dark:border-rose-900/60 dark:bg-rose-950/30">
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-full bg-rose-100 dark:bg-rose-900/50">
+                    <AlertCircle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-rose-800 dark:text-rose-200">
+                      {t('startup.errorTitle')}
+                    </p>
+                    <p className="mt-1 text-sm text-rose-600/90 dark:text-rose-300/90">
+                      {errorMessage || t('startup.messages.failed')}
+                    </p>
+                    <div className="mt-4">
+                      <Button onClick={onRetry} variant="outline" className="h-8 gap-2 rounded-lg border-rose-200 bg-white text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900">
+                        <RotateCcw className="h-3.5 w-3.5" />
+                        {t('startup.retry')}
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="mt-8 w-full max-w-2xl">
+                <p className="text-center text-sm text-slate-500 dark:text-slate-400">
+                  {hint}
+                </p>
+              </div>
+            )}
+
+            <div className="mt-8 flex w-full max-w-2xl items-center gap-3 rounded-full border border-slate-200/80 bg-slate-100/80 px-4 py-3 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-200">
+              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white shadow-sm dark:bg-slate-800">
+                {visuals.footerIconSrc ? (
+                  <img src={visuals.footerIconSrc} alt="" className="h-8 w-8 rounded-full object-cover" />
+                ) : (
+                  <div className="h-2.5 w-2.5 rounded-full bg-primary" />
+                )}
+              </div>
+              <p className="flex-1 leading-6">{footerText}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -104,6 +104,7 @@ function getSessionBucket(activityMs: number, nowMs: number): SessionBucketKey {
 }
 
 const INITIAL_NOW_MS = Date.now();
+const LEGACY_MAIN_AGENT_NAMES = new Set(['Main Agent']);
 
 function getAgentIdFromSessionKey(sessionKey: string): string {
   if (!sessionKey.startsWith('agent:')) return 'main';
@@ -149,9 +150,6 @@ export function Sidebar() {
   const navigate = useNavigate();
   const isOnChat = useLocation().pathname === '/';
 
-  const getSessionLabel = (key: string, displayName?: string, label?: string) =>
-    sessionLabels[key] ?? label ?? displayName ?? key;
-
   const openDevConsole = async () => {
     try {
       const result = await hostApiFetch<{
@@ -188,6 +186,15 @@ export function Sidebar() {
     () => Object.fromEntries((agents ?? []).map((agent) => [agent.id, agent.name])),
     [agents],
   );
+  const getSessionLabel = (key: string, displayName?: string, label?: string) => {
+    const persistedLabel = sessionLabels[key] ?? label ?? displayName;
+    const agentId = getAgentIdFromSessionKey(key);
+    const agentName = agentNameById[agentId];
+    if (agentId === 'main' && agentName && persistedLabel && LEGACY_MAIN_AGENT_NAMES.has(persistedLabel.trim())) {
+      return agentName;
+    }
+    return persistedLabel ?? key;
+  };
   const sessionBuckets: Array<{ key: SessionBucketKey; label: string; sessions: typeof sessions }> = [
     { key: 'today', label: t('chat:historyBuckets.today'), sessions: [] },
     { key: 'yesterday', label: t('chat:historyBuckets.yesterday'), sessions: [] },

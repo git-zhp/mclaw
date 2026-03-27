@@ -74,6 +74,9 @@ AI タスクを自動的に実行するようスケジュール設定。トリ�
 ### 🌙 アダプティブテーマ
 ライトモード、ダークモード、またはシステム同期テーマ。
 
+### ✨ 起動レディネス画面
+アプリ起動時には毎回、設定可能な起動ロード画面が表示され、OpenClaw ランタイム、コアゲートウェイ、ネットワーク状態、認証状態、ワークスペースの先読みを順番に確認してからメイン画面へ進みます。
+
 ### 🚀 自動起動
 **設定 → 通用** から **システム起動時に自動起動** を有効化。
 
@@ -161,8 +164,12 @@ ClawX/
 
 ```bash
 pnpm run init              # 依存関係のインストール
+pnpm run prep:binaries     # 現在のプラットフォーム向けの内蔵 Gateway バイナリを準備
 pnpm dev                   # ホットリロードで起動
 pnpm build                 # 本番ビルド
+pnpm run package:mac       # macOS アプリをパッケージ
+pnpm run package:win       # Windows アプリをパッケージ
+pnpm run package:linux     # Linux アプリをパッケージ
 pnpm lint                  # ESLint を実行
 pnpm typecheck             # TypeScript の型チェック
 pnpm test                  # ユニットテストを実行

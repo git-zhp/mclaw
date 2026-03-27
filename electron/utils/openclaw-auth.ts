@@ -24,9 +24,14 @@ import {
   isOpenClawOAuthPluginProviderKey,
 } from './provider-keys';
 import { withConfigLock } from './config-mutex';
+import { getOpenClawConfigDir } from './paths';
 
 const AUTH_STORE_VERSION = 1;
 const AUTH_PROFILE_FILENAME = 'auth-profiles.json';
+const OPENCLAW_HOME_DIR = getOpenClawConfigDir();
+const OPENCLAW_RUNTIME_DIR = join(OPENCLAW_HOME_DIR, '.openclaw');
+const LEGACY_OPENCLAW_HOME_DIR = join(homedir(), '.openclaw');
+const LEGACY_OPENCLAW_RUNTIME_DIR = join(LEGACY_OPENCLAW_HOME_DIR, '.openclaw');
 
 function getOAuthPluginId(provider: string): string {
   return `${provider}-auth`;
@@ -93,10 +98,36 @@ interface AuthProfilesStore {
   lastGood?: Record<string, string>;
 }
 
+async function shouldMirrorLegacyOpenClawHome(): Promise<boolean> {
+  if (LEGACY_OPENCLAW_HOME_DIR === OPENCLAW_HOME_DIR) {
+    return false;
+  }
+
+  return (await fileExists(LEGACY_OPENCLAW_HOME_DIR))
+    || (await fileExists(join(LEGACY_OPENCLAW_HOME_DIR, 'openclaw.json')))
+    || (await fileExists(LEGACY_OPENCLAW_RUNTIME_DIR));
+}
+
+async function getOpenClawConfigPathsForWrite(): Promise<string[]> {
+  const paths = [OPENCLAW_CONFIG_PATH];
+  if (await shouldMirrorLegacyOpenClawHome()) {
+    paths.push(join(LEGACY_OPENCLAW_HOME_DIR, 'openclaw.json'));
+  }
+  return Array.from(new Set(paths));
+}
+
+async function getOpenClawRuntimeDirsForWrite(): Promise<string[]> {
+  const runtimeDirs = [OPENCLAW_RUNTIME_DIR];
+  if (await shouldMirrorLegacyOpenClawHome()) {
+    runtimeDirs.push(LEGACY_OPENCLAW_RUNTIME_DIR);
+  }
+  return Array.from(new Set(runtimeDirs));
+}
+
 // ── Auth Profiles I/O ────────────────────────────────────────────
 
 function getAuthProfilesPath(agentId = 'main'): string {
-  return join(homedir(), '.openclaw', 'agents', agentId, 'agent', AUTH_PROFILE_FILENAME);
+  return join(OPENCLAW_RUNTIME_DIR, 'agents', agentId, 'agent', AUTH_PROFILE_FILENAME);
 }
 
 async function readAuthProfiles(agentId = 'main'): Promise<AuthProfilesStore> {
@@ -113,13 +144,15 @@ async function readAuthProfiles(agentId = 'main'): Promise<AuthProfilesStore> {
 }
 
 async function writeAuthProfiles(store: AuthProfilesStore, agentId = 'main'): Promise<void> {
-  await writeJsonFile(getAuthProfilesPath(agentId), store);
+  for (const runtimeDir of await getOpenClawRuntimeDirsForWrite()) {
+    await writeJsonFile(join(runtimeDir, 'agents', agentId, 'agent', AUTH_PROFILE_FILENAME), store);
+  }
 }
 
 // ── Agent Discovery ──────────────────────────────────────────────
 
 async function discoverAgentIds(): Promise<string[]> {
-  const agentsDir = join(homedir(), '.openclaw', 'agents');
+  const agentsDir = join(OPENCLAW_RUNTIME_DIR, 'agents');
   try {
     if (!(await fileExists(agentsDir))) return ['main'];
     return await listConfiguredAgentIds();
@@ -130,7 +163,7 @@ async function discoverAgentIds(): Promise<string[]> {
 
 // ── OpenClaw Config Helpers ──────────────────────────────────────
 
-const OPENCLAW_CONFIG_PATH = join(homedir(), '.openclaw', 'openclaw.json');
+const OPENCLAW_CONFIG_PATH = join(OPENCLAW_HOME_DIR, 'openclaw.json');
 const FEISHU_PLUGIN_ID_CANDIDATES = ['openclaw-lark', 'feishu-openclaw-plugin'] as const;
 const VALID_COMPACTION_MODES = new Set(['default', 'safeguard']);
 
@@ -139,7 +172,7 @@ async function readOpenClawJson(): Promise<Record<string, unknown>> {
 }
 
 async function resolveInstalledFeishuPluginId(): Promise<string | null> {
-  const extensionRoot = join(homedir(), '.openclaw', 'extensions');
+  const extensionRoot = join(OPENCLAW_HOME_DIR, 'extensions');
   for (const dirName of FEISHU_PLUGIN_ID_CANDIDATES) {
     const manifestPath = join(extensionRoot, dirName, 'openclaw.plugin.json');
     const manifest = await readJsonFile<{ id?: unknown }>(manifestPath);
@@ -184,7 +217,9 @@ async function writeOpenClawJson(config: Record<string, unknown>): Promise<void>
   commands.restart = true;
   config.commands = commands;
 
-  await writeJsonFile(OPENCLAW_CONFIG_PATH, config);
+  for (const configPath of await getOpenClawConfigPathsForWrite()) {
+    await writeJsonFile(configPath, config);
+  }
 }
 
 // ── Exported Functions (all async) ───────────────────────────────
@@ -342,21 +377,23 @@ export async function removeProviderFromOpenClaw(provider: string): Promise<void
   }
 
   // 2. Remove from models.json (per-agent model registry used by pi-ai directly)
-  for (const id of agentIds) {
-    const modelsPath = join(homedir(), '.openclaw', 'agents', id, 'agent', 'models.json');
-    try {
-      if (await fileExists(modelsPath)) {
-        const raw = await readFile(modelsPath, 'utf-8');
-        const data = JSON.parse(raw) as Record<string, unknown>;
-        const providers = data.providers as Record<string, unknown> | undefined;
-        if (providers && providers[provider]) {
-          delete providers[provider];
-          await writeFile(modelsPath, JSON.stringify(data, null, 2), 'utf-8');
-          console.log(`Removed models.json entry for provider "${provider}" (agent "${id}")`);
+  for (const runtimeDir of await getOpenClawRuntimeDirsForWrite()) {
+    for (const id of agentIds) {
+      const modelsPath = join(runtimeDir, 'agents', id, 'agent', 'models.json');
+      try {
+        if (await fileExists(modelsPath)) {
+          const raw = await readFile(modelsPath, 'utf-8');
+          const data = JSON.parse(raw) as Record<string, unknown>;
+          const providers = data.providers as Record<string, unknown> | undefined;
+          if (providers && providers[provider]) {
+            delete providers[provider];
+            await writeFile(modelsPath, JSON.stringify(data, null, 2), 'utf-8');
+            console.log(`Removed models.json entry for provider "${provider}" (agent "${id}")`);
+          }
         }
+      } catch (err) {
+        console.warn(`Failed to remove provider ${provider} from models.json (agent "${id}"):`, err);
       }
-    } catch (err) {
-      console.warn(`Failed to remove provider ${provider} from models.json (agent "${id}"):`, err);
     }
   }
 
@@ -383,6 +420,23 @@ export async function removeProviderFromOpenClaw(provider: string): Promise<void
         delete providers[provider];
         modified = true;
         console.log(`Removed OpenClaw provider config: ${provider}`);
+      }
+
+      const agents = config.agents as Record<string, unknown> | undefined;
+      const defaults = agents?.defaults as Record<string, unknown> | undefined;
+      const modelConfig = defaults?.model as Record<string, unknown> | undefined;
+      const primaryModel = typeof modelConfig?.primary === 'string' ? modelConfig.primary : undefined;
+      const fallbackModels = Array.isArray(modelConfig?.fallbacks)
+        ? (modelConfig?.fallbacks as unknown[]).filter((fallback): fallback is string => typeof fallback === 'string')
+        : [];
+      const nextFallbackModels = fallbackModels.filter((fallback) => !fallback.startsWith(`${provider}/`));
+      if (primaryModel?.startsWith(`${provider}/`) && modelConfig) {
+        delete modelConfig.primary;
+        modified = true;
+      }
+      if (nextFallbackModels.length !== fallbackModels.length && modelConfig) {
+        modelConfig.fallbacks = nextFallbackModels;
+        modified = true;
       }
 
       if (modified) {
@@ -930,47 +984,49 @@ export async function updateAgentModelProvider(
   }
 ): Promise<void> {
   const agentIds = await discoverAgentIds();
-  for (const agentId of agentIds) {
-    const modelsPath = join(homedir(), '.openclaw', 'agents', agentId, 'agent', 'models.json');
-    let data: Record<string, unknown> = {};
-    try {
-      data = (await readJsonFile<Record<string, unknown>>(modelsPath)) ?? {};
-    } catch {
-      // corrupt / missing – start with an empty object
-    }
+  for (const runtimeDir of await getOpenClawRuntimeDirsForWrite()) {
+    for (const agentId of agentIds) {
+      const modelsPath = join(runtimeDir, 'agents', agentId, 'agent', 'models.json');
+      let data: Record<string, unknown> = {};
+      try {
+        data = (await readJsonFile<Record<string, unknown>>(modelsPath)) ?? {};
+      } catch {
+        // corrupt / missing – start with an empty object
+      }
 
-    const providers = (
-      data.providers && typeof data.providers === 'object' ? data.providers : {}
-    ) as Record<string, Record<string, unknown>>;
+      const providers = (
+        data.providers && typeof data.providers === 'object' ? data.providers : {}
+      ) as Record<string, Record<string, unknown>>;
 
-    const existing: Record<string, unknown> =
-      providers[providerType] && typeof providers[providerType] === 'object'
-        ? { ...providers[providerType] }
-        : {};
+      const existing: Record<string, unknown> =
+        providers[providerType] && typeof providers[providerType] === 'object'
+          ? { ...providers[providerType] }
+          : {};
 
-    const existingModels = Array.isArray(existing.models)
-      ? (existing.models as Array<Record<string, unknown>>)
-      : [];
+      const existingModels = Array.isArray(existing.models)
+        ? (existing.models as Array<Record<string, unknown>>)
+        : [];
 
-    const mergedModels = (entry.models ?? []).map((m) => {
-      const prev = existingModels.find((e) => e.id === m.id);
-      return prev ? { ...prev, id: m.id, name: m.name } : { ...m };
-    });
+      const mergedModels = (entry.models ?? []).map((m) => {
+        const prev = existingModels.find((e) => e.id === m.id);
+        return prev ? { ...prev, id: m.id, name: m.name } : { ...m };
+      });
 
-    if (entry.baseUrl !== undefined) existing.baseUrl = entry.baseUrl;
-    if (entry.api !== undefined) existing.api = entry.api;
-    if (mergedModels.length > 0) existing.models = mergedModels;
-    if (entry.apiKey !== undefined) existing.apiKey = entry.apiKey;
-    if (entry.authHeader !== undefined) existing.authHeader = entry.authHeader;
+      if (entry.baseUrl !== undefined) existing.baseUrl = entry.baseUrl;
+      if (entry.api !== undefined) existing.api = entry.api;
+      if (mergedModels.length > 0) existing.models = mergedModels;
+      if (entry.apiKey !== undefined) existing.apiKey = entry.apiKey;
+      if (entry.authHeader !== undefined) existing.authHeader = entry.authHeader;
 
-    providers[providerType] = existing;
-    data.providers = providers;
+      providers[providerType] = existing;
+      data.providers = providers;
 
-    try {
-      await writeJsonFile(modelsPath, data);
-      console.log(`Updated models.json for agent "${agentId}" provider "${providerType}"`);
-    } catch (err) {
-      console.warn(`Failed to update models.json for agent "${agentId}":`, err);
+      try {
+        await writeJsonFile(modelsPath, data);
+        console.log(`Updated models.json for agent "${agentId}" provider "${providerType}"`);
+      } catch (err) {
+        console.warn(`Failed to update models.json for agent "${agentId}":`, err);
+      }
     }
   }
 }

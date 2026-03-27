@@ -8,7 +8,8 @@ import * as logger from './logger';
 import { toUiChannelType } from './channel-alias';
 
 const MAIN_AGENT_ID = 'main';
-const MAIN_AGENT_NAME = 'Main Agent';
+const MAIN_AGENT_NAME = '小海';
+const LEGACY_MAIN_AGENT_NAMES = new Set(['Main Agent']);
 const DEFAULT_ACCOUNT_ID = 'default';
 const DEFAULT_WORKSPACE_PATH = '~/.mclaw-app/workspace';
 const AGENT_BOOTSTRAP_FILES = [
@@ -170,11 +171,31 @@ function createImplicitMainEntry(config: AgentConfigDocument): AgentListEntry {
   };
 }
 
+function normalizeMainAgentEntry(entry: AgentListEntry): { entry: AgentListEntry; migrated: boolean } {
+  if (entry.id !== MAIN_AGENT_ID || typeof entry.name !== 'string') {
+    return { entry, migrated: false };
+  }
+
+  const trimmedName = entry.name.trim();
+  if (!LEGACY_MAIN_AGENT_NAMES.has(trimmedName)) {
+    return { entry, migrated: false };
+  }
+
+  return {
+    entry: {
+      ...entry,
+      name: MAIN_AGENT_NAME,
+    },
+    migrated: trimmedName !== MAIN_AGENT_NAME,
+  };
+}
+
 function normalizeAgentsConfig(config: AgentConfigDocument): {
   agentsConfig: AgentsConfig;
   entries: AgentListEntry[];
   defaultAgentId: string;
   syntheticMain: boolean;
+  migratedLegacyMainName: boolean;
 } {
   const agentsConfig = (config.agents && typeof config.agents === 'object'
     ? { ...(config.agents as AgentsConfig) }
@@ -192,15 +213,22 @@ function normalizeAgentsConfig(config: AgentConfigDocument): {
       entries: [main],
       defaultAgentId: MAIN_AGENT_ID,
       syntheticMain: true,
+      migratedLegacyMainName: false,
     };
   }
 
   const defaultEntry = rawEntries.find((entry) => entry.default) ?? rawEntries[0];
+  let migratedLegacyMainName = false;
   return {
     agentsConfig,
-    entries: rawEntries.map((entry) => ({ ...entry })),
+    entries: rawEntries.map((entry) => {
+      const normalizedEntry = normalizeMainAgentEntry({ ...entry });
+      migratedLegacyMainName ||= normalizedEntry.migrated;
+      return normalizedEntry.entry;
+    }),
     defaultAgentId: defaultEntry.id,
     syntheticMain: false,
+    migratedLegacyMainName,
   };
 }
 
@@ -518,8 +546,20 @@ async function buildSnapshotFromConfig(config: AgentConfigDocument): Promise<Age
 }
 
 export async function listAgentsSnapshot(): Promise<AgentsSnapshot> {
-  const config = await readOpenClawConfig() as AgentConfigDocument;
-  return buildSnapshotFromConfig(config);
+  return withConfigLock(async () => {
+    const config = await readOpenClawConfig() as AgentConfigDocument;
+    const { agentsConfig, entries, syntheticMain, migratedLegacyMainName } = normalizeAgentsConfig(config);
+
+    if (migratedLegacyMainName && !syntheticMain) {
+      config.agents = {
+        ...agentsConfig,
+        list: entries,
+      };
+      await writeOpenClawConfig(config);
+    }
+
+    return buildSnapshotFromConfig(config);
+  });
 }
 
 export async function listConfiguredAgentIds(): Promise<string[]> {

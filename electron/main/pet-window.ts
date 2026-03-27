@@ -20,8 +20,8 @@ interface PetWindowState {
 function getDefaultPosition(): { x: number; y: number } {
   const { width: screenWidth, height: screenHeight } = screen.getPrimaryDisplay().workAreaSize;
   return {
-    x: screenWidth - 120,  // 96px width + 24px margin
-    y: screenHeight - 136, // 96px height + 40px margin
+    x: screenWidth - 152,  // 128px width + 24px margin
+    y: screenHeight - 168, // 128px height + 40px margin
   };
 }
 
@@ -99,8 +99,8 @@ export async function createPetWindow(): Promise<BrowserWindow> {
   const state = await getPetWindowState();
   
   const win = new BrowserWindow({
-    width: 96,
-    height: 96,
+    width: 128,
+    height: 128,
     x: state.x,
     y: state.y,
     frame: false,

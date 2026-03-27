@@ -160,7 +160,10 @@ export async function handleProviderRoutes(
         sendJson(res, 200, { success: true });
         return true;
       }
-      await providerService.deleteAccount(accountId);
+      const deleted = await providerService.deleteAccount(accountId);
+      if (!deleted) {
+        throw new Error('Failed to delete provider account');
+      }
       await syncDeletedProviderToRuntime(
         existing ? providerAccountToConfig(existing) : null,
         accountId,

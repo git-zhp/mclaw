@@ -142,4 +142,21 @@ describe('provider-runtime-sync refresh strategy', () => {
     expect(gateway.debouncedReload).not.toHaveBeenCalled();
     expect(gateway.debouncedRestart).not.toHaveBeenCalled();
   });
+
+  it('cleans up legacy custom provider keys when deleting a custom provider', async () => {
+    const gateway = createGateway('running');
+    const provider = createProvider({
+      id: 'llm',
+      name: 'Llm',
+      type: 'custom',
+      baseUrl: 'https://example.com/v1',
+      apiProtocol: 'openai-completions',
+      model: 'gpt-test',
+    });
+
+    await syncDeletedProviderToRuntime(provider, 'llm', gateway as GatewayManager);
+
+    expect(mocks.removeProviderFromOpenClaw).toHaveBeenCalledWith('custom-llm');
+    expect(mocks.removeProviderFromOpenClaw).toHaveBeenCalledWith('llm');
+  });
 });
