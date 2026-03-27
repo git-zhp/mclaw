@@ -2,7 +2,7 @@
  * 宠物移动逻辑 Hook
  */
 
-import { useEffect, useRef, useCallback } from 'react';
+import { useEffect, useRef } from 'react';
 import type { PetState, ScreenBounds } from './types';
 import { PET_CONFIG } from './constants';
 import { invokeIpc } from '@/lib/api-client';
@@ -38,7 +38,6 @@ interface WindowPosition {
  */
 async function getScreenBounds(): Promise<ScreenBounds> {
   try {
-    // 通过 IPC 获取屏幕信息
     const displays = (await invokeIpc('screen:get-displays')) as DisplayInfo[] | null;
     if (displays && displays.length > 0) {
       const primaryDisplay = displays.find((d) => d.isPrimary) || displays[0];
@@ -54,7 +53,6 @@ async function getScreenBounds(): Promise<ScreenBounds> {
     console.warn('[Pet] Failed to get screen bounds:', error);
   }
 
-  // 默认边界（假设 1920x1080 屏幕）
   return {
     minX: PET_CONFIG.boundaryMargin,
     maxX: 1920 - PET_CONFIG.width - PET_CONFIG.boundaryMargin,
@@ -65,7 +63,8 @@ async function getScreenBounds(): Promise<ScreenBounds> {
 
 /**
  * 宠物移动逻辑 Hook
- * 负责处理宠物的移动、边界检测和随机行为
+ * 负责处理宠物的移动、边界检测
+ * 随机行为使用独立计时器，与帧率解耦
  */
 export function usePetMovement({
   state,
@@ -78,6 +77,12 @@ export function usePetMovement({
   const boundsRef = useRef<ScreenBounds | null>(null);
   const animationFrameRef = useRef<number | null>(null);
   const lastTimeRef = useRef<number>(0);
+  const stateRef = useRef<PetState>(state);
+
+  // 保持 stateRef 同步
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   // 初始化位置和边界
   useEffect(() => {
@@ -97,25 +102,26 @@ export function usePetMovement({
     initPosition();
   }, []);
 
-  // 移动循环
-  const moveLoop = useCallback(
-    (timestamp: number) => {
+  // 移动循环（仅处理移动，不处理随机行为）
+  useEffect(() => {
+    const moveLoop = (timestamp: number) => {
       if (!boundsRef.current) {
         animationFrameRef.current = requestAnimationFrame(moveLoop);
         return;
       }
 
+      const current = stateRef.current;
+
+      // 根据 deltaTime 计算移动距离
       const deltaTime = timestamp - lastTimeRef.current;
       lastTimeRef.current = timestamp;
-
-      // 目标帧率 60fps，deltaTime 约为 16.67ms
       const frameMultiplier = deltaTime / 16.67;
 
       // 根据状态设置移动
       let dx = 0;
-      if (state === 'walk-left') {
+      if (current === 'walk-left') {
         dx = -PET_CONFIG.moveSpeed * frameMultiplier;
-      } else if (state === 'walk-right') {
+      } else if (current === 'walk-right') {
         dx = PET_CONFIG.moveSpeed * frameMultiplier;
       }
 
@@ -126,14 +132,27 @@ export function usePetMovement({
 
         // 边界检测
         if (newX <= bounds.minX) {
+          // 到达左边界，确保窗口位置同步
           positionRef.current.x = bounds.minX;
+          invokeIpc('window:set-position', {
+            x: Math.round(bounds.minX),
+            y: Math.round(positionRef.current.y),
+          }).catch((error) => {
+            console.warn('[Pet] Failed to set position:', error);
+          });
           onHitLeftBoundary();
         } else if (newX >= bounds.maxX) {
+          // 到达右边界，确保窗口位置同步
           positionRef.current.x = bounds.maxX;
+          invokeIpc('window:set-position', {
+            x: Math.round(bounds.maxX),
+            y: Math.round(positionRef.current.y),
+          }).catch((error) => {
+            console.warn('[Pet] Failed to set position:', error);
+          });
           onHitRightBoundary();
         } else {
           positionRef.current.x = newX;
-          // 更新窗口位置
           invokeIpc('window:set-position', {
             x: Math.round(newX),
             y: Math.round(positionRef.current.y),
@@ -143,24 +162,9 @@ export function usePetMovement({
         }
       }
 
-      // 随机行为
-      if (state === 'walk-left' || state === 'walk-right') {
-        if (Math.random() < PET_CONFIG.pauseChance) {
-          onRandomPause();
-        }
-      } else if (state === 'idle') {
-        if (Math.random() < PET_CONFIG.resumeChance) {
-          onRandomResume();
-        }
-      }
-
       animationFrameRef.current = requestAnimationFrame(moveLoop);
-    },
-    [state, onHitLeftBoundary, onHitRightBoundary, onRandomPause, onRandomResume]
-  );
+    };
 
-  // 启动/停止移动循环
-  useEffect(() => {
     lastTimeRef.current = performance.now();
     animationFrameRef.current = requestAnimationFrame(moveLoop);
 
@@ -169,7 +173,35 @@ export function usePetMovement({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [moveLoop]);
+  }, [onHitLeftBoundary, onHitRightBoundary]);
+
+  // 随机暂停计时器（独立于帧率）
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const current = stateRef.current;
+      if (current === 'walk-left' || current === 'walk-right') {
+        if (Math.random() < PET_CONFIG.pauseChance) {
+          onRandomPause();
+        }
+      }
+    }, PET_CONFIG.pauseCheckInterval);
+
+    return () => clearInterval(timer);
+  }, [onRandomPause]);
+
+  // 随机恢复计时器（独立于帧率）
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const current = stateRef.current;
+      if (current === 'idle') {
+        if (Math.random() < PET_CONFIG.resumeChance) {
+          onRandomResume();
+        }
+      }
+    }, PET_CONFIG.resumeCheckInterval);
+
+    return () => clearInterval(timer);
+  }, [onRandomResume]);
 
   return {
     isMoving: state === 'walk-left' || state === 'walk-right',

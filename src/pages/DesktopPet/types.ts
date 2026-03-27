@@ -12,7 +12,9 @@ export type PetState =
   | 'greet' // 打招呼（点击触发）
   | 'thinking' // 思考（长按触发）
   | 'working' // 工作中
-  | 'complete'; // 工作完成
+  | 'complete' // 工作完成
+  | 'dragging' // 拖拽中
+  | 'pausing'; // 动画完成后的停留状态
 
 /**
  * 可行走状态（用于保存和恢复）
@@ -31,7 +33,10 @@ export type PetEvent =
   | 'hit-left-boundary' // 到达左边界
   | 'hit-right-boundary' // 到达右边界
   | 'random-pause' // 随机暂停
-  | 'random-resume'; // 随机恢复
+  | 'random-resume' // 随机恢复
+  | 'drag-start' // 开始拖拽
+  | 'drag-end' // 结束拖拽
+  | 'pause-end'; // 停留结束
 
 /**
  * 动画帧配置
@@ -48,6 +53,8 @@ export interface AnimationConfig {
   frames: AnimationFrame[];
   loop: boolean; // 是否循环播放
   interruptible: boolean; // 是否可被中断
+  /** 动画播放完成后停留时间（毫秒），不设置则立即恢复 */
+  pauseAfterDuration?: number;
 }
 
 /**

@@ -2,13 +2,16 @@
  * 宠物状态机 Hook
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, useMemo } from 'react';
 import type { PetState, PetEvent, WalkState } from './types';
+import { ANIMATIONS } from './animations';
 
 interface UsePetStateMachineReturn {
   state: PetState;
   previousWalkState: WalkState;
   transition: (event: PetEvent) => void;
+  isAnimationLocked: boolean;
+  pauseDuration: number; // 当前需要停留的时间
 }
 
 /**
@@ -19,31 +22,52 @@ function isWalkableState(state: PetState): state is WalkState {
 }
 
 /**
+ * 判断事件是否为终止事件（即使动画不可中断也应该响应）
+ */
+function isTerminalEvent(event: PetEvent): boolean {
+  return (
+    event === 'animation-complete' ||
+    event === 'working-timeout' ||
+    event === 'pause-end'
+  );
+}
+
+/**
  * 宠物状态机 Hook
  * 管理宠物状态的转换逻辑
  */
 export function usePetStateMachine(): UsePetStateMachineReturn {
   const [state, setState] = useState<PetState>('idle');
+  const [pauseDuration, setPauseDuration] = useState<number>(0);
   const previousWalkState = useRef<WalkState>('idle');
 
   const transition = useCallback((event: PetEvent) => {
     setState((prev) => {
-      // 保存行走/待机状态用于恢复
+      // 检查当前动画是否可中断
+      const currentConfig = ANIMATIONS[prev];
+      if (!currentConfig.interruptible && !isTerminalEvent(event)) {
+        // 动画不可中断，忽略事件
+        return prev;
+      }
+
+      // 保存行走/待机状态用于恢复（不包括 dragging/pausing）
       if (isWalkableState(prev)) {
         previousWalkState.current = prev;
       }
 
       switch (event) {
         case 'click':
-          // 只在可行走状态下响应点击
-          if (isWalkableState(prev)) {
+          // 只在可行走状态或拖拽状态下响应点击
+          if (isWalkableState(prev) || prev === 'dragging' || prev === 'pausing') {
+            setPauseDuration(0);
             return 'greet';
           }
           return prev;
 
         case 'long-press-start':
           // 只在可行走状态下响应长按
-          if (isWalkableState(prev)) {
+          if (isWalkableState(prev) || prev === 'pausing') {
+            setPauseDuration(0);
             return 'thinking';
           }
           return prev;
@@ -55,7 +79,22 @@ export function usePetStateMachine(): UsePetStateMachineReturn {
           return prev;
 
         case 'animation-complete':
+          // 动画完成后，检查是否需要停留
           if (prev === 'greet' || prev === 'complete') {
+            const prevConfig = ANIMATIONS[prev];
+            if (prevConfig.pauseAfterDuration) {
+              setPauseDuration(prevConfig.pauseAfterDuration);
+              return 'pausing';
+            }
+            // 没有停留时间，直接恢复
+            return previousWalkState.current;
+          }
+          return prev;
+
+        case 'pause-end':
+          // 停留结束，恢复行走
+          if (prev === 'pausing') {
+            setPauseDuration(0);
             return previousWalkState.current;
           }
           return prev;
@@ -67,10 +106,16 @@ export function usePetStateMachine(): UsePetStateMachineReturn {
           return prev;
 
         case 'hit-left-boundary':
-          return 'walk-right';
+          if (prev === 'walk-left') {
+            return 'walk-right';
+          }
+          return prev;
 
         case 'hit-right-boundary':
-          return 'walk-left';
+          if (prev === 'walk-right') {
+            return 'walk-left';
+          }
+          return prev;
 
         case 'random-pause':
           if (prev === 'walk-left' || prev === 'walk-right') {
@@ -85,15 +130,32 @@ export function usePetStateMachine(): UsePetStateMachineReturn {
           }
           return prev;
 
+        case 'drag-start':
+          // 记录当前状态用于恢复
+          if (isWalkableState(prev) || prev === 'pausing') {
+            previousWalkState.current = 'idle';
+          }
+          setPauseDuration(0);
+          return 'dragging';
+
+        case 'drag-end':
+          // 恢复之前的行走状态
+          return previousWalkState.current;
+
         default:
           return prev;
       }
     });
   }, []);
 
+  // 计算当前动画是否锁定
+  const isAnimationLocked = useMemo(() => !ANIMATIONS[state].interruptible, [state]);
+
   return {
     state,
     previousWalkState: previousWalkState.current,
     transition,
+    isAnimationLocked,
+    pauseDuration,
   };
 }
