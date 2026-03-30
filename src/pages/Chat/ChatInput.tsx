@@ -10,12 +10,14 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { SendHorizontal, Square, X, Paperclip, FileText, Film, Music, FileArchive, File, Loader2, AtSign } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { ModelSelector } from '@/components/ModelSelector';
 import { hostApiFetch } from '@/lib/host-api';
 import { invokeIpc } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
 import { useGatewayStore } from '@/stores/gateway';
 import { useAgentsStore } from '@/stores/agents';
 import { useChatStore } from '@/stores/chat';
+import { useSettingsStore } from '@/stores/settings';
 import type { AgentSummary } from '@/types/agent';
 import { useTranslation } from 'react-i18next';
 
@@ -96,6 +98,7 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
   const gatewayStatus = useGatewayStore((s) => s.status);
   const agents = useAgentsStore((s) => s.agents);
   const currentAgentId = useChatStore((s) => s.currentAgentId);
+  const oneApiModelSyncing = useSettingsStore((s) => s.oneApiModelSyncing);
   const currentAgentName = useMemo(
     () => (agents ?? []).find((agent) => agent.id === currentAgentId)?.name ?? currentAgentId,
     [agents, currentAgentId],
@@ -285,7 +288,7 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
 
   const allReady = attachments.length === 0 || attachments.every(a => a.status === 'ready');
   const hasFailedAttachments = attachments.some((a) => a.status === 'error');
-  const canSend = (input.trim() || attachments.length > 0) && allReady && !disabled && !sending;
+  const canSend = (input.trim() || attachments.length > 0) && allReady && !disabled && !sending && !oneApiModelSyncing;
   const canStop = sending && !disabled && !!onStop;
 
   const handleSend = useCallback(() => {
@@ -424,13 +427,13 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
           )}
 
           <div className="flex items-end gap-1.5">
-            {/* Attach Button */}
+            <ModelSelector className="shrink-0 self-center" />
             <Button
               variant="ghost"
               size="icon"
               className="shrink-0 h-10 w-10 rounded-full text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10 hover:text-foreground transition-colors"
               onClick={pickFiles}
-              disabled={disabled || sending}
+              disabled={disabled || sending || oneApiModelSyncing}
               title={t('composer.attachFiles')}
             >
               <Paperclip className="h-4 w-4" />
@@ -446,7 +449,7 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
                     (pickerOpen || selectedTarget) && 'bg-primary/10 text-primary hover:bg-primary/20'
                   )}
                   onClick={() => setPickerOpen((open) => !open)}
-                  disabled={disabled || sending}
+                  disabled={disabled || sending || oneApiModelSyncing}
                   title={t('composer.pickAgent')}
                 >
                   <AtSign className="h-4 w-4" />

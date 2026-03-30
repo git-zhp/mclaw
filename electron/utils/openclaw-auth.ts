@@ -769,6 +769,50 @@ export async function setOpenClawDefaultModelWithOverride(
   });
 }
 
+export async function setOpenClawAgentModel(
+  agentId: string,
+  modelRef: string | undefined,
+): Promise<void> {
+  return withConfigLock(async () => {
+    const trimmedAgentId = agentId.trim();
+    const trimmedModelRef = modelRef?.trim();
+    if (!trimmedAgentId || !trimmedModelRef) return;
+
+    const config = await readOpenClawJson();
+    const agents = (
+      config.agents && typeof config.agents === 'object'
+        ? { ...(config.agents as Record<string, unknown>) }
+        : {}
+    ) as Record<string, unknown>;
+    const entries = Array.isArray(agents.list)
+      ? [...(agents.list as Array<Record<string, unknown>>)]
+      : [];
+
+    let updated = false;
+    const nextEntries = entries.map((entry) => {
+      if (typeof entry?.id !== 'string' || entry.id.trim() !== trimmedAgentId) {
+        return entry;
+      }
+      updated = true;
+      return {
+        ...entry,
+        model: trimmedModelRef,
+      };
+    });
+
+    if (!updated) {
+      nextEntries.push({
+        id: trimmedAgentId,
+        model: trimmedModelRef,
+      });
+    }
+
+    agents.list = nextEntries;
+    config.agents = agents;
+    await writeOpenClawJson(config);
+  });
+}
+
 /**
  * Get a set of all active provider IDs configured in openclaw.json.
  * Reads the file ONCE and extracts both models.providers and plugins.entries.

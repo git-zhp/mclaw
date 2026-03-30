@@ -23,6 +23,8 @@ import { providerAccountToConfig } from '../../services/providers/provider-store
 import type { ProviderAccount } from '../../shared/providers/types';
 import { logger } from '../../utils/logger';
 import type { GatewayManager } from '../../gateway/manager';
+import { setOpenClawAgentModel } from '../../utils/openclaw-auth';
+import { getOpenClawProviderKeyForType } from '../../utils/provider-keys';
 
 const legacyProviderRoutesWarned = new Set<string>();
 
@@ -97,14 +99,21 @@ export async function handleProviderRoutes(
 
   if (url.pathname === '/api/provider-accounts/default' && req.method === 'PUT') {
     try {
-      const body = await parseJsonBody<{ accountId: string }>(req);
+      const body = await parseJsonBody<{ accountId: string; pinMainAgentModel?: boolean }>(req);
       const currentDefault = await providerService.getDefaultAccountId();
-      if (currentDefault === body.accountId) {
+      if (currentDefault === body.accountId && !body.pinMainAgentModel) {
         sendJson(res, 200, { success: true, noChange: true });
         return true;
       }
       await providerService.setDefaultAccount(body.accountId);
       await syncDefaultProviderToRuntime(body.accountId, ctx.gatewayManager);
+      if (body.pinMainAgentModel) {
+        const defaultAccount = await providerService.getAccount(body.accountId);
+        if (defaultAccount?.model) {
+          const runtimeProviderKey = getOpenClawProviderKeyForType(defaultAccount.vendorId, defaultAccount.id);
+          await setOpenClawAgentModel('main', `${runtimeProviderKey}/${defaultAccount.model}`);
+        }
+      }
       sendJson(res, 200, { success: true });
     } catch (error) {
       sendJson(res, 500, { success: false, error: String(error) });

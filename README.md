@@ -68,8 +68,8 @@ Extend agents with skills. Browse, install, and manage skills through the integr
 ### ⏰ Cron Automation
 Schedule AI tasks to run automatically. Define triggers, set intervals, and let your AI agents work around the clock.
 
-### 📊 Models Dashboard
-Track token usage history across providers with 7-day and 30-day rolling window views.
+### 📊 Inline Model Selection
+Browse and switch available One-API models directly from the left side of the chat composer.
 
 ### 🌙 Adaptive Theming
 Light mode, dark mode, or system-synchronized themes.

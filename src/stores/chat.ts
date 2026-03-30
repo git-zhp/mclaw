@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { hostApiFetch } from '@/lib/host-api';
 import { useGatewayStore } from './gateway';
 import { useAgentsStore } from './agents';
+import { useSettingsStore } from './settings';
 import { buildCronSessionHistoryPath, isCronSessionKey } from './chat/cron-session-utils';
 import {
   DEFAULT_CANONICAL_PREFIX,
@@ -57,6 +58,11 @@ const HISTORY_LOAD_MIN_INTERVAL_MS = 800;
 const HISTORY_POLL_SILENCE_WINDOW_MS = 2_500;
 const CHAT_EVENT_DEDUPE_TTL_MS = 30_000;
 const _chatEventDedupe = new Map<string, number>();
+
+function isUnsupportedChatSendModelError(error: unknown): boolean {
+  const message = String(error);
+  return message.includes('invalid chat.send params') && message.includes("unexpected property 'model'");
+}
 
 function clearErrorRecoveryTimer(): void {
   if (_errorRecoveryTimer) {
@@ -1582,6 +1588,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     try {
       const idempotencyKey = crypto.randomUUID();
       const hasMedia = attachments && attachments.length > 0;
+      const selectedModel = useSettingsStore.getState().selectedModel?.trim() || null;
       if (hasMedia) {
         console.log('[sendMessage] Media paths:', attachments!.map(a => a.stagedPath));
       }
@@ -1616,6 +1623,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
               message: trimmed || 'Process the attached file(s).',
               deliver: false,
               idempotencyKey,
+              ...(selectedModel ? { model: selectedModel } : {}),
               media: attachments.map((a) => ({
                 filePath: a.stagedPath,
                 mimeType: a.mimeType,
@@ -1625,16 +1633,31 @@ export const useChatStore = create<ChatState>((set, get) => ({
           },
         );
       } else {
-        const rpcResult = await useGatewayStore.getState().rpc<{ runId?: string }>(
-          'chat.send',
-          {
-            sessionKey: currentSessionKey,
-            message: trimmed,
-            deliver: false,
-            idempotencyKey,
-          },
-          CHAT_SEND_TIMEOUT_MS,
-        );
+        const rpcPayload: Record<string, unknown> = {
+          sessionKey: currentSessionKey,
+          message: trimmed,
+          deliver: false,
+          idempotencyKey,
+          ...(selectedModel ? { model: selectedModel } : {}),
+        };
+        let rpcResult: { runId?: string };
+        try {
+          rpcResult = await useGatewayStore.getState().rpc<{ runId?: string }>(
+            'chat.send',
+            rpcPayload,
+            CHAT_SEND_TIMEOUT_MS,
+          );
+        } catch (error) {
+          if (!selectedModel || !isUnsupportedChatSendModelError(error)) {
+            throw error;
+          }
+          const { model: _ignoredModel, ...fallbackPayload } = rpcPayload;
+          rpcResult = await useGatewayStore.getState().rpc<{ runId?: string }>(
+            'chat.send',
+            fallbackPayload,
+            CHAT_SEND_TIMEOUT_MS,
+          );
+        }
         result = { success: true, result: rpcResult };
       }
 

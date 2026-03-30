@@ -59,6 +59,7 @@ interface SettingsState {
   oneApiToken: string | null;
   oneApiModels: string[];
   selectedModel: string | null;
+  oneApiModelSyncing: boolean;
 
   // Actions
   init: () => Promise<void>;
@@ -88,6 +89,7 @@ interface SettingsState {
   setOneApiToken: (token: string | null) => void;
   setOneApiModels: (models: string[]) => void;
   setSelectedModel: (model: string | null) => void;
+  setOneApiModelSyncing: (syncing: boolean) => void;
   logoutOneApi: () => void;
 }
 
@@ -116,6 +118,7 @@ const defaultSettings = {
   oneApiToken: null as string | null,
   oneApiModels: [] as string[],
   selectedModel: null as string | null,
+  oneApiModelSyncing: false,
 };
 
 export const useSettingsStore = create<SettingsState>()(
@@ -207,11 +210,13 @@ export const useSettingsStore = create<SettingsState>()(
       setOneApiToken: (oneApiToken) => set({ oneApiToken }),
       setOneApiModels: (oneApiModels) => set({ oneApiModels }),
       setSelectedModel: (selectedModel) => set({ selectedModel }),
+      setOneApiModelSyncing: (oneApiModelSyncing) => set({ oneApiModelSyncing }),
       logoutOneApi: () => set({
         oneApiUser: null,
         oneApiToken: null,
         oneApiModels: [],
         selectedModel: null,
+        oneApiModelSyncing: false,
       }),
     }),
     {

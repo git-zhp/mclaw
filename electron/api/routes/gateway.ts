@@ -5,6 +5,11 @@ import { getSetting } from '../../utils/store';
 import type { HostApiContext } from '../context';
 import { parseJsonBody, sendJson } from '../route-utils';
 
+function isUnsupportedChatSendModelError(error: unknown): boolean {
+  const message = String(error);
+  return message.includes('invalid chat.send params') && message.includes("unexpected property 'model'");
+}
+
 export async function handleGatewayRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -84,6 +89,7 @@ export async function handleGatewayRoutes(
         message: string;
         deliver?: boolean;
         idempotencyKey: string;
+        model?: string;
         media?: Array<{ filePath: string; mimeType: string; fileName: string }>;
       }>(req);
       const VISION_MIME_TYPES = new Set([
@@ -115,10 +121,22 @@ export async function handleGatewayRoutes(
         deliver: body.deliver ?? false,
         idempotencyKey: body.idempotencyKey,
       };
+      if (body.model?.trim()) {
+        rpcParams.model = body.model.trim();
+      }
       if (imageAttachments.length > 0) {
         rpcParams.attachments = imageAttachments;
       }
-      const result = await ctx.gatewayManager.rpc('chat.send', rpcParams, 120000);
+      let result: unknown;
+      try {
+        result = await ctx.gatewayManager.rpc('chat.send', rpcParams, 120000);
+      } catch (error) {
+        if (!body.model?.trim() || !isUnsupportedChatSendModelError(error)) {
+          throw error;
+        }
+        const { model: _ignoredModel, ...fallbackRpcParams } = rpcParams;
+        result = await ctx.gatewayManager.rpc('chat.send', fallbackRpcParams, 120000);
+      }
       sendJson(res, 200, { success: true, result });
     } catch (error) {
       sendJson(res, 500, { success: false, error: String(error) });

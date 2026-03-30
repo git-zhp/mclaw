@@ -2,7 +2,7 @@
  * Root Application Component
  * Handles routing and global providers
  */
-import { Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { Component, useEffect } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Toaster } from 'sonner';
@@ -10,7 +10,6 @@ import i18n from './i18n';
 import { MainLayout } from './components/layout/MainLayout';
 import { StartupScreen } from './components/startup/StartupScreen';
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { Models } from './pages/Models';
 import { Chat } from './pages/Chat';
 import { Agents } from './pages/Agents';
 import { Channels } from './pages/Channels';
@@ -212,7 +211,7 @@ function App() {
             <Route path="/setup/*" element={<Setup />} />
             <Route element={<MainLayout />}>
               <Route path="/" element={<Chat />} />
-              <Route path="/models" element={<Models />} />
+              <Route path="/models" element={<Navigate to="/" replace />} />
               <Route path="/agents" element={<Agents />} />
               <Route path="/channels" element={<Channels />} />
               <Route path="/skills" element={<Skills />} />
