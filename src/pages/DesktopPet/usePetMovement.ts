@@ -13,6 +13,7 @@ interface UsePetMovementOptions {
   onHitRightBoundary: () => void;
   onRandomPause: () => void;
   onRandomResume: () => void;
+  isInteractingRef?: React.MutableRefObject<boolean>; // 用户正在交互时阻止随机行为
 }
 
 interface UsePetMovementReturn {
@@ -73,6 +74,7 @@ export function usePetMovement({
   onHitRightBoundary,
   onRandomPause,
   onRandomResume,
+  isInteractingRef,
 }: UsePetMovementOptions): UsePetMovementReturn {
   const positionRef = useRef({ x: 0, y: 0 });
   const boundsRef = useRef<ScreenBounds | null>(null);
@@ -220,6 +222,7 @@ export function usePetMovement({
   useEffect(() => {
     const timer = setInterval(() => {
       const current = stateRef.current;
+      // 在 thinking/sending/working/dragging 状态时不触发随机行为
       if (current === 'walk-left' || current === 'walk-right') {
         if (Math.random() < PET_CONFIG.pauseChance) {
           onRandomPause();
@@ -234,7 +237,9 @@ export function usePetMovement({
   useEffect(() => {
     const timer = setInterval(() => {
       const current = stateRef.current;
-      if (current === 'idle') {
+      // 在 thinking/sending/working/dragging 状态时不触发随机行为
+      // 用户正在交互（等待长按）时也不触发
+      if (current === 'idle' && !isInteractingRef?.current) {
         if (Math.random() < PET_CONFIG.resumeChance) {
           onRandomResume();
         }
@@ -242,7 +247,7 @@ export function usePetMovement({
     }, PET_CONFIG.resumeCheckInterval);
 
     return () => clearInterval(timer);
-  }, [onRandomResume]);
+  }, [onRandomResume, isInteractingRef]);
 
   return {
     isMoving: state === 'walk-left' || state === 'walk-right',

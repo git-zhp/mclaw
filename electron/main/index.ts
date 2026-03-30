@@ -2,9 +2,14 @@
  * Electron Main Process Entry
  * Manages window creation, system tray, and IPC handlers
  */
+
+// Load environment variables from .env file at the very start
+import { config } from 'dotenv';
+import { join } from 'path';
+config({ path: join(__dirname, '../../.env') });
+
 import { app, BrowserWindow, nativeImage, session, shell } from 'electron';
 import type { Server } from 'node:http';
-import { join } from 'path';
 import { GatewayManager } from '../gateway/manager';
 import { registerIpcHandlers } from './ipc-handlers';
 import { createTray } from './tray';

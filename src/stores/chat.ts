@@ -81,15 +81,28 @@ function pruneChatEventDedupe(now: number): void {
 }
 
 function buildChatEventDedupeKey(eventState: string, event: Record<string, unknown>): string | null {
+  // Priority 1: Use message.id for most reliable deduplication
+  const msg = (event.message && typeof event.message === 'object')
+    ? event.message as Record<string, unknown>
+    : null;
+  if (msg) {
+    const messageId = msg.id != null ? String(msg.id) : '';
+    const stopReason = msg.stopReason ?? msg.stop_reason;
+    // For final messages with ID, use message-centric key
+    if (messageId && (eventState === 'final' || stopReason)) {
+      return `msg|${messageId}|${eventState}`;
+    }
+  }
+
+  // Priority 2: Use runId + sessionKey + seq for streaming events
   const runId = event.runId != null ? String(event.runId) : '';
   const sessionKey = event.sessionKey != null ? String(event.sessionKey) : '';
   const seq = event.seq != null ? String(event.seq) : '';
   if (runId || sessionKey || seq || eventState) {
     return [runId, sessionKey, seq, eventState].join('|');
   }
-  const msg = (event.message && typeof event.message === 'object')
-    ? event.message as Record<string, unknown>
-    : null;
+
+  // Priority 3: Fallback to message-based key
   if (msg) {
     const messageId = msg.id != null ? String(msg.id) : '';
     const stopReason = msg.stopReason ?? msg.stop_reason;
@@ -995,7 +1008,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   sessionLabels: {},
   sessionLastActivity: {},
 
-  showThinking: true,
+  showThinking: false,
   thinkingLevel: null,
 
   // ── Load sessions via sessions.list ──
@@ -1167,10 +1180,14 @@ export const useChatStore = create<ChatState>((set, get) => ({
         body: JSON.stringify({ sessionKey: key }),
       });
       if (!result.success) {
-        console.warn(`[deleteSession] IPC reported failure for ${key}:`, result.error);
+        console.warn(`[deleteSession] Deletion failed for ${key}:`, result.error);
+        set({ error: result.error || 'Failed to delete session' });
+        return;
       }
     } catch (err) {
       console.warn(`[deleteSession] IPC call failed for ${key}:`, err);
+      set({ error: String(err) });
+      return;
     }
 
     const { currentSessionKey, sessions } = get();

@@ -20,7 +20,7 @@ interface PetWindowState {
 function getDefaultPosition(): { x: number; y: number } {
   const workArea = screen.getPrimaryDisplay().workArea;
   const petWidth = 128;
-  const petHeight = 128;
+  const petHeight = 180; // 包含 UI 元素空间
   const margin = 20;
 
   // 随机水平位置（在屏幕底部）
@@ -107,7 +107,7 @@ export async function createPetWindow(): Promise<BrowserWindow> {
   
   const win = new BrowserWindow({
     width: 128,
-    height: 128,
+    height: 180, // UI空间(52px) + 宠物图片(128px)
     x: state.x,
     y: state.y,
     frame: false,

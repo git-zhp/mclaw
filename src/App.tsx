@@ -20,6 +20,8 @@ import { Settings } from './pages/Settings';
 import { Setup } from './pages/Setup';
 import { Login } from './pages/Login';
 import DesktopPet from './pages/DesktopPet';
+import SpeechBubble from './pages/SpeechBubble';
+import ResultBubble from './pages/ResultBubble';
 import { useSettingsStore } from './stores/settings';
 import { useStartupStore } from './stores/startup';
 import { applyGatewayTransportPreference } from './lib/api-client';
@@ -103,7 +105,7 @@ function App() {
   const startupDestination = useStartupStore((state) => state.destination);
   const startStartup = useStartupStore((state) => state.start);
   const retryStartup = useStartupStore((state) => state.retry);
-  const shouldBypassStartup = location.pathname.startsWith('/desktop-pet');
+  const shouldBypassStartup = location.pathname.startsWith('/desktop-pet') || location.pathname.startsWith('/speech-bubble') || location.pathname.startsWith('/result-bubble');
 
   useEffect(() => {
     if (language && language !== i18n.language) {
@@ -204,6 +206,8 @@ function App() {
         {shouldBypassStartup || startupPhase === 'success' ? (
           <Routes>
             <Route path="/desktop-pet" element={<DesktopPet />} />
+            <Route path="/speech-bubble" element={<SpeechBubble />} />
+            <Route path="/result-bubble" element={<ResultBubble />} />
             <Route path="/login" element={<Login />} />
             <Route path="/setup/*" element={<Setup />} />
             <Route element={<MainLayout />}>

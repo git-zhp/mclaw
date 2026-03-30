@@ -205,10 +205,15 @@ export function createSessionActions(
           error?: string;
         };
         if (!result.success) {
-          console.warn(`[deleteSession] IPC reported failure for ${key}:`, result.error);
+          console.warn(`[deleteSession] Deletion failed for ${key}:`, result.error);
+          // Set error in store so UI can display it
+          set({ error: result.error || 'Failed to delete session' });
+          return;
         }
       } catch (err) {
         console.warn(`[deleteSession] IPC call failed for ${key}:`, err);
+        set({ error: String(err) });
+        return;
       }
 
       const { currentSessionKey, sessions } = get();

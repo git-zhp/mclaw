@@ -28,7 +28,15 @@ function isTerminalEvent(event: PetEvent): boolean {
   return (
     event === 'animation-complete' ||
     event === 'working-timeout' ||
-    event === 'pause-end'
+    event === 'pause-end' ||
+    event === 'voice-recognized' ||
+    event === 'voice-error' ||
+    event === 'voice-cancel' ||
+    event === 'confirm-send' ||
+    event === 'confirm-cancel' ||
+    event === 'send-started' ||
+    event === 'openclaw-completed' ||
+    event === 'openclaw-error'
   );
 }
 
@@ -73,8 +81,68 @@ export function usePetStateMachine(): UsePetStateMachineReturn {
           return prev;
 
         case 'long-press-end':
+          // 长按结束时不立即切换状态，等待语音识别结果
+          return prev;
+
+        case 'voice-recognized':
+          // 语音识别成功，进入确认状态（等待用户确认）
           if (prev === 'thinking') {
+            setPauseDuration(0);
+            return 'confirming';
+          }
+          return prev;
+
+        case 'voice-error':
+          // 语音识别失败，进入 pausing 状态让用户阅读错误信息
+          // pausing 状态会在一段时间后自动恢复（由 index.tsx 控制）
+          if (prev === 'thinking') {
+            setPauseDuration(0);
+            return 'pausing';
+          }
+          return prev;
+
+        case 'voice-cancel':
+          // 用户取消录音，恢复行走状态
+          if (prev === 'thinking' || prev === 'confirming') {
+            setPauseDuration(0);
+            return previousWalkState.current;
+          }
+          return prev;
+
+        case 'confirm-send':
+          // 用户确认发送，进入发送中状态
+          if (prev === 'confirming') {
+            return 'sending';
+          }
+          return prev;
+
+        case 'confirm-cancel':
+          // 用户取消发送，恢复行走状态
+          if (prev === 'confirming') {
+            setPauseDuration(0);
+            return previousWalkState.current;
+          }
+          return prev;
+
+        case 'send-started':
+          // 开始发送到 OpenClaw，进入工作状态
+          if (prev === 'sending') {
             return 'working';
+          }
+          return prev;
+
+        case 'openclaw-completed':
+          // OpenClaw 处理完成，进入完成状态
+          if (prev === 'working' || prev === 'sending') {
+            return 'complete';
+          }
+          return prev;
+
+        case 'openclaw-error':
+          // OpenClaw 处理失败，恢复行走状态
+          if (prev === 'working' || prev === 'sending') {
+            setPauseDuration(0);
+            return previousWalkState.current;
           }
           return prev;
 
@@ -118,9 +186,11 @@ export function usePetStateMachine(): UsePetStateMachineReturn {
           return prev;
 
         case 'random-pause':
+          // 停止行走或阻止恢复行走（用户正在交互）
           if (prev === 'walk-left' || prev === 'walk-right') {
             return 'idle';
           }
+          // 对于 idle/pausing 状态，不改变状态但阻止 random-resume
           return prev;
 
         case 'random-resume':

@@ -10,7 +10,9 @@ export type PetState =
   | 'walk-left' // 向左走
   | 'walk-right' // 向右走
   | 'greet' // 打招呼（点击触发）
-  | 'thinking' // 思考（长按触发）
+  | 'thinking' // 思考/录音中（长按触发）
+  | 'confirming' // 等待确认识别文字（气泡窗口显示）
+  | 'sending' // 发送中（用户确认后发送到 OpenClaw）
   | 'working' // 工作中
   | 'complete' // 工作完成
   | 'dragging' // 拖拽中
@@ -36,7 +38,16 @@ export type PetEvent =
   | 'random-resume' // 随机恢复
   | 'drag-start' // 开始拖拽
   | 'drag-end' // 结束拖拽
-  | 'pause-end'; // 停留结束
+  | 'pause-end' // 停留结束
+  // 语音识别相关事件
+  | 'voice-recognized' // 语音识别成功
+  | 'voice-error' // 语音识别失败
+  | 'voice-cancel' // 用户取消录音
+  | 'confirm-send' // 用户确认发送文字
+  | 'confirm-cancel' // 用户取消发送文字
+  | 'send-started' // 开始发送到 OpenClaw
+  | 'openclaw-completed' // OpenClaw 处理完成
+  | 'openclaw-error'; // OpenClaw 处理错误
 
 /**
  * 动画帧配置
@@ -74,3 +85,8 @@ export interface ScreenBounds {
   minY: number;
   maxY: number;
 }
+
+/**
+ * 语音识别状态
+ */
+export type VoiceStatus = 'idle' | 'recording' | 'recognizing' | 'confirming' | 'success' | 'error' | 'cancelled';

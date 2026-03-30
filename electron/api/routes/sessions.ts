@@ -70,11 +70,22 @@ export async function handleSessionRoutes(
         resolvedSrcPath = join(sessionsDir, uuidFileName!);
       }
       const dstPath = resolvedSrcPath.replace(/\.jsonl$/, '.deleted.jsonl');
+      let fileRenamed = false;
       try {
         await fsP.access(resolvedSrcPath);
         await fsP.rename(resolvedSrcPath, dstPath);
+        fileRenamed = true;
       } catch {
-        // Non-fatal; still try to update sessions.json.
+        // File might not exist or already be deleted - check if destination exists
+        try {
+          await fsP.access(dstPath);
+          // Destination exists, so the session is already soft-deleted
+          fileRenamed = true;
+        } catch {
+          // Neither source nor destination exists - this is an error
+          sendJson(res, 404, { success: false, error: `Session file not found: ${resolvedSrcPath}` });
+          return true;
+        }
       }
       const raw2 = await fsP.readFile(sessionsJsonPath, 'utf8');
       const json2 = JSON.parse(raw2) as Record<string, unknown>;

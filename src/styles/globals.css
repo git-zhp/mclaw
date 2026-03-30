@@ -11,8 +11,8 @@
 
 @layer base {
   :root {
-    /* #f1ede1 */
-    --background: 45 36.4% 91.4%;
+    /* White background */
+    --background: 0 0% 100%;
     --foreground: 222.2 84% 4.9%;
     --card: 0 0% 100%;
     --card-foreground: 222.2 84% 4.9%;
@@ -76,32 +76,57 @@
 
   body.desktop-pet-body {
     margin: 0;
-    overflow: hidden;
+    overflow: visible;
   }
 
   #root.desktop-pet-root {
+    width: 100vw;
+    height: 100vh;
+    overflow: visible;
+  }
+
+  /* Speech bubble window styles */
+  html.speech-bubble-html,
+  body.speech-bubble-body,
+  #root.speech-bubble-root {
+    background: transparent !important;
+  }
+
+  body.speech-bubble-body {
+    margin: 0;
+    overflow: hidden;
+  }
+
+  #root.speech-bubble-root {
     width: 100vw;
     height: 100vh;
     overflow: hidden;
   }
 }
 
-/* Custom scrollbar */
+/* Hide all scrollbars - game style UI */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 0;
+  height: 0;
+  display: none;
 }
 
 ::-webkit-scrollbar-track {
-  @apply bg-transparent;
+  display: none;
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply bg-border rounded-full;
+  display: none;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  @apply bg-muted-foreground/30;
+  display: none;
+}
+
+/* Also hide scrollbar for Firefox */
+* {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
 /* macOS traffic light spacing */
@@ -188,4 +213,283 @@
   30% {
     transform: translateY(-4px);
   }
+}
+
+/* Pixel game style animations */
+@keyframes pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.5;
+  }
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pixel-blink {
+  0%, 100% {
+    box-shadow: 0 0 0 2px currentColor;
+  }
+  50% {
+    box-shadow: 0 0 0 4px currentColor;
+  }
+}
+
+/* ===== 现代科技风格气泡 - 适配桌面宠物 ===== */
+/* Speech Bubble Styles - Modern tech style for cute robot pet */
+.speech-bubble-container {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+}
+
+/* 气泡主体 - 现代圆润风格 */
+.speech-bubble {
+  position: relative;
+  width: 220px;
+  min-width: 160px;
+  max-width: 280px;
+  /* 白色渐变背景，匹配机器人白色机身 */
+  background: linear-gradient(135deg, #ffffff 0%, #f0f4f8 100%);
+  /* 柔和圆角 */
+  border-radius: 16px;
+  padding: 16px;
+  /* 柔和阴影 */
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.08),
+    0 2px 4px rgba(0, 0, 0, 0.04);
+  /* 细边框 */
+  border: 1px solid #e2e8f0;
+}
+
+/* 气泡底部小尾巴 */
+.speech-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-width: 8px 8px 0 8px;
+  border-style: solid;
+  border-color: #ffffff transparent transparent transparent;
+}
+
+.speech-bubble-header {
+  margin-bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.speech-bubble-title {
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.speech-bubble-content {
+  margin-bottom: 12px;
+}
+
+/* 输入框 - 现代风格 */
+.speech-bubble-input {
+  width: 100%;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: #334155;
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.speech-bubble-input:focus {
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
+}
+
+.speech-bubble-input::placeholder {
+  color: #94a3b8;
+}
+
+.speech-bubble-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* 按钮 - 现代圆润风格 */
+.speech-bubble-btn {
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 8px;
+  cursor: pointer;
+  border: none;
+  outline: none;
+  transition: all 0.15s ease;
+}
+
+.speech-bubble-btn:focus-visible {
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.5);
+}
+
+/* 取消按钮 */
+.speech-bubble-btn-cancel {
+  background: #f1f5f9;
+  color: #64748b;
+  border: 1px solid #e2e8f0;
+}
+
+.speech-bubble-btn-cancel:hover {
+  background: #e2e8f0;
+}
+
+/* 确认按钮 - 科技蓝渐变 */
+.speech-bubble-btn-confirm {
+  background: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  color: white;
+  box-shadow: 0 2px 8px rgba(59, 130, 246, 0.25);
+}
+
+.speech-bubble-btn-confirm:hover {
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);
+}
+
+.speech-bubble-btn-confirm:disabled {
+  background: linear-gradient(135deg, #93c5fd 0%, #60a5fa 100%);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.speech-bubble-hint {
+  margin-top: 12px;
+  font-size: 12px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+/* ===== Result Bubble - Modern tech style ===== */
+html.result-bubble-html,
+body.result-bubble-body,
+#root.result-bubble-root {
+  background: transparent !important;
+}
+
+body.result-bubble-body {
+  margin: 0;
+  overflow: hidden;
+}
+
+#root.result-bubble-root {
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+}
+
+.result-bubble-container {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+}
+
+/* 结果气泡 - 现代风格 */
+.result-bubble {
+  position: relative;
+  width: 260px;
+  max-width: 300px;
+  background: linear-gradient(135deg, #ffffff 0%, #f0f4f8 100%);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow:
+    0 4px 12px rgba(0, 0, 0, 0.08),
+    0 2px 4px rgba(0, 0, 0, 0.04);
+  border: 1px solid #e2e8f0;
+}
+
+/* 气泡尾巴 */
+.result-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -8px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-width: 8px 8px 0 8px;
+  border-style: solid;
+  border-color: #ffffff transparent transparent transparent;
+}
+
+.result-bubble-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.result-bubble-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.result-bubble-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: #64748b;
+}
+
+.result-bubble-content {
+  overflow: hidden;
+}
+
+.result-bubble-text {
+  font-size: 14px;
+  color: #334155;
+  line-height: 1.5;
+  margin: 0;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+/* 结果气泡类型变体 */
+.result-bubble-success {
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+.result-bubble-success::after {
+  border-color: #ffffff transparent transparent transparent;
+}
+
+.result-bubble-success .result-bubble-title {
+  color: #16a34a;
+}
+
+.result-bubble-error {
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+.result-bubble-error .result-bubble-title {
+  color: #dc2626;
+}
+
+.result-bubble-info {
+  border-color: rgba(59, 130, 246, 0.3);
+}
+
+.result-bubble-info .result-bubble-title {
+  color: #2563eb;
 }

@@ -83,6 +83,28 @@ export const ANIMATIONS: Record<PetState, AnimationConfig> = {
     interruptible: true,
   },
 
+  confirming: {
+    // 等待用户确认语音识别结果
+    frames: [
+      { file: 'thinking_frames/1.png', duration: 200 },
+      { file: 'thinking_frames/2.png', duration: 200 },
+    ],
+    loop: true,
+    interruptible: true,
+  },
+
+  sending: {
+    // 发送中：语音识别成功后发送到 OpenClaw
+    frames: [
+      { file: 'working_frames/1.png', duration: 100 },
+      { file: 'working_frames/2.png', duration: 100 },
+      { file: 'working_frames/3.png', duration: 100 },
+      { file: 'working_frames/4.png', duration: 100 },
+    ],
+    loop: true,
+    interruptible: true, // 允许快速响应 ASR 结果
+  },
+
   working: {
     frames: [
       { file: 'working_frames/1.png', duration: 120 },

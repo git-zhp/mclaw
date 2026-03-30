@@ -59,6 +59,12 @@ const electronAPI = {
         'pet:hide',
         'pet:toggle',
         'pet:close',
+        'pet:showSpeechBubble',
+        'pet:hideSpeechBubble',
+        // Speech Bubble
+        'speech-bubble:confirm',
+        'speech-bubble:cancel',
+        'speech-bubble:isVisible',
         // Settings
         'settings:get',
         'settings:set',
@@ -156,6 +162,9 @@ const electronAPI = {
         'oneapi:getAvailableModels',
         'oneapi:logout',
         'oneapi:testConnection',
+        // Voice recognition
+        'voice:recognize',
+        'voice:checkConfig',
       ];
 
       if (validChannels.includes(channel)) {

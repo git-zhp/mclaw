@@ -59,7 +59,9 @@ import {
 import { validateApiKeyWithProvider } from '../services/providers/provider-validation';
 import { getAppUpdater } from './updater';
 import { registerHostApiProxyHandlers } from './ipc/host-api-proxy';
-import { showPetWindow, hidePetWindow, togglePetWindow, closePetWindow } from './pet-window';
+import { showPetWindow, hidePetWindow, togglePetWindow, closePetWindow, getPetWindow } from './pet-window';
+import { showSpeechBubble, hideSpeechBubble, registerSpeechBubbleHandlers, showResultBubble } from './speech-bubble-window';
+import { registerVoiceRecognitionHandlers } from './voice-recognition';
 import {
   isLaunchAtStartupKey,
   isProxyKey,
@@ -132,6 +134,12 @@ export function registerIpcHandlers(
 
   // Desktop pet handlers
   registerPetHandlers();
+
+  // Voice recognition handlers
+  registerVoiceRecognitionHandlers();
+
+  // Speech bubble handlers
+  registerSpeechBubbleHandlers();
 
   // One-API handlers
   registerOneApiHandlers();
@@ -1210,8 +1218,14 @@ function registerGatewayHandlers(
   });
 
   gatewayManager.on('message', (message) => {
+    // 发送给主窗口
     if (!mainWindow.isDestroyed()) {
       mainWindow.webContents.send('gateway:message', message);
+    }
+    // 也发送给宠物窗口（如果存在）
+    const petWin = getPetWindow();
+    if (petWin && !petWin.isDestroyed()) {
+      petWin.webContents.send('gateway:message', message);
     }
   });
 
@@ -2403,12 +2417,24 @@ function registerSessionHandlers(): void {
       logger.info(`[session:delete] file: ${resolvedSrcPath}`);
 
       // ── Step 2: rename the JSONL file ──
+      let fileRenamed = false;
       try {
         await fsP.access(resolvedSrcPath);
         await fsP.rename(resolvedSrcPath, dstPath);
         logger.info(`[session:delete] Renamed ${resolvedSrcPath} → ${dstPath}`);
+        fileRenamed = true;
       } catch (e) {
         logger.warn(`[session:delete] Could not rename file: ${String(e)}`);
+        // File might not exist or already be deleted - check if destination exists
+        try {
+          await fsP.access(dstPath);
+          // Destination exists, so the session is already soft-deleted
+          fileRenamed = true;
+          logger.info(`[session:delete] File already soft-deleted: ${dstPath}`);
+        } catch {
+          // Neither source nor destination exists - this is an error
+          return { success: false, error: `Session file not found: ${resolvedSrcPath}` };
+        }
       }
 
       // ── Step 3: remove the entry from sessions.json ──
@@ -2460,6 +2486,34 @@ function registerPetHandlers(): void {
 
   ipcMain.handle('pet:close', () => {
     closePetWindow();
+    return { success: true };
+  });
+
+  // Speech bubble handlers
+  ipcMain.handle('pet:showSpeechBubble', async (_, text: string) => {
+    const petWin = getPetWindow();
+    if (!petWin || petWin.isDestroyed()) {
+      return { confirmed: false, text: '' };
+    }
+    const bounds = petWin.getBounds();
+    const result = await showSpeechBubble(text, bounds);
+    return result;
+  });
+
+  ipcMain.handle('pet:hideSpeechBubble', () => {
+    hideSpeechBubble();
+    return { success: true };
+  });
+
+  // Result bubble handlers - 显示 OpenClaw 执行结果
+  ipcMain.handle('pet:showResultBubble', async (_, options: { text: string; type?: 'success' | 'error' | 'info'; duration?: number }) => {
+    const petWin = getPetWindow();
+    if (!petWin || petWin.isDestroyed()) {
+      // 窗口不存在时，结果无法显示，但不报错
+      return { success: false, reason: 'pet-window-not-found' };
+    }
+    const bounds = petWin.getBounds();
+    await showResultBubble(options.text, bounds, { type: options.type, duration: options.duration });
     return { success: true };
   });
 }

@@ -4,7 +4,7 @@
  * with markdown, thinking sections, images, and tool cards.
  */
 import { useState, useCallback, useEffect, memo } from 'react';
-import { Sparkles, Copy, Check, ChevronDown, ChevronRight, Wrench, FileText, Film, Music, FileArchive, File, X, FolderOpen, ZoomIn, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Sparkles, Copy, Check, ChevronDown, ChevronRight, FileText, Film, Music, FileArchive, File, X, FolderOpen, ZoomIn, Loader2, CheckCircle2, AlertCircle, MessageCircle } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { createPortal } from 'react-dom';
@@ -12,7 +12,8 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { invokeIpc } from '@/lib/api-client';
 import type { RawMessage, AttachedFileMeta } from '@/stores/chat';
-import { extractText, extractThinking, extractImages, extractToolUse, formatTimestamp } from './message-utils';
+import { extractText, extractImages, extractThinkingSteps, formatTimestamp } from './message-utils';
+import type { ThinkingStep } from './message-utils';
 
 interface ChatMessageProps {
   message: RawMessage;
@@ -46,13 +47,18 @@ export const ChatMessage = memo(function ChatMessage({
   const isUser = message.role === 'user';
   const role = typeof message.role === 'string' ? message.role.toLowerCase() : '';
   const isToolResult = role === 'toolresult' || role === 'tool_result';
-  const text = extractText(message);
-  const hasText = text.trim().length > 0;
-  const thinking = extractThinking(message);
   const images = extractImages(message);
-  const tools = extractToolUse(message);
-  const visibleThinking = showThinking ? thinking : null;
-  const visibleTools = tools;
+  
+  // 使用统一的步骤提取
+  const { steps: thinkingSteps, finalText } = extractThinkingSteps(message);
+  const hasSteps = thinkingSteps.length > 0;
+  const hasVisibleSteps = thinkingSteps.some(s =>
+    s.type === 'command' || s.type === 'text' || (s.type === 'thinking' && showThinking),
+  );
+  
+  // 如果有步骤（工具调用/思考），使用 finalText 作为主文本；否则使用完整文本
+  const text = hasSteps ? finalText : extractText(message);
+  const hasText = text.trim().length > 0;
 
   const attachedFiles = message._attachedFiles || [];
   const [lightboxImg, setLightboxImg] = useState<{ src: string; fileName: string; filePath?: string; base64?: string; mimeType?: string } | null>(null);
@@ -61,7 +67,7 @@ export const ChatMessage = memo(function ChatMessage({
   if (isToolResult) return null;
 
   const hasStreamingToolStatus = isStreaming && streamingTools.length > 0;
-  if (!hasText && !visibleThinking && images.length === 0 && visibleTools.length === 0 && attachedFiles.length === 0 && !hasStreamingToolStatus) return null;
+  if (!hasText && !hasVisibleSteps && images.length === 0 && attachedFiles.length === 0 && !hasStreamingToolStatus) return null;
 
   return (
     <div
@@ -84,22 +90,14 @@ export const ChatMessage = memo(function ChatMessage({
           isUser ? 'items-end' : 'items-start',
         )}
       >
-        {isStreaming && !isUser && streamingTools.length > 0 && (
-          <ToolStatusBar tools={streamingTools} />
-        )}
-
-        {/* Thinking section */}
-        {visibleThinking && (
-          <ThinkingBlock content={visibleThinking} />
-        )}
-
-        {/* Tool use cards */}
-        {visibleTools.length > 0 && (
-          <div className="space-y-1">
-            {visibleTools.map((tool, i) => (
-              <ToolCard key={tool.id || i} name={tool.name} input={tool.input} />
-            ))}
-          </div>
+        {/* 统一的思考步骤区域 */}
+        {(hasVisibleSteps || (isStreaming && !isUser && streamingTools.length > 0)) && (
+          <ThinkingStepsBlock
+            steps={thinkingSteps}
+            isStreaming={isStreaming}
+            streamingTools={isUser ? [] : streamingTools}
+            showThinking={showThinking}
+          />
         )}
 
         {/* Images — rendered ABOVE text bubble for user messages */}
@@ -242,56 +240,6 @@ export const ChatMessage = memo(function ChatMessage({
   );
 });
 
-function formatDuration(durationMs?: number): string | null {
-  if (!durationMs || !Number.isFinite(durationMs)) return null;
-  if (durationMs < 1000) return `${Math.round(durationMs)}ms`;
-  return `${(durationMs / 1000).toFixed(1)}s`;
-}
-
-function ToolStatusBar({
-  tools,
-}: {
-  tools: Array<{
-    id?: string;
-    toolCallId?: string;
-    name: string;
-    status: 'running' | 'completed' | 'error';
-    durationMs?: number;
-    summary?: string;
-  }>;
-}) {
-  return (
-    <div className="w-full space-y-1">
-      {tools.map((tool) => {
-        const duration = formatDuration(tool.durationMs);
-        const isRunning = tool.status === 'running';
-        const isError = tool.status === 'error';
-        return (
-          <div
-            key={tool.toolCallId || tool.id || tool.name}
-            className={cn(
-              'flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors',
-              isRunning && 'border-primary/30 bg-primary/5 text-foreground',
-              !isRunning && !isError && 'border-border/50 bg-muted/20 text-muted-foreground',
-              isError && 'border-destructive/30 bg-destructive/5 text-destructive',
-            )}
-          >
-            {isRunning && <Loader2 className="h-3.5 w-3.5 animate-spin text-primary shrink-0" />}
-            {!isRunning && !isError && <CheckCircle2 className="h-3.5 w-3.5 text-green-500 shrink-0" />}
-            {isError && <AlertCircle className="h-3.5 w-3.5 text-destructive shrink-0" />}
-            <Wrench className="h-3 w-3 shrink-0 opacity-60" />
-            <span className="font-mono text-[12px] font-medium">{tool.name}</span>
-            {duration && <span className="text-[11px] opacity-60">{tool.summary ? `(${duration})` : duration}</span>}
-            {tool.summary && (
-              <span className="truncate text-[11px] opacity-70">{tool.summary}</span>
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 // ── Assistant hover bar (timestamp + copy, shown on group hover) ─
 
 function AssistantHoverBar({ text, timestamp }: { text: string; timestamp?: number }) {
@@ -387,27 +335,139 @@ function MessageBubble({
   );
 }
 
-// ── Thinking Block ──────────────────────────────────────────────
+// ── Thinking Steps Block (统一的思考+工具步骤区域) ──
 
-function ThinkingBlock({ content }: { content: string }) {
-  const [expanded, setExpanded] = useState(false);
+function ThinkingStepsBlock({
+  steps,
+  isStreaming = false,
+  streamingTools = [],
+  showThinking = true,
+}: {
+  steps: ThinkingStep[];
+  isStreaming?: boolean;
+  streamingTools?: Array<{
+    id?: string;
+    toolCallId?: string;
+    name: string;
+    status: 'running' | 'completed' | 'error';
+    durationMs?: number;
+    summary?: string;
+  }>;
+  showThinking?: boolean;
+}) {
+  const [expanded, setExpanded] = useState(true);
+
+  const isComplete = !isStreaming;
+  const title = isComplete ? '已完成思考' : '正在思考…';
+
+  // 合并已完成的步骤和正在流式执行的工具
+  const allItems: Array<{
+    type: 'command' | 'thinking' | 'text' | 'streaming_tool';
+    content: string;
+    status?: 'running' | 'completed' | 'error';
+  }> = [];
+
+  // 添加已有步骤
+  for (const step of steps) {
+    if (step.type === 'thinking' && !showThinking) continue;
+    allItems.push({ type: step.type, content: step.content });
+  }
+
+  // 添加流式工具状态
+  for (const tool of streamingTools) {
+    // 避免重复：如果 steps 中已经有同名工具，跳过
+    const alreadyInSteps = steps.some(
+      s => s.type === 'command' && s.toolName === tool.name && s.toolId === (tool.toolCallId || tool.id)
+    );
+    if (!alreadyInSteps) {
+      allItems.push({
+        type: 'streaming_tool',
+        content: tool.name,
+        status: tool.status,
+      });
+    }
+  }
+
+  if (allItems.length === 0 && !isStreaming) return null;
 
   return (
-    <div className="w-full rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 text-[14px]">
+    <div className="w-full rounded-xl bg-black/[0.03] dark:bg-white/[0.03] text-[13px]">
       <button
         className="flex items-center gap-2 w-full px-3 py-2 text-muted-foreground hover:text-foreground transition-colors"
         onClick={() => setExpanded(!expanded)}
       >
         {expanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
-        <span className="font-medium">Thinking</span>
+        {isStreaming && <Loader2 className="h-3 w-3 animate-spin text-primary" />}
+        {isComplete && <CheckCircle2 className="h-3 w-3 text-green-500" />}
+        <span className="font-medium text-xs">{title}</span>
       </button>
       {expanded && (
-        <div className="px-3 pb-3 text-muted-foreground">
-          <div className="prose prose-sm dark:prose-invert max-w-none opacity-75">
-            <ReactMarkdown remarkPlugins={[remarkGfm]}>{content}</ReactMarkdown>
-          </div>
+        <div className="px-3 pb-2.5 space-y-1.5">
+          {allItems.map((item, i) => (
+            <StepItem key={i} item={item} />
+          ))}
         </div>
       )}
+    </div>
+  );
+}
+
+function StepItem({ item }: {
+  item: {
+    type: 'command' | 'thinking' | 'text' | 'streaming_tool';
+    content: string;
+    status?: 'running' | 'completed' | 'error';
+  };
+}) {
+  const truncate = (s: string, max: number) =>
+    s.length > max ? `${s.slice(0, max)}…` : s;
+
+  if (item.type === 'streaming_tool') {
+    return (
+      <div className="flex items-start gap-2 py-0.5">
+        {item.status === 'running' ? (
+          <Loader2 className="h-3 w-3 animate-spin text-primary shrink-0 mt-0.5" />
+        ) : item.status === 'error' ? (
+          <AlertCircle className="h-3 w-3 text-destructive shrink-0 mt-0.5" />
+        ) : (
+          <div className="w-1.5 h-1.5 rounded-full bg-primary shrink-0 mt-1.5" />
+        )}
+        <span className="text-xs text-muted-foreground font-mono">
+          {truncate(item.content, 60)}
+        </span>
+      </div>
+    );
+  }
+
+  if (item.type === 'command') {
+    return (
+      <div className="flex items-start gap-2 py-0.5">
+        <div className="w-1.5 h-1.5 rounded-full bg-primary shrink-0 mt-1.5" />
+        <span className="text-xs text-muted-foreground truncate">
+          {truncate(item.content, 70)}
+        </span>
+      </div>
+    );
+  }
+
+  if (item.type === 'text') {
+    return (
+      <div className="flex items-start gap-2 py-0.5">
+        <MessageCircle className="h-3 w-3 text-muted-foreground/60 shrink-0 mt-0.5" />
+        <span className="text-xs text-muted-foreground">
+          {truncate(item.content, 80)}
+        </span>
+      </div>
+    );
+  }
+
+  // thinking
+  return (
+    <div className="flex items-start gap-2 py-0.5">
+      <div className="w-1.5 h-1.5 rounded-full bg-primary/60 shrink-0 mt-1.5" />
+      <span className="text-xs text-muted-foreground opacity-75 truncate">
+        {truncate(item.content, 60)}
+      </span>
     </div>
   );
 }
@@ -597,27 +657,3 @@ function ImageLightbox({
   );
 }
 
-// ── Tool Card ───────────────────────────────────────────────────
-
-function ToolCard({ name, input }: { name: string; input: unknown }) {
-  const [expanded, setExpanded] = useState(false);
-
-  return (
-    <div className="rounded-xl border border-black/10 dark:border-white/10 bg-black/5 dark:bg-white/5 text-[14px]">
-      <button
-        className="flex items-center gap-2 w-full px-3 py-1.5 text-muted-foreground hover:text-foreground transition-colors"
-        onClick={() => setExpanded(!expanded)}
-      >
-        <CheckCircle2 className="h-3.5 w-3.5 text-green-500 shrink-0" />
-        <Wrench className="h-3 w-3 shrink-0 opacity-60" />
-        <span className="font-mono text-xs">{name}</span>
-        {expanded ? <ChevronDown className="h-3 w-3 ml-auto" /> : <ChevronRight className="h-3 w-3 ml-auto" />}
-      </button>
-      {expanded && input != null && (
-        <pre className="px-3 pb-2 text-xs text-muted-foreground overflow-x-auto">
-          {typeof input === 'string' ? input : JSON.stringify(input, null, 2) as string}
-        </pre>
-      )}
-    </div>
-  );
-}

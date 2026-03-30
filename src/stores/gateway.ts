@@ -47,6 +47,20 @@ function pruneGatewayEventDedupe(now: number): void {
 }
 
 function buildGatewayEventDedupeKey(event: Record<string, unknown>): string | null {
+  // Priority 1: Use message.id for most reliable deduplication
+  const message = event.message;
+  if (message && typeof message === 'object') {
+    const msg = message as Record<string, unknown>;
+    const messageId = msg.id != null ? String(msg.id) : '';
+    const stopReason = msg.stopReason ?? msg.stop_reason;
+    const state = event.state != null ? String(event.state) : '';
+    // For final messages with ID, use message-centric key
+    if (messageId && (state === 'final' || stopReason)) {
+      return `msg|${messageId}|${state}`;
+    }
+  }
+
+  // Priority 2: Use runId + sessionKey + seq for streaming events
   const runId = event.runId != null ? String(event.runId) : '';
   const sessionKey = event.sessionKey != null ? String(event.sessionKey) : '';
   const seq = event.seq != null ? String(event.seq) : '';
@@ -54,7 +68,8 @@ function buildGatewayEventDedupeKey(event: Record<string, unknown>): string | nu
   if (runId || sessionKey || seq || state) {
     return [runId, sessionKey, seq, state].join('|');
   }
-  const message = event.message;
+
+  // Priority 3: Fallback to message-based key
   if (message && typeof message === 'object') {
     const msg = message as Record<string, unknown>;
     const messageId = msg.id != null ? String(msg.id) : '';
