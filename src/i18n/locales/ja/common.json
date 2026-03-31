@@ -56,6 +56,10 @@
         "notRunningDesc": "この機能を使用するには OpenClaw ゲートウェイが実行されている必要があります。自動的に起動するか、設定から起動できます。",
         "warning": "ゲートウェイが停止中です。"
     },
+    "account": {
+        "quota": "クォータ",
+        "unlimited": "無制限"
+    },
     "startup": {
         "retry": "初期化を再試行",
         "errorTitle": "起動準備が完了しませんでした",

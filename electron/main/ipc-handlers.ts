@@ -2572,6 +2572,28 @@ function registerOneApiHandlers(): void {
     }
   });
 
+  // Get user quota (lightweight endpoint for quota only)
+  ipcMain.handle('oneapi:getQuota', async () => {
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (sessionCookie) {
+        headers['Cookie'] = sessionCookie;
+      }
+
+      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/user/quota`, {
+        method: 'GET',
+        headers,
+      });
+
+      const result = await response.json();
+      return result;
+    } catch (error) {
+      return { success: false, message: String(error) };
+    }
+  });
+
   // Get tokens
   ipcMain.handle('oneapi:getTokens', async () => {
     try {

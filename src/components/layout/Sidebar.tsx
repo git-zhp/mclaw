@@ -3,7 +3,7 @@
  * Navigation sidebar with menu items.
  * No longer fixed - sits inside the flex layout below the title bar.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Network,
@@ -123,6 +123,7 @@ export function Sidebar() {
   const officePanelOpen = useSettingsStore((state) => state.officePanelOpen);
   const toggleOfficePanel = useSettingsStore((state) => state.toggleOfficePanel);
   const oneApiUser = useSettingsStore((state) => state.oneApiUser);
+  const refreshOneApiQuota = useSettingsStore((state) => state.refreshOneApiQuota);
 
   const sessions = useChatStore((s) => s.sessions);
   const currentSessionKey = useChatStore((s) => s.currentSessionKey);
@@ -136,6 +137,24 @@ export function Sidebar() {
 
   const gatewayStatus = useGatewayStore((s) => s.status);
   const isGatewayRunning = gatewayStatus.state === 'running';
+
+  // Track sending state to refresh quota after message completes
+  const sending = useChatStore((s) => s.sending);
+  const prevSendingRef = useRef(sending);
+  const lastQuotaRefreshRef = useRef(0);
+
+  // Refresh quota when message sending completes (with 30s cooldown)
+  useEffect(() => {
+    const now = Date.now();
+    if (prevSendingRef.current === true && sending === false && oneApiUser) {
+      // Only refresh if 30 seconds have passed since last refresh
+      if (now - lastQuotaRefreshRef.current > 30 * 1000) {
+        lastQuotaRefreshRef.current = now;
+        refreshOneApiQuota();
+      }
+    }
+    prevSendingRef.current = sending;
+  }, [sending, oneApiUser]);
 
   useEffect(() => {
     if (!isGatewayRunning) return;
@@ -187,6 +206,47 @@ export function Sidebar() {
   useEffect(() => {
     void fetchAgents();
   }, [fetchAgents]);
+
+  // Refresh One-API quota periodically (every 10 minutes, with initial delay)
+  useEffect(() => {
+    if (!oneApiUser) return;
+
+    // Initial refresh after 10 seconds (not immediately)
+    const initialTimer = setTimeout(() => {
+      const now = Date.now();
+      if (now - lastQuotaRefreshRef.current > 60 * 1000) {
+        lastQuotaRefreshRef.current = now;
+        refreshOneApiQuota();
+      }
+    }, 10 * 1000);
+
+    // Refresh every 10 minutes
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      if (now - lastQuotaRefreshRef.current > 5 * 60 * 1000) {
+        lastQuotaRefreshRef.current = now;
+        refreshOneApiQuota();
+      }
+    }, 10 * 60 * 1000);
+
+    return () => {
+      clearTimeout(initialTimer);
+      window.clearInterval(timer);
+    };
+  }, [oneApiUser]);
+
+  // Format quota display - 显示值 = quota / 500000
+  const formatQuota = (quota?: number): string => {
+    if (quota == null) return '-';
+    const value = quota / 500000;
+    if (value >= 1000000) {
+      return `${(value / 1000000).toFixed(1)}M`;
+    }
+    if (value >= 1000) {
+      return `${(value / 1000).toFixed(1)}k`;
+    }
+    return value.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  };
 
   const agentNameById = useMemo(
     () => Object.fromEntries((agents ?? []).map((agent) => [agent.id, agent.name])),
@@ -245,9 +305,14 @@ export function Sidebar() {
                 MClaw
               </span>
               {oneApiUser && (
-                <span className="text-[12px] font-medium text-primary truncate whitespace-nowrap">
-                  {oneApiUser.display_name || oneApiUser.username}
-                </span>
+                <>
+                  <span className="text-[12px] font-medium text-primary truncate whitespace-nowrap">
+                    {oneApiUser.display_name || oneApiUser.username}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground truncate whitespace-nowrap">
+                    {t('common:account.quota')}: {formatQuota(oneApiUser.quota)}
+                  </span>
+                </>
               )}
             </div>
           </div>

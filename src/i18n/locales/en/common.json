@@ -56,6 +56,10 @@
         "notRunningDesc": "The OpenClaw Gateway needs to be running to use this feature. It will start automatically, or you can start it from Settings.",
         "warning": "Gateway is not running."
     },
+    "account": {
+        "quota": "Quota",
+        "unlimited": "Unlimited"
+    },
     "startup": {
         "retry": "Retry initialization",
         "errorTitle": "Startup preparation did not finish",

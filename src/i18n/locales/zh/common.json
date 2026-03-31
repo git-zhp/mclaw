@@ -56,6 +56,10 @@
         "notRunningDesc": "OpenClaw 网关需要运行才能使用此功能。它将自动启动，或者您可以从设置中启动。",
         "warning": "网关未运行。"
     },
+    "account": {
+        "quota": "额度",
+        "unlimited": "无限"
+    },
     "startup": {
         "retry": "重试初始化",
         "errorTitle": "启动准备未完成",

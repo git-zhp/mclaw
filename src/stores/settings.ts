@@ -90,6 +90,7 @@ interface SettingsState {
   setOneApiModels: (models: string[]) => void;
   setSelectedModel: (model: string | null) => void;
   setOneApiModelSyncing: (syncing: boolean) => void;
+  refreshOneApiQuota: () => Promise<void>;
   logoutOneApi: () => void;
 }
 
@@ -211,6 +212,19 @@ export const useSettingsStore = create<SettingsState>()(
       setOneApiModels: (oneApiModels) => set({ oneApiModels }),
       setSelectedModel: (selectedModel) => set({ selectedModel }),
       setOneApiModelSyncing: (oneApiModelSyncing) => set({ oneApiModelSyncing }),
+      refreshOneApiQuota: async () => {
+        const { oneApiUser } = useSettingsStore.getState();
+        if (!oneApiUser) return;
+        try {
+          // Use /api/user/self endpoint to get quota info
+          const result = await window.electron.ipcRenderer.invoke('oneapi:getCurrentUser') as { success: boolean; data?: OneAPIUser };
+          if (result.success && result.data) {
+            set({ oneApiUser: result.data });
+          }
+        } catch {
+          // Ignore quota refresh errors
+        }
+      },
       logoutOneApi: () => set({
         oneApiUser: null,
         oneApiToken: null,

@@ -485,7 +485,7 @@ export function Settings() {
                     <div>
                       <p className="font-medium text-[15px]">{oneApiUser.display_name || oneApiUser.username}</p>
                       <p className="text-[13px] text-muted-foreground">
-                        {t('account.quota')}: {oneApiUser.quota != null ? oneApiUser.quota.toLocaleString() : t('account.unlimited')}
+                        {t('account.quota')}: {oneApiUser.quota != null ? (oneApiUser.quota / 500000).toLocaleString(undefined, { maximumFractionDigits: 1 }) : t('account.unlimited')}
                       </p>
                     </div>
                   </div>

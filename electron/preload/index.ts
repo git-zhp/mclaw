@@ -156,6 +156,7 @@ const electronAPI = {
         // One-API
         'oneapi:login',
         'oneapi:getCurrentUser',
+        'oneapi:getQuota',
         'oneapi:getTokens',
         'oneapi:createToken',
         'oneapi:deleteToken',

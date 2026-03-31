@@ -107,7 +107,11 @@ export function OneAPILogin({
       const result = await oneAPIService.login(username, password);
 
       if (result.success && result.data) {
-        setUser(result.data);
+        // Login returns quota=0, need to fetch full user info
+        const userResult = await oneAPIService.getCurrentUser();
+        const fullUser = userResult.success && userResult.data ? userResult.data : result.data;
+
+        setUser(fullUser);
         toast.success(t('oneApi.loginSuccess', 'Login successful'));
         setLoginError(null);
 
@@ -326,7 +330,7 @@ export function OneAPILogin({
               <div>
                 <p className="font-medium">{user.display_name || user.username}</p>
                 <p className="text-xs text-muted-foreground">
-                  {t('oneApi.quota', 'Quota')}: {user.quota?.toLocaleString() || 'Unlimited'}
+                  {t('oneApi.quota', 'Quota')}: {user.quota != null ? (user.quota / 500000).toLocaleString(undefined, { maximumFractionDigits: 1 }) : 'Unlimited'}
                 </p>
               </div>
             </div>
