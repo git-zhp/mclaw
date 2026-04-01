@@ -4,7 +4,8 @@
  * with markdown, thinking sections, images, and tool cards.
  */
 import { useState, useCallback, useEffect, memo } from 'react';
-import { Sparkles, Copy, Check, ChevronDown, ChevronRight, FileText, Film, Music, FileArchive, File, X, FolderOpen, ZoomIn, Loader2, CheckCircle2, AlertCircle, MessageCircle } from 'lucide-react';
+import { Copy, Check, ChevronDown, ChevronRight, FileText, Film, Music, FileArchive, File, X, FolderOpen, ZoomIn, Loader2, CheckCircle2, AlertCircle, MessageCircle } from 'lucide-react';
+import logo from '@/assets/logo.png';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { createPortal } from 'react-dom';
@@ -78,8 +79,8 @@ export const ChatMessage = memo(function ChatMessage({
     >
       {/* Avatar */}
       {!isUser && (
-        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full mt-1 bg-black/5 dark:bg-white/5 text-foreground">
-          <Sparkles className="h-4 w-4" />
+        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full mt-1 bg-black/5 dark:bg-white/5 overflow-hidden">
+          <img src={logo} alt="ClawX" className="h-5 w-5 object-contain" />
         </div>
       )}
 
@@ -362,15 +363,21 @@ function ThinkingStepsBlock({
 
   // 合并已完成的步骤和正在流式执行的工具
   const allItems: Array<{
-    type: 'command' | 'thinking' | 'text' | 'streaming_tool';
+    type: 'command' | 'thinking' | 'text' | 'streaming_tool' | 'tool_result';
     content: string;
-    status?: 'running' | 'completed' | 'error';
+    status?: 'running' | 'completed' | 'error' | 'success';
   }> = [];
 
   // 添加已有步骤
   for (const step of steps) {
     if (step.type === 'thinking' && !showThinking) continue;
-    allItems.push({ type: step.type, content: step.content });
+    allItems.push({
+      type: step.type,
+      content: step.content,
+      status: step.status === 'success' || step.status === 'error'
+        ? step.status
+        : (step.type === 'command' && isComplete ? 'completed' : step.status),
+    });
   }
 
   // 添加流式工具状态
@@ -414,9 +421,9 @@ function ThinkingStepsBlock({
 
 function StepItem({ item }: {
   item: {
-    type: 'command' | 'thinking' | 'text' | 'streaming_tool';
+    type: 'command' | 'thinking' | 'text' | 'streaming_tool' | 'tool_result';
     content: string;
-    status?: 'running' | 'completed' | 'error';
+    status?: 'running' | 'completed' | 'error' | 'success';
   };
 }) {
   const truncate = (s: string, max: number) =>
@@ -439,12 +446,35 @@ function StepItem({ item }: {
     );
   }
 
+  if (item.type === 'tool_result') {
+    return (
+      <div className="flex items-start gap-2 py-0.5">
+        {item.status === 'error' ? (
+          <AlertCircle className="h-3 w-3 text-destructive shrink-0 mt-0.5" />
+        ) : (
+          <CheckCircle2 className="h-3 w-3 text-green-500 shrink-0 mt-0.5" />
+        )}
+        <span className="text-xs text-muted-foreground/80">
+          {item.status === 'error' ? '失败: ' : '完成: '}{truncate(item.content, 80)}
+        </span>
+      </div>
+    );
+  }
+
   if (item.type === 'command') {
     return (
       <div className="flex items-start gap-2 py-0.5">
-        <div className="w-1.5 h-1.5 rounded-full bg-primary shrink-0 mt-1.5" />
-        <span className="text-xs text-muted-foreground truncate">
-          {truncate(item.content, 70)}
+        {item.status === 'running' ? (
+          <Loader2 className="h-3 w-3 animate-spin text-primary shrink-0 mt-0.5" />
+        ) : item.status === 'error' ? (
+          <AlertCircle className="h-3 w-3 text-destructive shrink-0 mt-0.5" />
+        ) : item.status === 'success' ? (
+          <CheckCircle2 className="h-3 w-3 text-green-500 shrink-0 mt-0.5" />
+        ) : (
+          <div className="w-1.5 h-1.5 rounded-full bg-primary shrink-0 mt-1.5" />
+        )}
+        <span className="text-xs text-muted-foreground">
+          {truncate(item.content, 80)}
         </span>
       </div>
     );
@@ -455,7 +485,7 @@ function StepItem({ item }: {
       <div className="flex items-start gap-2 py-0.5">
         <MessageCircle className="h-3 w-3 text-muted-foreground/60 shrink-0 mt-0.5" />
         <span className="text-xs text-muted-foreground">
-          {truncate(item.content, 80)}
+          {truncate(item.content, 100)}
         </span>
       </div>
     );
@@ -466,7 +496,7 @@ function StepItem({ item }: {
     <div className="flex items-start gap-2 py-0.5">
       <div className="w-1.5 h-1.5 rounded-full bg-primary/60 shrink-0 mt-1.5" />
       <span className="text-xs text-muted-foreground opacity-75 truncate">
-        {truncate(item.content, 60)}
+        {truncate(item.content, 80)}
       </span>
     </div>
   );

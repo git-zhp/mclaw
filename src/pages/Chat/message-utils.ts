@@ -230,10 +230,11 @@ export function formatTimestamp(timestamp: unknown): string {
 }
 
 export interface ThinkingStep {
-  type: 'command' | 'thinking' | 'text';
-  content: string;       // 命令描述 / 思考内容 / 中间文本
+  type: 'command' | 'thinking' | 'text' | 'tool_result';
+  content: string;       // 命令描述 / 思考内容 / 中间文本 / 工具结果摘要
   toolName?: string;     // 原始工具名称
   toolId?: string;       // 工具调用 ID
+  status?: 'success' | 'error' | 'running';  // 工具执行状态
 }
 
 function getToolDescription(name: string, input: unknown): string {
@@ -241,48 +242,92 @@ function getToolDescription(name: string, input: unknown): string {
   const inp = (input && typeof input === 'object') ? input as Record<string, unknown> : {};
 
   // Shell / command execution
-  if (['bash', 'execute_command', 'terminal', 'shell', 'run_command'].includes(lowerName)) {
+  if (['bash', 'execute_command', 'terminal', 'shell', 'run_command', 'cmd', 'command'].includes(lowerName)) {
     const cmd = typeof inp.command === 'string' ? inp.command : (typeof inp.cmd === 'string' ? inp.cmd : '');
-    return cmd ? `执行了命令 ${cmd}` : `执行了命令`;
+    return cmd ? `执行命令: ${cmd}` : `执行命令`;
   }
 
   // File read
-  if (['read', 'read_file', 'readfile', 'cat'].includes(lowerName)) {
+  if (['read', 'read_file', 'readfile', 'cat', 'get_file', 'load_file'].includes(lowerName)) {
     const path = typeof inp.path === 'string' ? inp.path : (typeof inp.file_path === 'string' ? inp.file_path : (typeof inp.filePath === 'string' ? inp.filePath : ''));
-    return path ? `读取了文件 ${path}` : `读取了文件`;
+    return path ? `读取文件: ${path}` : `读取文件`;
   }
 
   // File write
-  if (['write', 'write_file', 'writefile', 'create_file'].includes(lowerName)) {
+  if (['write', 'write_file', 'writefile', 'create_file', 'save_file'].includes(lowerName)) {
     const path = typeof inp.path === 'string' ? inp.path : (typeof inp.file_path === 'string' ? inp.file_path : (typeof inp.filePath === 'string' ? inp.filePath : ''));
-    return path ? `写入了文件 ${path}` : `写入了文件`;
+    return path ? `写入文件: ${path}` : `写入文件`;
   }
 
   // File edit
-  if (['edit', 'edit_file', 'editfile', 'patch', 'replace'].includes(lowerName)) {
+  if (['edit', 'edit_file', 'editfile', 'patch', 'replace', 'modify_file', 'update_file'].includes(lowerName)) {
     const path = typeof inp.path === 'string' ? inp.path : (typeof inp.file_path === 'string' ? inp.file_path : (typeof inp.filePath === 'string' ? inp.filePath : ''));
-    return path ? `编辑了文件 ${path}` : `编辑了文件`;
+    return path ? `编辑文件: ${path}` : `编辑文件`;
   }
 
-  // Search
-  if (['search', 'grep', 'find', 'ripgrep', 'glob_search'].includes(lowerName)) {
-    const query = typeof inp.query === 'string' ? inp.query : (typeof inp.pattern === 'string' ? inp.pattern : '');
-    return query ? `搜索了 ${query}` : `搜索了文件`;
+  // Search / grep
+  if (['search', 'grep', 'find', 'ripgrep', 'glob_search', 'glob', 'search_files', 'rg'].includes(lowerName)) {
+    const query = typeof inp.query === 'string' ? inp.query : (typeof inp.pattern === 'string' ? inp.pattern : (typeof inp.search === 'string' ? inp.search : ''));
+    return query ? `搜索: ${query}` : `搜索文件`;
   }
 
   // List directory
-  if (['ls', 'list', 'list_dir', 'listdir'].includes(lowerName)) {
-    const path = typeof inp.path === 'string' ? inp.path : '';
-    return path ? `列出了目录 ${path}` : `列出了目录`;
+  if (['ls', 'list', 'list_dir', 'listdir', 'list_files', 'dir'].includes(lowerName)) {
+    const path = typeof inp.path === 'string' ? inp.path : (typeof inp.directory === 'string' ? inp.directory : '');
+    return path ? `列出目录: ${path}` : `列出目录`;
   }
 
-  // Default
-  return `使用了 ${name}`;
+  // Web fetch / request
+  if (['webfetch', 'fetch', 'http', 'request', 'get', 'curl', 'wget', 'download'].includes(lowerName)) {
+    const url = typeof inp.url === 'string' ? inp.url : (typeof inp.uri === 'string' ? inp.uri : '');
+    return url ? `获取网页: ${url}` : `获取网页`;
+  }
+
+  // Web search
+  if (['websearch', 'search_web', 'google', 'bing', 'search_online'].includes(lowerName)) {
+    const query = typeof inp.query === 'string' ? inp.query : '';
+    return query ? `网络搜索: ${query}` : `网络搜索`;
+  }
+
+  // Database operations
+  if (['query', 'sql', 'database', 'db_query'].includes(lowerName)) {
+    const sql = typeof inp.sql === 'string' ? inp.sql : (typeof inp.query === 'string' ? inp.query : '');
+    return sql ? `查询数据库: ${sql.slice(0, 50)}${sql.length > 50 ? '...' : ''}` : `查询数据库`;
+  }
+
+  // Git operations
+  if (lowerName.startsWith('git') || ['git_status', 'git_log', 'git_diff', 'git_commit', 'git_push', 'git_pull'].includes(lowerName)) {
+    const action = lowerName.replace('git_', '').replace('git', '');
+    return action ? `Git ${action}` : `Git 操作`;
+  }
+
+  // Agent / subagent dispatch
+  if (['agent', 'dispatch_agent', 'subagent', 'spawn_agent', 'delegate'].includes(lowerName)) {
+    const task = typeof inp.task === 'string' ? inp.task : (typeof inp.prompt === 'string' ? inp.prompt : '');
+    return task ? `派发子代理: ${task.slice(0, 40)}${task.length > 40 ? '...' : ''}` : `派发子代理`;
+  }
+
+  // Thinking / reasoning
+  if (['think', 'reasoning', 'reflect', 'analyze'].includes(lowerName)) {
+    return `思考分析`;
+  }
+
+  // Code execution / run
+  if (['run', 'execute', 'exec', 'run_code', 'execute_code', 'python', 'node', 'script'].includes(lowerName)) {
+    const code = typeof inp.code === 'string' ? inp.code : '';
+    return code ? `执行代码: ${code.slice(0, 30)}${code.length > 30 ? '...' : ''}` : `执行代码`;
+  }
+
+  // Default - show original name with args summary if available
+  const argsStr = Object.keys(inp).length > 0
+    ? ` (${Object.keys(inp).slice(0, 3).join(', ')})`
+    : '';
+  return `使用工具: ${name}${argsStr}`;
 }
 
 /**
  * Extract a unified timeline of thinking steps (tool calls, thinking blocks,
- * and intermediate text) from a message, plus the final response text.
+ * tool results, and intermediate text) from a message, plus the final response text.
  * Used to render the combined "已完成思考" collapsible section.
  */
 export function extractThinkingSteps(message: RawMessage | unknown): {
@@ -304,6 +349,7 @@ export function extractThinkingSteps(message: RawMessage | unknown): {
   const timeline: Array<ThinkingStep | { _marker: 'text'; text: string }> = [];
   let hasToolUse = false;
   let hasThinking = false;
+  let hasToolResult = false;
 
   for (const block of blocks) {
     if (block.type === 'thinking' && block.thinking?.trim()) {
@@ -317,6 +363,24 @@ export function extractThinkingSteps(message: RawMessage | unknown): {
         content: getToolDescription(block.name, input),
         toolName: block.name,
         toolId: block.id,
+        status: 'running',
+      });
+    } else if ((block.type === 'tool_result' || block.type === 'toolResult') && block.id) {
+      hasToolResult = true;
+      // Extract result summary
+      const resultContent = block.content ?? block.text ?? '';
+      const resultText = typeof resultContent === 'string'
+        ? resultContent
+        : (Array.isArray(resultContent)
+          ? resultContent.filter((b: ContentBlock) => b.type === 'text' && b.text).map((b: ContentBlock) => b.text).join('\n')
+          : '');
+      const isError = block.is_error === true || (typeof resultText === 'string' && resultText.toLowerCase().includes('error'));
+      const summary = resultText.trim().slice(0, 100) || (isError ? '执行出错' : '执行完成');
+      timeline.push({
+        type: 'tool_result',
+        content: summary.length > 100 ? `${summary.slice(0, 100)}…` : summary,
+        toolId: block.id,
+        status: isError ? 'error' : 'success',
       });
     } else if (block.type === 'text' && block.text?.trim()) {
       timeline.push({ _marker: 'text', text: block.text.trim() } as unknown as ThinkingStep);
@@ -324,7 +388,7 @@ export function extractThinkingSteps(message: RawMessage | unknown): {
   }
 
   // Early exit: no tool use and no thinking → regular message
-  if (!hasToolUse && !hasThinking) {
+  if (!hasToolUse && !hasThinking && !hasToolResult) {
     return { steps: [], finalText: extractText(message) };
   }
 

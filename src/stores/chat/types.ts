@@ -35,6 +35,7 @@ export interface ContentBlock {
   input?: unknown;
   arguments?: unknown;
   content?: unknown;
+  is_error?: boolean;
 }
 
 /** Session from sessions.list */

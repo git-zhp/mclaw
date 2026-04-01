@@ -1,6 +1,7 @@
 /**
  * Gateway State Store
  * Uses Host API + SSE for lifecycle/status and a direct renderer WebSocket for runtime RPC.
+ * Includes periodic health polling for robust status synchronization.
  */
 import { create } from 'zustand';
 import { hostApiFetch } from '@/lib/host-api';
@@ -16,6 +17,10 @@ const LOAD_SESSIONS_MIN_INTERVAL_MS = 1_200;
 const LOAD_HISTORY_MIN_INTERVAL_MS = 800;
 let lastLoadSessionsAt = 0;
 let lastLoadHistoryAt = 0;
+
+// Periodic health check interval (15 seconds)
+const HEALTH_POLL_INTERVAL_MS = 15_000;
+let healthPollTimer: ReturnType<typeof setInterval> | null = null;
 
 interface GatewayHealth {
   ok: boolean;
@@ -36,6 +41,7 @@ interface GatewayState {
   rpc: <T>(method: string, params?: unknown, timeoutMs?: number) => Promise<T>;
   setStatus: (status: GatewayStatus) => void;
   clearError: () => void;
+  refreshStatus: () => Promise<void>;
 }
 
 function pruneGatewayEventDedupe(now: number): void {
@@ -43,6 +49,30 @@ function pruneGatewayEventDedupe(now: number): void {
     if (now - ts > GATEWAY_EVENT_DEDUPE_TTL_MS) {
       gatewayEventDedupe.delete(key);
     }
+  }
+}
+
+function startHealthPoll(get: () => GatewayState): void {
+  if (healthPollTimer) return;
+  healthPollTimer = setInterval(() => {
+    void get().checkHealth();
+    // Also refresh status periodically
+    void hostApiFetch<GatewayStatus>('/api/gateway/status')
+      .then((status) => {
+        const current = get().status;
+        // Only update if status actually changed
+        if (current.state !== status.state || current.port !== status.port) {
+          get().setStatus(status);
+        }
+      })
+      .catch(() => {});
+  }, HEALTH_POLL_INTERVAL_MS);
+}
+
+export function stopHealthPoll(): void {
+  if (healthPollTimer) {
+    clearInterval(healthPollTimer);
+    healthPollTimer = null;
   }
 }
 
@@ -255,8 +285,19 @@ export const useGatewayStore = create<GatewayState>((set, get) => ({
 
     gatewayInitPromise = (async () => {
       try {
-        const status = await hostApiFetch<GatewayStatus>('/api/gateway/status');
+        // Initial status fetch with retry
+        let status: GatewayStatus;
+        try {
+          status = await hostApiFetch<GatewayStatus>('/api/gateway/status');
+        } catch {
+          // Retry after short delay
+          await new Promise((r) => setTimeout(r, 500));
+          status = await hostApiFetch<GatewayStatus>('/api/gateway/status');
+        }
         set({ status, isInitialized: true });
+
+        // Start periodic health polling for robust sync
+        startHealthPoll(get);
 
         if (!gatewayEventUnsubscribers) {
           const unsubscribers: Array<() => void> = [];
@@ -286,7 +327,7 @@ export const useGatewayStore = create<GatewayState>((set, get) => ({
                   if (channel) {
                     const newStatus = mapChannelStatus(update.status);
                     state.updateChannel(channel.id, { status: newStatus });
-                    
+
                     if (newStatus === 'disconnected' || newStatus === 'error') {
                       state.scheduleAutoReconnect(channel.id);
                     } else if (newStatus === 'connected' || newStatus === 'connecting') {
@@ -386,4 +427,15 @@ export const useGatewayStore = create<GatewayState>((set, get) => ({
 
   setStatus: (status) => set({ status }),
   clearError: () => set({ lastError: null }),
+
+  refreshStatus: async () => {
+    try {
+      const status = await hostApiFetch<GatewayStatus>('/api/gateway/status');
+      set({ status });
+      // Also check health when refreshing
+      await get().checkHealth();
+    } catch (error) {
+      console.warn('Failed to refresh Gateway status:', error);
+    }
+  },
 }));
