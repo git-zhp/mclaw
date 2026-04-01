@@ -155,6 +155,8 @@ const electronAPI = {
         'openclaw:getCliCommand',
         // One-API
         'oneapi:login',
+        'oneapi:setBaseURL',
+        'oneapi:getBaseURL',
         'oneapi:getCurrentUser',
         'oneapi:getQuota',
         'oneapi:getTokens',

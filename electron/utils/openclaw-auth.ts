@@ -9,7 +9,7 @@
  * Responding" hangs.
  */
 import { access, mkdir, readFile, writeFile } from 'fs/promises';
-import { constants } from 'fs';
+import { constants, existsSync } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
 import { listConfiguredAgentIds } from './agent-config';
@@ -163,7 +163,8 @@ async function discoverAgentIds(): Promise<string[]> {
 
 // ── OpenClaw Config Helpers ──────────────────────────────────────
 
-const OPENCLAW_CONFIG_PATH = join(OPENCLAW_HOME_DIR, 'openclaw.json');
+const OPENCLAW_CONFIG_PATH = join(OPENCLAW_RUNTIME_DIR, 'openclaw.json');
+const OPENCLAW_EXTENSIONS_DIR = join(OPENCLAW_RUNTIME_DIR, 'extensions');
 const FEISHU_PLUGIN_ID_CANDIDATES = ['openclaw-lark', 'feishu-openclaw-plugin'] as const;
 const VALID_COMPACTION_MODES = new Set(['default', 'safeguard']);
 
@@ -1237,6 +1238,30 @@ export async function sanitizeOpenClawConfig(): Promise<void> {
       config.tools = toolsConfig;
       modified = true;
       console.log('[sanitize] Enforced tools.profile="full" and tools.sessions.visibility="all" for OpenClaw 3.8+');
+    }
+
+    // ── channels cleanup for uninstalled plugins ────────────────────
+    // OpenClaw Gateway exits with code 1 when channels.<id> references a
+    // plugin that is not installed.  Doctor --fix does NOT remove stale
+    // channel entries (it only touches plugins.allow / plugins.entries),
+    // so Gateway will restart with the same invalid config → crash loop.
+    // Sanitize: remove channels whose plugin is not present in extensions/.
+    const channels = config.channels;
+    if (channels && typeof channels === 'object' && !Array.isArray(channels)) {
+      const channelsObj = channels as Record<string, unknown>;
+      for (const channelId of Object.keys(channelsObj)) {
+        // Skip built-in channels that don't have a corresponding plugin
+        if (['discord', 'telegram', 'slack', 'signal', 'whatsapp', 'imessage', 'qqbot'].includes(channelId)) {
+          continue;
+        }
+        const extDir = join(OPENCLAW_EXTENSIONS_DIR, channelId);
+        if (!existsSync(extDir)) {
+          console.log(`[sanitize] Removing channel "${channelId}" whose plugin is not installed at ${extDir}`);
+          delete channelsObj[channelId];
+          modified = true;
+        }
+      }
+      if (modified) config.channels = channelsObj;
     }
 
     // ── plugins.entries.feishu cleanup ──────────────────────────────

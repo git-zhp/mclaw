@@ -297,13 +297,13 @@ export async function runOpenClawDoctorRepair(): Promise<boolean> {
     };
 
     const timeout = setTimeout(() => {
-      logger.error('OpenClaw doctor repair timed out after 120000ms');
+      logger.error('OpenClaw doctor repair timed out after 30000ms');
       try {
         child.kill();
       } catch {
       }
       finish(false);
-    }, 120000);
+    }, 30000);
 
     child.on('error', (err: Error) => {
       clearTimeout(timeout);

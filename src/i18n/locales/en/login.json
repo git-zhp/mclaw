@@ -2,6 +2,8 @@
     "title": "MClaw",
     "subtitle": "Welcome to MClaw",
     "prompt": "Please login with One-API to continue",
+    "serverUrl": "Server URL",
+    "serverUrlPlaceholder": "Enter server URL",
     "username": "Username",
     "usernamePlaceholder": "Enter your username",
     "password": "Password",

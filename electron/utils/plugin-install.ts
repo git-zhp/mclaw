@@ -519,12 +519,20 @@ export function cleanupDuplicatePluginsInGlobalExtensions(): void {
 
   if (mclawPluginIds.size === 0) return;
 
-  // Remove conflicting directories from global extensions
+  const managedGlobalDirNames = new Set(
+    Object.values(PLUGIN_ID_TO_DIR_NAMES).flatMap((names) => names),
+  );
+
   const toRemove: string[] = [];
   try {
     for (const entry of readdirSync(fsPath(globalExtensionsDir), { withFileTypes: true })) {
       if (!entry.isDirectory()) continue;
       if (entry.name.startsWith('.')) continue; // skip hidden dirs like .openclaw-install-stage
+
+      if (managedGlobalDirNames.has(entry.name)) {
+        toRemove.push(entry.name);
+        continue;
+      }
 
       // Check if this directory name conflicts with MClaw's managed plugins
       if (mclawDirNames.has(entry.name)) {

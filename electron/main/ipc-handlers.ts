@@ -2529,13 +2529,25 @@ function registerPetHandlers(): void {
  * Proxy One-API requests through main process to avoid CORS issues in renderer
  */
 function registerOneApiHandlers(): void {
-  const ONE_API_BASE_URL = 'http://192.168.1.180:3001';
+  const DEFAULT_ONE_API_BASE_URL = 'http://192.168.1.180:3001';
+  let oneApiBaseUrl = DEFAULT_ONE_API_BASE_URL;
   let sessionCookie: string | null = null;
+
+  // Set One-API base URL
+  ipcMain.handle('oneapi:setBaseURL', async (_, url: string) => {
+    oneApiBaseUrl = url.replace(/\/+$/, '').replace(/\/v1$/, '');
+    return { success: true };
+  });
+
+  // Get One-API base URL
+  ipcMain.handle('oneapi:getBaseURL', async () => {
+    return oneApiBaseUrl;
+  });
 
   // Login to One-API
   ipcMain.handle('oneapi:login', async (_, username: string, password: string) => {
     try {
-      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/user/login`, {
+      const response = await proxyAwareFetch(`${oneApiBaseUrl}/api/user/login`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -2566,7 +2578,7 @@ function registerOneApiHandlers(): void {
         headers['Cookie'] = sessionCookie;
       }
 
-      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/user/self`, {
+      const response = await proxyAwareFetch(`${oneApiBaseUrl}/api/user/self`, {
         method: 'GET',
         headers,
       });
@@ -2588,7 +2600,7 @@ function registerOneApiHandlers(): void {
         headers['Cookie'] = sessionCookie;
       }
 
-      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/user/quota`, {
+      const response = await proxyAwareFetch(`${oneApiBaseUrl}/api/user/quota`, {
         method: 'GET',
         headers,
       });
@@ -2610,7 +2622,7 @@ function registerOneApiHandlers(): void {
         headers['Cookie'] = sessionCookie;
       }
 
-      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/token/`, {
+      const response = await proxyAwareFetch(`${oneApiBaseUrl}/api/token/`, {
         method: 'GET',
         headers,
       });
@@ -2632,7 +2644,7 @@ function registerOneApiHandlers(): void {
         headers['Cookie'] = sessionCookie;
       }
 
-      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/token/`, {
+      const response = await proxyAwareFetch(`${oneApiBaseUrl}/api/token/`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -2662,7 +2674,7 @@ function registerOneApiHandlers(): void {
         headers['Cookie'] = sessionCookie;
       }
 
-      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/token/${tokenId}`, {
+      const response = await proxyAwareFetch(`${oneApiBaseUrl}/api/token/${tokenId}`, {
         method: 'DELETE',
         headers,
       });
@@ -2684,7 +2696,7 @@ function registerOneApiHandlers(): void {
         headers['Cookie'] = sessionCookie;
       }
 
-      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/user/available_models`, {
+      const response = await proxyAwareFetch(`${oneApiBaseUrl}/api/user/available_models`, {
         method: 'GET',
         headers,
       });
@@ -2704,7 +2716,7 @@ function registerOneApiHandlers(): void {
         headers['Cookie'] = sessionCookie;
       }
 
-      await proxyAwareFetch(`${ONE_API_BASE_URL}/api/user/logout`, {
+      await proxyAwareFetch(`${oneApiBaseUrl}/api/user/logout`, {
         method: 'GET',
         headers,
       });
@@ -2719,7 +2731,7 @@ function registerOneApiHandlers(): void {
   // Test connection
   ipcMain.handle('oneapi:testConnection', async () => {
     try {
-      const response = await proxyAwareFetch(`${ONE_API_BASE_URL}/api/status`, {
+      const response = await proxyAwareFetch(`${oneApiBaseUrl}/api/status`, {
         method: 'GET',
       });
 

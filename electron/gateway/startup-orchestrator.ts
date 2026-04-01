@@ -85,13 +85,19 @@ export async function runGatewayStartupSequence(hooks: StartupHooks): Promise<vo
         logger.warn(
           'Detected invalid OpenClaw config during Gateway startup; running doctor repair before retry',
         );
-        const repaired = await hooks.runDoctorRepair();
-        if (repaired) {
-          logger.info('OpenClaw doctor repair completed; retrying Gateway startup');
-          hooks.onDoctorRepairSuccess();
+        try {
+          const repaired = await hooks.runDoctorRepair();
+          if (repaired) {
+            logger.info('OpenClaw doctor repair completed; retrying Gateway startup');
+            hooks.onDoctorRepairSuccess();
+            continue;
+          }
+          logger.warn('OpenClaw doctor repair failed or timed out; skipping repair and retrying startup anyway');
+          continue;
+        } catch (err) {
+          logger.warn('OpenClaw doctor repair crashed, proceeding without repair:', err);
           continue;
         }
-        logger.error('OpenClaw doctor repair failed; not retrying Gateway startup');
       }
 
       if (recoveryAction === 'retry') {

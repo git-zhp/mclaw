@@ -93,11 +93,13 @@ class OneAPIService {
   /**
    * Set the One-API server base URL
    */
-  setBaseURL(url: string): void {
+  async setBaseURL(url: string): Promise<void> {
     // Remove trailing slash and /v1 suffix if present
     let cleanUrl = url.replace(/\/+$/, '').replace(/\/v1$/, '');
     this.config.baseURL = cleanUrl;
     saveConfig(this.config);
+    // Sync to main process for IPC calls
+    await window.electron.ipcRenderer.invoke('oneapi:setBaseURL', cleanUrl);
   }
 
   /**

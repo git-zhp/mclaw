@@ -19,7 +19,7 @@ import {
 } from './channel-alias';
 
 const OPENCLAW_DIR = join(homedir(), '.mclaw-app');
-const CONFIG_FILE = join(OPENCLAW_DIR, 'openclaw.json');
+const CONFIG_FILE = join(OPENCLAW_DIR, '.openclaw', 'openclaw.json');
 const WECOM_PLUGIN_ID = 'wecom';
 const WECHAT_PLUGIN_ID = OPENCLAW_WECHAT_CHANNEL_TYPE;
 const FEISHU_PLUGIN_ID_CANDIDATES = ['openclaw-lark', 'feishu-openclaw-plugin'] as const;

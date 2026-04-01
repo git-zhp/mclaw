@@ -1,6 +1,8 @@
 {
     "title": "MClaw",
     "subtitle": "欢迎使用 MClaw",
+    "serverUrl": "服务器地址",
+    "serverUrlPlaceholder": "请输入服务器地址",
     "username": "用户名",
     "usernamePlaceholder": "请输入用户名",
     "password": "密码",

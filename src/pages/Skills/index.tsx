@@ -576,9 +576,9 @@ export function Skills() {
     return () => clearTimeout(timer);
   }, [installQuery, installSheetOpen, searchSkills]);
 
-  const handleInstall = useCallback(async (slug: string) => {
+  const handleInstall = useCallback(async (slug: string, force: boolean = false) => {
     try {
-      await installSkill(slug);
+      await installSkill(slug, undefined, force);
       await enableSkill(slug);
       toast.success(t('toast.installed'));
     } catch (err) {

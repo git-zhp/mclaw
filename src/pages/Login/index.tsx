@@ -2,9 +2,9 @@
  * Login Page
  * One-API authentication page for MClaw
  */
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Loader2, Eye, EyeOff, LogIn } from 'lucide-react';
 import { TitleBar } from '@/components/layout/TitleBar';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,24 @@ export function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Hidden server URL setting (unlock by clicking logo 5 times)
+  const [advancedUnlocked, setAdvancedUnlocked] = useState(false);
+  const [clickCount, setClickCount] = useState(0);
+  const [serverUrl, setServerUrl] = useState('http://192.168.1.180:3001');
+
+  // Hidden trigger: click logo 5 times within 2 seconds to unlock
+  const handleLogoClick = () => {
+    setClickCount((prev) => prev + 1);
+    setTimeout(() => setClickCount(0), 2000);
+  };
+
+  useEffect(() => {
+    if (clickCount >= 5) {
+      setAdvancedUnlocked(true);
+      setClickCount(0);
+    }
+  }, [clickCount]);
+
   // Store actions
   const setOneApiUser = useSettingsStore((state) => state.setOneApiUser);
   const setOneApiToken = useSettingsStore((state) => state.setOneApiToken);
@@ -46,8 +64,8 @@ export function Login() {
     setError(null);
 
     try {
-      // Set fixed server URL
-      oneAPIService.setBaseURL('http://192.168.1.180:3001');
+      // Set server URL (use user input if unlocked, otherwise default)
+      await oneAPIService.setBaseURL(serverUrl);
 
       // Login to One-API
       const result = await oneAPIService.login(username, password);
@@ -57,9 +75,6 @@ export function Login() {
         setLoading(false);
         return;
       }
-
-      // Save user info
-      setOneApiUser(result.data);
 
       // Get tokens
       const tokens = await oneAPIService.getTokens();
@@ -76,11 +91,14 @@ export function Login() {
       }
 
       // Save token
-      setOneApiToken(token);
       oneAPIService.setActiveToken(token);
 
       // Get available models
       const models = await oneAPIService.getAvailableModels();
+
+      // All steps successful - now update state
+      setOneApiUser(result.data);
+      setOneApiToken(token);
       setOneApiModels(models);
 
       // Set default model
@@ -132,7 +150,8 @@ export function Login() {
               initial={{ scale: 0.8 }}
               animate={{ scale: 1 }}
               transition={{ delay: 0.1 }}
-              className="mb-4"
+              className="mb-4 cursor-pointer"
+              onClick={handleLogoClick}
             >
               <img
                 src={mclawIcon}
@@ -168,6 +187,30 @@ export function Login() {
             className="rounded-2xl border border-black/5 dark:border-white/5 bg-card shadow-lg p-6"
           >
             <div className="space-y-4">
+              {/* Hidden Server URL (only shown after unlocking) */}
+              <AnimatePresence>
+                {advancedUnlocked && (
+                  <motion.div
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: 'auto' }}
+                    exit={{ opacity: 0, height: 0 }}
+                    className="space-y-2"
+                  >
+                    <Label htmlFor="serverUrl">{t('login.serverUrl', '服务器地址')}</Label>
+                    <Input
+                      id="serverUrl"
+                      type="text"
+                      value={serverUrl}
+                      onChange={(e) => setServerUrl(e.target.value)}
+                      onKeyDown={handleKeyPress}
+                      placeholder={t('login.serverUrlPlaceholder', '请输入服务器地址')}
+                      className="h-12 rounded-xl"
+                      disabled={loading}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+
               {/* Username */}
               <div className="space-y-2">
                 <Label htmlFor="username">{t('login.username', '用户名')}</Label>

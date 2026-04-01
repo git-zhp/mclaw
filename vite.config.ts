@@ -31,6 +31,7 @@ export default defineConfig({
                 || id === 'electron-updater'
                 || id === 'ws'
                 || id.startsWith('@node-llama-cpp/')
+                || id === 'qrcode-terminal'
               ),
             },
           },
