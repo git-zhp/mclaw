@@ -52,5 +52,6 @@
         "channelAssignFailed": "Failed to assign channel: {{error}}",
         "channelRemoved": "{{channel}} removed",
         "channelRemoveFailed": "Failed to remove channel: {{error}}"
-    }
+    },
+    "officeToggle": "Digital Office"
 }

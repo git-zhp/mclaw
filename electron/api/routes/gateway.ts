@@ -39,6 +39,28 @@ export async function handleGatewayRoutes(
     return true;
   }
 
+  if (url.pathname === '/api/gateway/version' && req.method === 'GET') {
+    try {
+      // Try to get version from system.health RPC first
+      const healthInfo = await ctx.gatewayManager.rpc<{ status: string; uptime: number; version?: string }>('system.health');
+      if (healthInfo.version) {
+        sendJson(res, 200, { version: healthInfo.version });
+        return true;
+      }
+      // Fallback: try system.version RPC
+      try {
+        const versionInfo = await ctx.gatewayManager.rpc<{ version: string; nodeVersion?: string; platform?: string }>('system.version');
+        sendJson(res, 200, versionInfo);
+      } catch {
+        // If both RPCs fail, return error
+        sendJson(res, 200, { version: null, error: 'Version not available from gateway' });
+      }
+    } catch (error) {
+      sendJson(res, 200, { version: null, error: String(error) });
+    }
+    return true;
+  }
+
   if (url.pathname === '/api/gateway/start' && req.method === 'POST') {
     try {
       await ctx.gatewayManager.start();

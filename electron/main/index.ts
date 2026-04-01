@@ -338,10 +338,13 @@ async function initialize(): Promise<void> {
   });
 
   // Pre-deploy/upgrade bundled OpenClaw plugins (dingtalk, wecom, qqbot, feishu, wechat)
-  // to ~/.openclaw/extensions/ so they are always up-to-date after an app update.
-  void ensureAllBundledPluginsInstalled().catch((error) => {
+  // to ~/.mclaw-app/extensions/ so they are always up-to-date after an app update.
+  // This must complete before Gateway starts to avoid duplicate plugin ID warnings.
+  try {
+    await ensureAllBundledPluginsInstalled();
+  } catch (error) {
     logger.warn('Failed to install/upgrade bundled plugins:', error);
-  });
+  }
 
   // Bridge gateway and host-side events before any auto-start logic runs, so
   // renderer subscribers observe the full startup lifecycle.

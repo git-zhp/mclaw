@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Bot, Check, Plus, RefreshCw, Settings2, Trash2, X } from 'lucide-react';
+import { AlertCircle, Bot, Check, Monitor, Plus, RefreshCw, Settings2, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,6 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { useAgentsStore } from '@/stores/agents';
 import { useGatewayStore } from '@/stores/gateway';
+import { useSettingsStore } from '@/stores/settings';
 import { hostApiFetch } from '@/lib/host-api';
 import { subscribeHostEvent } from '@/lib/host-events';
 import { CHANNEL_ICONS, CHANNEL_NAMES, type ChannelType } from '@/types/channel';
@@ -44,6 +45,8 @@ export function Agents() {
   const { t } = useTranslation('agents');
   const gatewayStatus = useGatewayStore((state) => state.status);
   const lastGatewayStateRef = useRef(gatewayStatus.state);
+  const officePanelOpen = useSettingsStore((state) => state.officePanelOpen);
+  const toggleOfficePanel = useSettingsStore((state) => state.toggleOfficePanel);
   const {
     agents,
     loading,
@@ -123,6 +126,17 @@ export function Agents() {
             <p className="text-[17px] text-foreground/70 font-medium">{t('subtitle')}</p>
           </div>
           <div className="flex items-center gap-3 md:mt-2">
+            <Button
+              variant="outline"
+              onClick={() => toggleOfficePanel()}
+              className={cn(
+                'h-9 text-[13px] font-medium rounded-full px-4 border-black/10 dark:border-white/10 bg-transparent hover:bg-black/5 dark:hover:bg-white/5 shadow-none transition-colors',
+                officePanelOpen && 'bg-primary/10 text-primary border-primary/20 hover:bg-primary/15'
+              )}
+            >
+              <Monitor className="h-3.5 w-3.5 mr-2" />
+              {t('officeToggle')}
+            </Button>
             <Button
               variant="outline"
               onClick={handleRefresh}

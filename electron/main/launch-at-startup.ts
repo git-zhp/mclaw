@@ -54,11 +54,22 @@ async function applyLinuxLaunchAtStartup(enabled: boolean): Promise<void> {
 }
 
 function applyWindowsOrMacLaunchAtStartup(enabled: boolean): void {
-  app.setLoginItemSettings({
-    openAtLogin: enabled,
-    openAsHidden: false,
-  });
-  logger.info(`Launch-at-startup ${enabled ? 'enabled' : 'disabled'} via login items`);
+  try {
+    app.setLoginItemSettings({
+      openAtLogin: enabled,
+      openAsHidden: false,
+    });
+    logger.info(`Launch-at-startup ${enabled ? 'enabled' : 'disabled'} via login items`);
+  } catch (error) {
+    // macOS development mode or sandbox restrictions may prevent login item settings.
+    // Log as info (not error) since this is expected in dev/unpackaged scenarios.
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('Operation not permitted') || message.includes('Unable to set login item')) {
+      logger.info('Launch-at-startup disabled: operation not permitted (dev mode or sandbox restriction)');
+    } else {
+      logger.warn(`Failed to set login item: ${message}`);
+    }
+  }
 }
 
 export async function applyLaunchAtStartupSetting(enabled: boolean): Promise<void> {

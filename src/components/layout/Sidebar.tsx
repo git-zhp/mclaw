@@ -17,7 +17,6 @@ import {
   Terminal,
   ExternalLink,
   Trash2,
-  Monitor,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/stores/settings';
@@ -120,8 +119,6 @@ function getAgentIdFromSessionKey(sessionKey: string): string {
 export function Sidebar() {
   const sidebarCollapsed = useSettingsStore((state) => state.sidebarCollapsed);
   const setSidebarCollapsed = useSettingsStore((state) => state.setSidebarCollapsed);
-  const officePanelOpen = useSettingsStore((state) => state.officePanelOpen);
-  const toggleOfficePanel = useSettingsStore((state) => state.toggleOfficePanel);
   const oneApiUser = useSettingsStore((state) => state.oneApiUser);
   const refreshOneApiQuota = useSettingsStore((state) => state.refreshOneApiQuota);
 
@@ -362,30 +359,6 @@ export function Sidebar() {
             collapsed={sidebarCollapsed}
           />
         ))}
-
-        {/* Office toggle button */}
-        <button
-          onClick={() => toggleOfficePanel()}
-          className={cn(
-            'flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[14px] font-medium transition-all',
-            'hover:bg-black/5 dark:hover:bg-white/5',
-            'border border-transparent hover:border-black/5 dark:hover:border-white/5',
-            officePanelOpen
-              ? 'bg-primary/8 dark:bg-primary/15 text-primary border-primary/20 dark:border-primary/30'
-              : 'text-foreground/80',
-            sidebarCollapsed && 'justify-center px-1 rounded-lg'
-          )}
-        >
-          <div className={cn(
-            "h-8 w-8 shrink-0 flex items-center justify-center rounded-full transition-colors",
-            officePanelOpen
-              ? "bg-primary/15 dark:bg-primary/25 text-primary"
-              : "bg-black/5 dark:bg-white/5 text-muted-foreground border border-black/5 dark:border-white/10"
-          )}>
-            <Monitor className="h-[18px] w-[18px]" strokeWidth={2} />
-          </div>
-          {!sidebarCollapsed && <span className="flex-1 text-left overflow-hidden text-ellipsis whitespace-nowrap font-medium">Agent Office</span>}
-        </button>
       </nav>
 
       {/* Session list — below Settings, only when expanded */}

@@ -274,6 +274,8 @@
     "tagline": "グラフィカル AI アシスタント",
     "basedOn": "OpenClaw ベース",
     "version": "バージョン {{version}}",
+    "versionLoading": "バージョン取得中...",
+    "versionUnavailable": "ゲートウェイ未起動",
     "docs": "公式サイト",
     "github": "GitHub",
     "faq": "よくある質問"

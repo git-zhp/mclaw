@@ -277,6 +277,8 @@
     "tagline": "Graphical AI Assistant",
     "basedOn": "Based on OpenClaw",
     "version": "Version {{version}}",
+    "versionLoading": "Loading version...",
+    "versionUnavailable": "Gateway not running",
     "docs": "Website",
     "github": "GitHub",
     "faq": "FAQ"

@@ -20,12 +20,39 @@ export interface ProviderListItem {
 }
 
 export async function fetchProviderSnapshot(): Promise<ProviderSnapshot> {
-  const [accounts, statuses, vendors, defaultInfo] = await Promise.all([
+  // Use new provider-accounts API for all data; avoid deprecated /api/providers route.
+  // Statuses (hasKey, keyMasked) are computed from accounts + secret-store on the backend.
+  const [accounts, vendors, defaultInfo] = await Promise.all([
     hostApiFetch<ProviderAccount[]>('/api/provider-accounts'),
-    hostApiFetch<ProviderWithKeyInfo[]>('/api/providers'),
     hostApiFetch<ProviderVendorInfo[]>('/api/provider-vendors'),
     hostApiFetch<{ accountId: string | null }>('/api/provider-accounts/default'),
   ]);
+
+  // Fetch key status for each account using the new per-account endpoint
+  const statuses: ProviderWithKeyInfo[] = await Promise.all(
+    accounts.map(async (account) => {
+      try {
+        const hasKeyResult = await hostApiFetch<{ hasKey: boolean }>(
+          `/api/provider-accounts/${encodeURIComponent(account.id)}/has-api-key`
+        );
+        return {
+          ...account,
+          type: account.vendorId,
+          name: account.label,
+          hasKey: hasKeyResult.hasKey,
+          keyMasked: null,
+        };
+      } catch {
+        return {
+          ...account,
+          type: account.vendorId,
+          name: account.label,
+          hasKey: false,
+          keyMasked: null,
+        };
+      }
+    }),
+  );
 
   return {
     accounts,

@@ -369,8 +369,16 @@ export class ProviderService {
    * @deprecated Use secret-store APIs by accountId.
    */
   async hasLegacyProviderApiKey(providerId: string): Promise<boolean> {
-    logLegacyProviderApiUsage('hasLegacyProviderApiKey', 'getProviderSecret(accountId)');
+    logLegacyProviderApiUsage('hasLegacyProviderApiKey', 'hasAccountApiKey');
     return hasApiKey(providerId);
+  }
+
+  /**
+   * Check if an API key exists for the given account.
+   * This is the recommended non-legacy method.
+   */
+  async hasAccountApiKey(accountId: string): Promise<boolean> {
+    return hasApiKey(accountId);
   }
 
   async setDefaultAccount(accountId: string): Promise<void> {

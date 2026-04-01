@@ -469,6 +469,95 @@ const ALL_BUNDLED_PLUGINS = [
 ] as const;
 
 /**
+ * Plugin ID to directory name mapping for cleanup.
+ * Maps the plugin ID (from openclaw.plugin.json) to the directory names that might contain it.
+ */
+const PLUGIN_ID_TO_DIR_NAMES: Record<string, string[]> = {
+  dingtalk: ['dingtalk'],
+  wecom: ['wecom', 'wecom-openclaw-plugin'],
+  'openclaw-lark': ['feishu-openclaw-plugin', 'openclaw-lark', 'lark'],
+  qqbot: ['qqbot', 'openclaw-qqbot'],
+  'openclaw-qqbot': ['openclaw-qqbot', 'qqbot'],
+  'openclaw-weixin': ['openclaw-weixin', 'weixin'],
+};
+
+/**
+ * Clean up duplicate plugin directories in ~/.openclaw/extensions that conflict
+ * with plugins installed in ~/.mclaw-app/extensions.
+ *
+ * The Gateway logs warnings when it detects duplicate plugin IDs across multiple
+ * source directories. This function removes duplicates from the global OpenClaw
+ * extensions directory to prevent those warnings.
+ */
+export function cleanupDuplicatePluginsInGlobalExtensions(): void {
+  const mclawExtensionsDir = join(homedir(), '.mclaw-app', 'extensions');
+  const globalExtensionsDir = join(homedir(), '.openclaw', 'extensions');
+
+  if (!existsSync(fsPath(mclawExtensionsDir)) || !existsSync(fsPath(globalExtensionsDir))) {
+    return;
+  }
+
+  // Collect plugin IDs from MClaw extensions
+  const mclawPluginIds = new Set<string>();
+  const mclawDirNames = new Set<string>();
+  try {
+    for (const entry of readdirSync(fsPath(mclawExtensionsDir), { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const manifestPath = join(mclawExtensionsDir, entry.name, 'openclaw.plugin.json');
+      if (existsSync(fsPath(manifestPath))) {
+        try {
+          const raw = readFileSync(fsPath(manifestPath), 'utf-8');
+          const manifest = JSON.parse(raw) as { id?: string };
+          if (manifest.id) {
+            mclawPluginIds.add(manifest.id);
+            mclawDirNames.add(entry.name);
+          }
+        } catch { /* ignore malformed manifest */ }
+      }
+    }
+  } catch { /* ignore read errors */ }
+
+  if (mclawPluginIds.size === 0) return;
+
+  // Remove conflicting directories from global extensions
+  const toRemove: string[] = [];
+  try {
+    for (const entry of readdirSync(fsPath(globalExtensionsDir), { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name.startsWith('.')) continue; // skip hidden dirs like .openclaw-install-stage
+
+      // Check if this directory name conflicts with MClaw's managed plugins
+      if (mclawDirNames.has(entry.name)) {
+        toRemove.push(entry.name);
+        continue;
+      }
+
+      // Check if the plugin ID inside conflicts
+      const manifestPath = join(globalExtensionsDir, entry.name, 'openclaw.plugin.json');
+      if (existsSync(fsPath(manifestPath))) {
+        try {
+          const raw = readFileSync(fsPath(manifestPath), 'utf-8');
+          const manifest = JSON.parse(raw) as { id?: string };
+          if (manifest.id && mclawPluginIds.has(manifest.id)) {
+            toRemove.push(entry.name);
+          }
+        } catch { /* ignore malformed manifest */ }
+      }
+    }
+  } catch { /* ignore read errors */ }
+
+  for (const dirName of toRemove) {
+    const targetPath = join(globalExtensionsDir, dirName);
+    try {
+      rmSync(fsPath(targetPath), { recursive: true, force: true });
+      logger.info(`[plugin] Removed duplicate plugin from global extensions: ${dirName}`);
+    } catch (error) {
+      logger.warn(`[plugin] Failed to remove duplicate plugin ${dirName}:`, error);
+    }
+  }
+}
+
+/**
  * Ensure plugins.load.paths includes ~/.mclaw-app/extensions so the Gateway
  * can find plugins installed by MClaw.
  *
@@ -519,7 +608,10 @@ export async function ensurePluginLoadPathsConfigured(): Promise<void> {
  * as a fire-and-forget task — errors are logged but never thrown.
  */
 export async function ensureAllBundledPluginsInstalled(): Promise<void> {
-  // First ensure the load paths are configured so plugins can be found
+  // First clean up duplicates from global extensions to avoid "duplicate plugin id" warnings
+  cleanupDuplicatePluginsInGlobalExtensions();
+
+  // Then ensure the load paths are configured so plugins can be found
   await ensurePluginLoadPathsConfigured();
 
   for (const { fn, label } of ALL_BUNDLED_PLUGINS) {

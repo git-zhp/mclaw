@@ -52,5 +52,6 @@
         "channelAssignFailed": "Channel の割り当てに失敗しました: {{error}}",
         "channelRemoved": "{{channel}} を削除しました",
         "channelRemoveFailed": "Channel の削除に失敗しました: {{error}}"
-    }
+    },
+    "officeToggle": "デジタルオフィス"
 }

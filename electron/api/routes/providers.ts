@@ -123,6 +123,12 @@ export async function handleProviderRoutes(
 
   if (url.pathname.startsWith('/api/provider-accounts/') && req.method === 'GET') {
     const accountId = decodeURIComponent(url.pathname.slice('/api/provider-accounts/'.length));
+    // Handle has-api-key sub-route for the new API
+    if (accountId.endsWith('/has-api-key')) {
+      const actualId = accountId.slice(0, -('/has-api-key'.length));
+      sendJson(res, 200, { hasKey: await providerService.hasAccountApiKey(actualId) });
+      return true;
+    }
     sendJson(res, 200, await providerService.getAccount(accountId));
     return true;
   }

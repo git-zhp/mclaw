@@ -20,10 +20,22 @@ export async function probeGatewayReady(
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
+      // Use graceful close with a specific code to avoid "closed before connect" warnings
       try {
-        testWs.close();
+        if (testWs.readyState === WebSocket.OPEN) {
+          testWs.close(1000, 'probe-complete');
+        } else if (testWs.readyState === WebSocket.CONNECTING) {
+          // Wait for open then close, or force close after short delay
+          const forceCloseTimer = setTimeout(() => {
+            try { testWs.terminate(); } catch { /* ignore */ }
+          }, 100);
+          testWs.once('open', () => {
+            clearTimeout(forceCloseTimer);
+            try { testWs.close(1000, 'probe-complete'); } catch { /* ignore */ }
+          });
+        }
       } catch {
-        // ignore
+        // ignore close errors
       }
       resolve(value);
     };

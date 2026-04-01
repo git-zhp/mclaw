@@ -44,6 +44,12 @@ type ControlUiInfo = {
   port: number;
 };
 
+type OpenClawVersionInfo = {
+  version: string;
+  nodeVersion?: string;
+  platform?: string;
+};
+
 export function Settings() {
   const { t } = useTranslation('settings');
   const navigate = useNavigate();
@@ -84,9 +90,11 @@ export function Settings() {
 
   const { status: gatewayStatus, restart: restartGateway } = useGatewayStore();
   const currentVersion = useUpdateStore((state) => state.currentVersion);
+  const initUpdateStore = useUpdateStore((state) => state.init);
   // TODO: 临时隐藏更新检查功能
   // const updateSetAutoDownload = useUpdateStore((state) => state.setAutoDownload);
   const [controlUiInfo, setControlUiInfo] = useState<ControlUiInfo | null>(null);
+  const [openclawVersion, setOpenclawVersion] = useState<OpenClawVersionInfo | null>(null);
   const [openclawCliCommand, setOpenclawCliCommand] = useState('');
   const [openclawCliError, setOpenclawCliError] = useState<string | null>(null);
   const [proxyServerDraft, setProxyServerDraft] = useState('');
@@ -311,6 +319,46 @@ export function Settings() {
     setProxyBypassRulesDraft(proxyBypassRules);
   }, [proxyBypassRules]);
 
+  // Fetch OpenClaw version when gateway is running
+  useEffect(() => {
+    let cancelled = false;
+
+    // First, get bundled OpenClaw version (always available)
+    (async () => {
+      try {
+        const bundledInfo = await hostApiFetch<{ version: string | null }>('/api/app/bundled-openclaw-version');
+        if (!cancelled && bundledInfo.version) {
+          setOpenclawVersion({ version: bundledInfo.version });
+        }
+      } catch {
+        // Ignore bundled version fetch error
+      }
+    })();
+
+    // Then, if gateway is running, try to get runtime version
+    if (gatewayStatus.state !== 'running') {
+      return;
+    }
+
+    (async () => {
+      try {
+        const versionInfo = await hostApiFetch<OpenClawVersionInfo>('/api/gateway/version');
+        if (!cancelled && versionInfo.version) {
+          setOpenclawVersion(versionInfo);
+        }
+      } catch {
+        // Keep bundled version if available
+      }
+    })();
+
+    return () => { cancelled = true; };
+  }, [gatewayStatus.state]);
+
+  // Initialize update store to get MClaw version
+  useEffect(() => {
+    initUpdateStore();
+  }, [initUpdateStore]);
+
   const handleSaveProxySettings = async () => {
     setSavingProxy(true);
     try {
@@ -383,6 +431,64 @@ export function Settings() {
 
         {/* Content Area */}
         <div className="flex-1 overflow-y-auto pr-2 pb-10 min-h-0 -mr-2 space-y-12">
+
+          {/* Account */}
+          {oneApiUser && (
+            <div>
+              <h2 className="text-3xl font-serif text-foreground mb-6 font-normal tracking-tight" style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif' }}>
+                {t('account.title')}
+              </h2>
+              <div className="space-y-6">
+                <div className="flex items-center justify-between p-4 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/5 dark:border-white/5">
+                  <div className="flex items-center gap-4">
+                    <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
+                      <User className="h-6 w-6 text-primary" />
+                    </div>
+                    <div>
+                      <p className="font-medium text-[15px]">{oneApiUser.display_name || oneApiUser.username}</p>
+                      <p className="text-[13px] text-muted-foreground">
+                        {t('account.quota')}: {oneApiUser.quota != null ? (oneApiUser.quota / 500000).toLocaleString(undefined, { maximumFractionDigits: 1 }) : t('account.unlimited')}
+                      </p>
+                    </div>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleLogout}
+                    className="rounded-full h-9 px-4 border-black/10 dark:border-white/10 bg-transparent hover:bg-red-500/10 hover:text-red-600 hover:border-red-500/20"
+                  >
+                    <LogOut className="h-4 w-4 mr-2" />
+                    {t('account.logout')}
+                  </Button>
+                </div>
+                {oneApiToken && (
+                  <div className="space-y-2">
+                    <Label className="text-[14px] font-medium text-foreground/80">{t('account.apiToken')}</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        readOnly
+                        value={oneApiToken}
+                        className="font-mono text-[13px] h-10 rounded-xl bg-black/5 dark:bg-white/5 border-transparent flex-1"
+                      />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={async () => {
+                          await navigator.clipboard.writeText(oneApiToken);
+                          toast.success(t('account.tokenCopied'));
+                        }}
+                        className="rounded-xl h-10 px-4 bg-transparent border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5"
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {oneApiUser && <Separator className="bg-black/5 dark:bg-white/5" />}
 
           {/* Appearance */}
           <div>
@@ -467,64 +573,6 @@ export function Settings() {
               </div>
             </div>
           </div>
-
-          <Separator className="bg-black/5 dark:bg-white/5" />
-
-          {/* Account */}
-          {oneApiUser && (
-            <div>
-              <h2 className="text-3xl font-serif text-foreground mb-6 font-normal tracking-tight" style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif' }}>
-                {t('account.title')}
-              </h2>
-              <div className="space-y-6">
-                <div className="flex items-center justify-between p-4 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/5 dark:border-white/5">
-                  <div className="flex items-center gap-4">
-                    <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
-                      <User className="h-6 w-6 text-primary" />
-                    </div>
-                    <div>
-                      <p className="font-medium text-[15px]">{oneApiUser.display_name || oneApiUser.username}</p>
-                      <p className="text-[13px] text-muted-foreground">
-                        {t('account.quota')}: {oneApiUser.quota != null ? (oneApiUser.quota / 500000).toLocaleString(undefined, { maximumFractionDigits: 1 }) : t('account.unlimited')}
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleLogout}
-                    className="rounded-full h-9 px-4 border-black/10 dark:border-white/10 bg-transparent hover:bg-red-500/10 hover:text-red-600 hover:border-red-500/20"
-                  >
-                    <LogOut className="h-4 w-4 mr-2" />
-                    {t('account.logout')}
-                  </Button>
-                </div>
-                {oneApiToken && (
-                  <div className="space-y-2">
-                    <Label className="text-[14px] font-medium text-foreground/80">{t('account.apiToken')}</Label>
-                    <div className="flex gap-2">
-                      <Input
-                        readOnly
-                        value={oneApiToken}
-                        className="font-mono text-[13px] h-10 rounded-xl bg-black/5 dark:bg-white/5 border-transparent flex-1"
-                      />
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={async () => {
-                          await navigator.clipboard.writeText(oneApiToken);
-                          toast.success(t('account.tokenCopied'));
-                        }}
-                        className="rounded-xl h-10 px-4 bg-transparent border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5"
-                      >
-                        <Copy className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
 
           <Separator className="bg-black/5 dark:bg-white/5" />
 
@@ -945,12 +993,50 @@ export function Settings() {
             <h2 className="text-3xl font-serif text-foreground mb-6 font-normal tracking-tight" style={{ fontFamily: 'Georgia, Cambria, "Times New Roman", Times, serif' }}>
               {t('about.title')}
             </h2>
-            <div className="space-y-3 text-[14px] text-muted-foreground">
-              <p>
-                <strong className="text-foreground font-semibold">{t('about.appName')}</strong> - {t('about.tagline')}
-              </p>
-              <p>{t('about.basedOn')}</p>
-              <p>{t('about.version', { version: currentVersion })}</p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* ClawX Info Card */}
+              <div className="p-5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/5 dark:border-white/5">
+                <div className="flex items-start gap-4">
+                  <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                    <svg viewBox="0 0 24 24" className="h-6 w-6 text-primary fill-current">
+                      <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-2 15l-5-5 1.41-1.41L10 14.17l7.59-7.59L19 8l-9 9z"/>
+                    </svg>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-semibold text-[15px] text-foreground">{t('about.appName')}</h3>
+                    <p className="text-[13px] text-muted-foreground mt-1">{t('about.tagline')}</p>
+                    <div className="mt-3 flex items-center gap-2">
+                      <Badge variant="secondary" className="rounded-full px-3 py-1 text-[12px] font-mono">
+                        v{currentVersion}
+                      </Badge>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* OpenClaw Info Card */}
+              <div className="p-5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/5 dark:border-white/5">
+                <div className="flex items-start gap-4">
+                  <div className="h-12 w-12 rounded-xl bg-emerald-500/10 flex items-center justify-center shrink-0">
+                    <svg viewBox="0 0 24 24" className="h-6 w-6 text-emerald-600 dark:text-emerald-500 fill-current">
+                      <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/>
+                    </svg>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-semibold text-[15px] text-foreground">OpenClaw</h3>
+                    <p className="text-[13px] text-muted-foreground mt-1">{t('about.basedOn')}</p>
+                    <div className="mt-3 flex items-center gap-2">
+                      {openclawVersion?.version ? (
+                        <Badge variant="secondary" className="rounded-full px-3 py-1 text-[12px] font-mono bg-emerald-500/10 text-emerald-700 dark:text-emerald-400">
+                          v{openclawVersion.version}
+                        </Badge>
+                      ) : (
+                        <span className="text-[12px] text-muted-foreground">{t('about.versionLoading')}</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 

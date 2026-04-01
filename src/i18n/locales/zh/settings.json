@@ -277,6 +277,8 @@
     "tagline": "图形化 AI 助手",
     "basedOn": "基于 OpenClaw",
     "version": "版本 {{version}}",
+    "versionLoading": "正在获取版本...",
+    "versionUnavailable": "网关未启动",
     "docs": "官网",
     "github": "GitHub",
     "faq": "常见问题"
