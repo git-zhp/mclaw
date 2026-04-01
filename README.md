@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src/assets/logo.png" width="128" height="128" alt="ClawX Logo" />
+  <img src="src/assets/logo.png" width="128" height="128" alt="MClaw Logo" />
 </p>
 
-<h1 align="center">ClawX</h1>
+<h1 align="center">MClaw</h1>
 
 <p align="center">
   <strong>Graphical AI Assistant based on OpenClaw</strong>
@@ -29,7 +29,7 @@
 
 ## Overview
 
-**ClawX** is a cross-platform desktop application (Electron + React 19 + TypeScript) that provides a graphical interface for the [OpenClaw](https://github.com/OpenClaw) AI agent runtime.
+**MClaw** is a cross-platform desktop application (Electron + React 19 + TypeScript) that provides a graphical interface for the [OpenClaw](https://github.com/OpenClaw) AI agent runtime.
 
 It transforms command-line AI orchestration into an accessible, beautiful desktop experience—no terminal required. The app includes a built-in OpenClaw runtime, so no separate installation is needed.
 
@@ -63,7 +63,7 @@ Extend agents with skills. Browse, install, and manage skills through the integr
 - Search: `find-skills`, `tavily-search`, `brave-web-search`
 - Self-improvement: `self-improving-agent`
 
-**SkillHub Integration**: Integrated with [SkillHub](https://skillhub.cn) for fast skill discovery and installation.
+**ClawHub Integration**: Integrated with [ClawHub](https://clawhub.ai) for fast skill discovery and installation.
 
 ### ⏰ Cron Automation
 Schedule AI tasks to run automatically. Define triggers, set intervals, and let your AI agents work around the clock.
@@ -143,7 +143,7 @@ The wizard auto-selects your system language when supported.
 ### Project Structure
 
 ```
-ClawX/
+MClaw/
 ├── electron/               # Electron Main Process
 │   ├── api/routes/        # IPC/HTTP proxy routes
 │   ├── gateway/           # OpenClaw Gateway process manager

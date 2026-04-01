@@ -8,7 +8,6 @@
     "passwordPlaceholder": "Enter your password",
     "loginButton": "Login",
     "loggingIn": "Logging in...",
-    "footer": "Powered by One-API",
     "errors": {
         "fieldsRequired": "Please enter username and password",
         "loginFailed": "Login failed. Please check your credentials"

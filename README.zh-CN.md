@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src/assets/logo.png" width="128" height="128" alt="ClawX Logo" />
+  <img src="src/assets/logo.png" width="128" height="128" alt="MClaw Logo" />
 </p>
 
-<h1 align="center">ClawX</h1>
+<h1 align="center">MClaw</h1>
 
 <p align="center">
   <strong>基于 OpenClaw 的图形化 AI 助手</strong>
@@ -29,7 +29,7 @@
 
 ## 概述
 
-**ClawX** 是一款跨平台桌面应用程序（Electron + React 19 + TypeScript），为 [OpenClaw](https://github.com/OpenClaw) AI 智能体运行时提供图形化界面。
+**MClaw** 是一款跨平台桌面应用程序（Electron + React 19 + TypeScript），为 [OpenClaw](https://github.com/OpenClaw) AI 智能体运行时提供图形化界面。
 
 它将命令行式的 AI 编排转变为易用、美观的桌面体验——无需终端。应用内置 OpenClaw 运行时，无需单独安装。
 
@@ -63,7 +63,7 @@
 - 搜索：`find-skills`、`tavily-search`、`brave-web-search`
 - 自我提升：`self-improving-agent`
 
-**SkillHub 集成**：集成 [SkillHub](https://skillhub.cn)，提供快速的技能发现和安装。
+**ClawHub 集成**：集成 [ClawHub](https://clawhub.ai)，提供快速的技能发现和安装。
 
 ### ⏰ 定时任务
 调度 AI 任务自动执行。定义触发器、设置时间间隔，让智能体 7×24 小时不间断工作。
@@ -143,7 +143,7 @@ pnpm dev
 ### 项目结构
 
 ```
-ClawX/
+MClaw/
 ├── electron/               # Electron 主进程
 │   ├── api/routes/        # IPC/HTTP 代理路由
 │   ├── gateway/           # OpenClaw 网关进程管理

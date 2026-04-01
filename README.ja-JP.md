@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="src/assets/logo.png" width="128" height="128" alt="ClawX Logo" />
+  <img src="src/assets/logo.png" width="128" height="128" alt="MClaw Logo" />
 </p>
 
-<h1 align="center">ClawX</h1>
+<h1 align="center">MClaw</h1>
 
 <p align="center">
   <strong>OpenClaw ベースのグラフィカル AI アシスタント</strong>
@@ -29,7 +29,7 @@
 
 ## 概要
 
-**ClawX** は、[OpenClaw](https://github.com/OpenClaw) AI エージェントランタイムにグラフィカルインターフェースを提供するクロスプラットフォームデスクトップアプリケーションです（Electron + React 19 + TypeScript）。
+**MClaw** は、[OpenClaw](https://github.com/OpenClaw) AI エージェントランタイムにグラフィカルインターフェースを提供するクロスプラットフォームデスクトップアプリケーションです（Electron + React 19 + TypeScript）。
 
 コマンドラインによる AI オーケストレーションを、アクセスしやすく美しいデスクトップ体験に変換します。ターミナルは不要です。アプリには OpenClaw ランタイムが内置されており、別途インストールは不要です。
 
@@ -63,7 +63,7 @@ AI エージェントとコミュニケーションできるモダンなチャ�
 - 検索：`find-skills`、`tavily-search`、`brave-web-search`
 - 自己改善：`self-improving-agent`
 
-**SkillHub 統合**：[SkillHub](https://skillhub.cn) と統合し、スキルの発見とインストールを高速化。
+**ClawHub 統合**：[ClawHub](https://clawhub.ai) と統合し、スキルの発見とインストールを高速化。
 
 ### ⏰ Cron 自動化
 AI タスクを自動的に実行するようスケジュール設定。トリガーを定義し、間隔を設定することで、24時間体制で AI エージェントを稼働させる。
@@ -143,7 +143,7 @@ pnpm dev
 ### プロジェクト構成
 
 ```
-ClawX/
+MClaw/
 ├── electron/               # Electron メインプロセス
 │   ├── api/routes/        # IPC/HTTP プロキシルート
 │   ├── gateway/           # OpenClaw ゲートウェイプロセスマネージャー

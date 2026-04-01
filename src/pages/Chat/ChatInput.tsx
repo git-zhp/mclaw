@@ -411,13 +411,20 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
         )}
 
         {/* Input Row */}
-        <div className={`relative bg-white dark:bg-card rounded-[28px] shadow-sm border p-1.5 transition-all ${dragOver ? 'border-primary ring-1 ring-primary' : 'border-black/10 dark:border-white/10'}`}>
+        <div className={cn(
+          "relative bg-white dark:bg-card rounded-[28px] p-1.5 transition-all duration-200",
+          "shadow-[0_2px_8px_-2px_rgba(0,0,0,0.08),0_4px_20px_-4px_rgba(0,0,0,0.12)]",
+          "dark:shadow-[0_2px_8px_-2px_rgba(0,0,0,0.3),0_4px_20px_-4px_rgba(0,0,0,0.4)]",
+          dragOver
+            ? "border-2 border-primary ring-2 ring-primary/20"
+            : "border border-black/[0.06] dark:border-white/[0.08] hover:border-black/[0.12] dark:hover:border-white/[0.15]"
+        )}>
           {selectedTarget && (
             <div className="px-2.5 pt-2 pb-1">
               <button
                 type="button"
                 onClick={() => setTargetAgentId(null)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/5 px-3 py-1 text-[13px] font-medium text-foreground transition-colors hover:bg-primary/10"
+                className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-3 py-1 text-[13px] font-medium text-foreground transition-all duration-200 hover:bg-primary/15 hover:border-primary/40 hover:shadow-sm"
                 title={t('composer.clearTarget')}
               >
                 <span>{t('composer.targetChip', { agent: selectedTarget.name })}</span>
@@ -426,12 +433,12 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
             </div>
           )}
 
-          <div className="flex items-end gap-1.5">
+          <div className="flex items-end gap-1">
             <ModelSelector className="shrink-0 self-center" />
             <Button
               variant="ghost"
               size="icon"
-              className="shrink-0 h-10 w-10 rounded-full text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10 hover:text-foreground transition-colors"
+              className="shrink-0 h-9 w-9 rounded-full text-muted-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.08] hover:text-foreground transition-all duration-200"
               onClick={pickFiles}
               disabled={disabled || sending || oneApiModelSyncing}
               title={t('composer.attachFiles')}
@@ -445,8 +452,10 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
                   variant="ghost"
                   size="icon"
                   className={cn(
-                    'h-10 w-10 rounded-full text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10 hover:text-foreground transition-colors',
-                    (pickerOpen || selectedTarget) && 'bg-primary/10 text-primary hover:bg-primary/20'
+                    'h-9 w-9 rounded-full text-muted-foreground transition-all duration-200',
+                    (pickerOpen || selectedTarget)
+                      ? 'bg-primary/15 text-primary hover:bg-primary/20'
+                      : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.08] hover:text-foreground'
                   )}
                   onClick={() => setPickerOpen((open) => !open)}
                   disabled={disabled || sending || oneApiModelSyncing}
@@ -455,8 +464,8 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
                   <AtSign className="h-4 w-4" />
                 </Button>
                 {pickerOpen && (
-                  <div className="absolute left-0 bottom-full z-20 mb-2 w-72 overflow-hidden rounded-2xl border border-black/10 bg-white p-1.5 shadow-xl dark:border-white/10 dark:bg-card">
-                    <div className="px-3 py-2 text-[11px] font-medium text-muted-foreground/80">
+                  <div className="absolute left-0 bottom-full z-20 mb-2 w-72 overflow-hidden rounded-2xl border border-black/[0.06] dark:border-white/[0.08] bg-white p-1.5 shadow-[0_8px_30px_rgba(0,0,0,0.12)] dark:bg-card dark:shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
+                    <div className="px-3 py-2 text-[11px] font-medium text-muted-foreground/70">
                       {t('composer.agentPickerTitle', { currentAgent: currentAgentName })}
                     </div>
                     <div className="max-h-64 overflow-y-auto">
@@ -494,7 +503,7 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
                 onPaste={handlePaste}
                 placeholder={disabled ? t('composer.gatewayDisconnectedPlaceholder') : ''}
                 disabled={disabled}
-                className="min-h-[40px] max-h-[200px] resize-none border-0 focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none bg-transparent py-2.5 px-2 text-[15px] placeholder:text-muted-foreground/60 leading-relaxed"
+                className="min-h-[36px] max-h-[200px] resize-none border-0 focus-visible:ring-0 focus-visible:ring-offset-0 shadow-none bg-transparent py-2 px-2 text-[15px] placeholder:text-muted-foreground/50 leading-relaxed"
                 rows={1}
               />
             </div>
@@ -504,25 +513,29 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
               onClick={sending ? handleStop : handleSend}
               disabled={sending ? !canStop : !canSend}
               size="icon"
-              className={`shrink-0 h-10 w-10 rounded-full transition-colors ${
+              className={cn(
+                "shrink-0 h-9 w-9 rounded-full transition-all duration-200",
                 (sending || canSend)
-                  ? 'bg-black/5 dark:bg-white/10 text-foreground hover:bg-black/10 dark:hover:bg-white/20'
-                  : 'text-muted-foreground/50 hover:bg-transparent bg-transparent'
-              }`}
+                  ? 'bg-primary text-primary-foreground hover:bg-primary/90 shadow-sm hover:shadow-md'
+                  : 'text-muted-foreground/40 hover:bg-transparent bg-transparent cursor-not-allowed'
+              )}
               variant="ghost"
               title={sending ? t('composer.stop') : t('composer.send')}
             >
               {sending ? (
-                <Square className="h-4 w-4" fill="currentColor" />
+                <Square className="h-3.5 w-3.5" fill="currentColor" />
               ) : (
-                <SendHorizontal className="h-[18px] w-[18px]" strokeWidth={2} />
+                <SendHorizontal className="h-[18px] w-[18px]" strokeWidth={2.5} />
               )}
             </Button>
           </div>
         </div>
-        <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground/60 px-4">
+        <div className="mt-2.5 flex items-center justify-between gap-2 text-[11px] text-muted-foreground/50 px-4">
           <div className="flex items-center gap-1.5">
-            <div className={cn("w-1.5 h-1.5 rounded-full", gatewayStatus.state === 'running' ? "bg-green-500/80" : "bg-red-500/80")} />
+            <div className={cn(
+              "w-1.5 h-1.5 rounded-full transition-colors duration-300",
+              gatewayStatus.state === 'running' ? "bg-emerald-500" : "bg-red-400"
+            )} />
             <span>
               {t('composer.gatewayStatus', {
                 state: gatewayStatus.state === 'running'
@@ -537,7 +550,7 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
             <Button
               variant="link"
               size="sm"
-              className="h-auto p-0 text-[11px]"
+              className="h-auto p-0 text-[11px] text-destructive/80 hover:text-destructive"
               onClick={() => {
                 setAttachments((prev) => prev.filter((att) => att.status !== 'error'));
                 void pickFiles();
@@ -564,7 +577,7 @@ function AttachmentPreview({
   const isImage = attachment.mimeType.startsWith('image/') && attachment.preview;
 
   return (
-    <div className="relative group rounded-lg overflow-hidden border border-border">
+    <div className="relative group rounded-xl overflow-hidden border border-black/[0.06] dark:border-white/[0.08] bg-muted/30 transition-all duration-200 hover:border-black/[0.12] dark:hover:border-white/[0.15] hover:shadow-sm">
       {isImage ? (
         // Image thumbnail
         <div className="w-16 h-16">
@@ -576,11 +589,11 @@ function AttachmentPreview({
         </div>
       ) : (
         // Generic file card
-        <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 max-w-[200px]">
-          <FileIcon mimeType={attachment.mimeType} className="h-5 w-5 shrink-0 text-muted-foreground" />
+        <div className="flex items-center gap-2.5 px-3 py-2 max-w-[200px]">
+          <FileIcon mimeType={attachment.mimeType} className="h-4.5 w-4.5 shrink-0 text-muted-foreground/70" />
           <div className="min-w-0 overflow-hidden">
-            <p className="text-xs font-medium truncate">{attachment.fileName}</p>
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-xs font-medium truncate text-foreground">{attachment.fileName}</p>
+            <p className="text-[10px] text-muted-foreground/60">
               {attachment.fileSize > 0 ? formatFileSize(attachment.fileSize) : '...'}
             </p>
           </div>
@@ -589,22 +602,22 @@ function AttachmentPreview({
 
       {/* Staging overlay */}
       {attachment.status === 'staging' && (
-        <div className="absolute inset-0 bg-black/40 flex items-center justify-center">
+        <div className="absolute inset-0 bg-black/50 flex items-center justify-center backdrop-blur-[1px]">
           <Loader2 className="h-4 w-4 text-white animate-spin" />
         </div>
       )}
 
       {/* Error overlay */}
       {attachment.status === 'error' && (
-        <div className="absolute inset-0 bg-destructive/20 flex items-center justify-center">
-          <span className="text-[10px] text-destructive font-medium px-1">Error</span>
+        <div className="absolute inset-0 bg-destructive/60 flex items-center justify-center backdrop-blur-[1px]">
+          <span className="text-[10px] text-white font-medium px-1.5">Error</span>
         </div>
       )}
 
       {/* Remove button */}
       <button
         onClick={onRemove}
-        className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground rounded-full p-0.5 opacity-0 group-hover:opacity-100 transition-opacity"
+        className="absolute -top-1.5 -right-1.5 bg-destructive text-destructive-foreground rounded-full p-1 opacity-0 group-hover:opacity-100 transition-all duration-200 hover:scale-110 shadow-sm"
       >
         <X className="h-3 w-3" />
       </button>
@@ -626,12 +639,14 @@ function AgentPickerItem({
       type="button"
       onClick={onSelect}
       className={cn(
-        'flex w-full flex-col items-start rounded-xl px-3 py-2 text-left transition-colors',
-        selected ? 'bg-primary/10 text-foreground' : 'hover:bg-black/5 dark:hover:bg-white/5'
+        'flex w-full flex-col items-start rounded-xl px-3 py-2 text-left transition-all duration-200',
+        selected
+          ? 'bg-primary/15 text-foreground shadow-sm'
+          : 'hover:bg-black/[0.03] dark:hover:bg-white/[0.05]'
       )}
     >
-      <span className="text-[14px] font-medium text-foreground">{agent.name}</span>
-      <span className="text-[11px] text-muted-foreground">
+      <span className="text-[13px] font-medium text-foreground">{agent.name}</span>
+      <span className="text-[11px] text-muted-foreground/60">
         {agent.modelDisplay}
       </span>
     </button>

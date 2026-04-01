@@ -83,10 +83,10 @@
         "copiedPath": "パスをコピーしました",
         "failedCopyPath": "パスのコピーに失敗しました",
         "failedOpenActualFolder": "スキルの実際のフォルダを開けませんでした",
-        "searchTimeoutError": "検索がタイムアウトしました。SkillHubで検索してZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
-        "installTimeoutError": "インストールがタイムアウトしました。SkillHubでZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
-        "searchRateLimitError": "検索リクエストの制限を超過しました。SkillHubで検索してZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
-        "installRateLimitError": "インストールリクエストの制限を超過しました。SkillHubからZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
+        "searchTimeoutError": "検索がタイムアウトしました。ClawHubで検索してZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
+        "installTimeoutError": "インストールがタイムアウトしました。ClawHubでZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
+        "searchRateLimitError": "検索リクエストの制限を超過しました。ClawHubで検索してZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
+        "installRateLimitError": "インストールリクエストの制限を超過しました。ClawHubからZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
         "unknownError": "リクエストに失敗しました。ネットワークを確認して、しばらくしてから再試行してください。",
         "fetchTimeoutError": "スキルリストの取得がタイムアウトしました。ネットワークを確認してください。",
         "fetchRateLimitError": "スキルリスト取得のリクエスト制限を超過しました。後でお試しください。",
@@ -108,10 +108,10 @@
         "installingCli": "CLIをインストール中...",
         "cliNotInstalled": "CLIがインストールされていません。クリックしてインストール",
         "securityNote": "インストール前にスキルカードをクリックして、ClawHubでドキュメントとセキュリティ情報を確認してください。",
-        "manualInstallHint": "ネットワークに問題がありますか？いつでもSkillHubからスキルのZIPをダウンロードし、手動で \"{{path}}\" に展開してインストールできます。",
-        "searching": "SkillHubを検索中...",
+        "manualInstallHint": "ネットワークに問題がありますか？いつでもClawHubからスキルのZIPをダウンロードし、手動で \"{{path}}\" に展開してインストールできます。",
+        "searching": "ClawHubを検索中...",
         "noResults": "検索に一致するスキルが見つかりません。",
         "emptyPrompt": "新しいスキルを検索して機能を拡張しましょう。",
-        "searchError": "SkillHub検索に失敗しました。接続またはインストールを確認してください。"
+        "searchError": "ClawHub検索に失敗しました。接続を確認してください。"
     }
 }

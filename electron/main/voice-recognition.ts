@@ -176,7 +176,7 @@ function buildFullClientRequest(config: AsrConfig, audioFormat: string): Buffer 
       token: config.token,
     },
     user: {
-      uid: 'clawx_desktop_pet',
+      uid: 'mclaw_desktop_pet',
     },
     request: {
       reqid: requestId,

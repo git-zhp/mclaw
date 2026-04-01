@@ -234,7 +234,7 @@ export const useSettingsStore = create<SettingsState>()(
       }),
     }),
     {
-      name: 'clawx-settings',
+      name: 'mclaw-settings',
     }
   )
 );

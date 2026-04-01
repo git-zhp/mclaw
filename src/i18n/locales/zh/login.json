@@ -1,14 +1,12 @@
 {
     "title": "MClaw",
     "subtitle": "欢迎使用 MClaw",
-    "prompt": "请登录 One-API 以继续",
     "username": "用户名",
     "usernamePlaceholder": "请输入用户名",
     "password": "密码",
     "passwordPlaceholder": "请输入密码",
     "loginButton": "登 录",
     "loggingIn": "登录中...",
-    "footer": "Powered by One-API",
     "errors": {
         "fieldsRequired": "请输入用户名和密码",
         "loginFailed": "登录失败，请检查用户名和密码"

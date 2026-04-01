@@ -994,7 +994,7 @@ export function Settings() {
               {t('about.title')}
             </h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* ClawX Info Card */}
+              {/* MClaw Info Card */}
               <div className="p-5 rounded-2xl bg-black/[0.02] dark:bg-white/[0.02] border border-black/5 dark:border-white/5">
                 <div className="flex items-start gap-4">
                   <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">

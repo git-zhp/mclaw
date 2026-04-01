@@ -12,9 +12,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useSettingsStore } from '@/stores/settings';
 import { oneAPIService } from '@/lib/one-api';
+import { invokeIpc } from '@/lib/api-client';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
-import clawxIcon from '@/assets/logo.png';
+import mclawIcon from '@/assets/logo.png';
 
 export function Login() {
   const { t } = useTranslation(['login', 'common']);
@@ -93,6 +94,9 @@ export function Login() {
       // Success
       toast.success(t('login.success.welcome', { name: result.data.display_name || result.data.username }));
 
+      // Initialize desktop pet after login (only shows if it was enabled before)
+      invokeIpc('pet:initAfterLogin').catch(() => { /* ignore pet init errors */ });
+
       // Navigate to home
       navigate('/', { replace: true });
 
@@ -131,7 +135,7 @@ export function Login() {
               className="mb-4"
             >
               <img
-                src={clawxIcon}
+                src={mclawIcon}
                 alt="MClaw"
                 className="h-20 w-20 mx-auto rounded-2xl shadow-lg"
               />
@@ -153,14 +157,7 @@ export function Login() {
             >
               {t('login.subtitle', '欢迎使用 MClaw')}
             </motion.p>
-            <motion.p
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.35 }}
-              className="text-sm text-muted-foreground"
-            >
-              {t('login.prompt', '请登录 One-API 以继续')}
-            </motion.p>
+ 
           </div>
 
           {/* Login Form */}
@@ -251,16 +248,7 @@ export function Login() {
             </div>
           </motion.div>
 
-          {/* Footer */}
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.5 }}
-            className="text-center mt-6 text-sm text-muted-foreground"
-          >
-            <p>{t('login.footer', 'Powered by One-API')}</p>
           </motion.div>
-        </motion.div>
       </div>
     </div>
   );

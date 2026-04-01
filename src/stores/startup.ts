@@ -216,6 +216,9 @@ async function runPreloadTask(): Promise<StartupTaskResult> {
     })());
   }
 
+  // Initialize desktop pet after auth is confirmed (user is already logged in)
+  jobs.push(invokeIpc('pet:initAfterLogin').catch(() => { /* ignore pet init errors */ }));
+
   await Promise.all(jobs);
 
   return {

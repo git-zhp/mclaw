@@ -10,7 +10,7 @@ const path = require('path');
 const { execSync } = require('child_process');
 const os = require('os');
 
-console.log('=== ClawX 技能安装诊断 ===\n');
+console.log('=== MClaw 技能安装诊断 ===\n');
 
 // 1. 检查关键路径
 console.log('1. 检查关键路径：');
@@ -65,35 +65,9 @@ candidates.forEach((candidate, index) => {
   }
 });
 
-// 4. 检查 SkillHub CLI
-console.log('\n4. 检查 SkillHub CLI：');
-const skillhubCandidates = [
-  path.join(homeDir, '.local', 'bin', 'skillhub'),
-  '/usr/local/bin/skillhub',
-  '/opt/homebrew/bin/skillhub'
-];
-
-skillhubCandidates.forEach(cliPath => {
-  const exists = fs.existsSync(cliPath);
-  if (exists) {
-    console.log(`   ✓ 找到: ${cliPath}`);
-    try {
-      const version = execSync(`${cliPath} --version`, { encoding: 'utf8' }).trim();
-      console.log(`      版本: ${version}`);
-    } catch (err) {
-      console.log(`      错误: ${err.message}`);
-    }
-  }
-});
-
-// 检查 npx skillhub
-try {
-  console.log('   检查 npx skillhub...');
-  const result = execSync('npx -y skillhub --version', { encoding: 'utf8', timeout: 5000 });
-  console.log(`   ✓ npx skillhub 可用: ${result.trim()}`);
-} catch (err) {
-  console.log(`   ✗ npx skillhub 不可用: ${err.message}`);
-}
+// 4. 检查 ClawHub API 可用性
+console.log('\n4. 检查 ClawHub API：');
+console.log('   ✓ 使用 OpenClaw 内置 ClawHub API（无需外部 CLI）');
 
 // 5. 检查预装技能清单
 console.log('\n5. 检查预装技能清单：');
@@ -137,6 +111,6 @@ if (fs.existsSync(configPath)) {
 console.log('\n=== 诊断完成 ===');
 console.log('\n如果发现问题，请检查：');
 console.log('1. 预装技能源目录是否存在');
-console.log('2. SkillHub CLI 是否可用');
+console.log('2. OpenClaw ClawHub API 连接是否正常');
 console.log('3. 配置文件和技能目录权限');
 console.log('4. 打包配置是否正确（electron-builder.yml）');

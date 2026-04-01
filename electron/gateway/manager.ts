@@ -114,6 +114,7 @@ export class GatewayManager extends EventEmitter {
   private static readonly HEARTBEAT_MAX_MISSES = 3;
   public static readonly RESTART_COOLDOWN_MS = 5_000;
   private lastRestartAt = 0;
+  private reloadInProgress = false;
 
   constructor(config?: Partial<ReconnectConfig>) {
     super();
@@ -149,7 +150,7 @@ export class GatewayManager extends EventEmitter {
   private async initDeviceIdentity(): Promise<void> {
     if (this.deviceIdentity) return; // already loaded
     try {
-      const identityPath = path.join(app.getPath('userData'), 'clawx-device-identity.json');
+      const identityPath = path.join(app.getPath('userData'), 'mclaw-device-identity.json');
       this.deviceIdentity = await loadOrCreateDeviceIdentity(identityPath);
       logger.debug(`Device identity loaded (deviceId=${this.deviceIdentity.deviceId})`);
     } catch (err) {
@@ -529,25 +530,42 @@ export class GatewayManager extends EventEmitter {
     }
 
     try {
+      // Mark reload in progress to prevent reconnect from interfering
+      this.reloadInProgress = true;
       process.kill(this.process.pid, 'SIGUSR1');
       logger.info(`Sent SIGUSR1 to Gateway for config reload (pid=${this.process.pid})`);
-      // Some gateway builds do not handle SIGUSR1 as an in-process reload.
-      // If process state doesn't recover quickly, fall back to restart.
-      await new Promise((resolve) => setTimeout(resolve, 1500));
+      // Wait for Gateway to complete its in-process reload and become ready again.
+      // The Gateway will close the WebSocket (code=1012) during reload, but we
+      // suppress reconnect because reloadInProgress is set.
+      await waitForGatewayReady({
+        port: this.status.port,
+        getProcessExitCode: () => this.processExitCode,
+        retries: 30,
+        intervalMs: 100,
+      });
+
+      // Reconnect to the freshly reloaded Gateway
+      this.reloadInProgress = false;
+      await this.connect(this.status.port);
+
       if (this.status.state !== 'running' || !this.process?.pid) {
-        logger.warn('[gateway-refresh] mode=reload result=fallback_restart cause=post_signal_unhealthy');
-        logger.warn('Gateway did not stay running after reload signal, falling back to restart');
+        logger.warn('[gateway-refresh] mode=reload result=fallback_restart cause=post_reconnect_unhealthy');
+        logger.warn('Gateway did not reconnect successfully after reload, falling back to restart');
         await this.restart();
       } else {
         const pidAfter = this.process.pid;
+        this.startHealthCheck();
         logger.info(
           `[gateway-refresh] mode=reload result=applied_in_place pidBefore=${pidBefore} pidAfter=${pidAfter}`,
         );
       }
     } catch (error) {
-      logger.warn('[gateway-refresh] mode=reload result=fallback_restart cause=signal_error');
-      logger.warn('Gateway reload signal failed, falling back to restart:', error);
+      this.reloadInProgress = false;
+      logger.warn('[gateway-refresh] mode=reload result=fallback_restart cause=reload_error');
+      logger.warn('Gateway reload failed, falling back to restart:', error);
       await this.restart();
+    } finally {
+      this.reloadInProgress = false;
     }
   }
 
@@ -776,6 +794,12 @@ export class GatewayManager extends EventEmitter {
       },
       onCloseAfterHandshake: () => {
         this.connectionMonitor.clear();
+        // Skip reconnect if this close is part of an ongoing reload operation.
+        // The reload() method will handle reconnection after the Gateway becomes ready.
+        if (this.reloadInProgress) {
+          logger.debug('WebSocket closed during reload, reconnect handled by reload()');
+          return;
+        }
         if (this.status.state === 'running') {
           this.setStatus({ state: 'stopped' });
           this.scheduleReconnect();

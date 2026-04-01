@@ -8,14 +8,14 @@
  */
 export const PORTS = {
   /** MClaw GUI development server port */
-  CLAWX_DEV: 5173,
-  
+  MCLAW_DEV: 5173,
+
   /** MClaw GUI production port (for reference) */
-  CLAWX_GUI: 23333,
+  MCLAW_GUI: 23333,
 
   /** Local host API server port */
-  CLAWX_HOST_API: 3210,
-  
+  MCLAW_HOST_API: 3210,
+
   /** OpenClaw Gateway port */
   OPENCLAW_GATEWAY: 18789,
 } as const;
@@ -24,7 +24,7 @@ export const PORTS = {
  * Get port from environment or default
  */
 export function getPort(key: keyof typeof PORTS): number {
-  const envKey = `CLAWX_PORT_${key}`;
+  const envKey = `MCLAW_PORT_${key}`;
   const envValue = process.env[envKey];
   return envValue ? parseInt(envValue, 10) : PORTS[key];
 }
@@ -35,12 +35,12 @@ export function getPort(key: keyof typeof PORTS): number {
 export const APP_PATHS = {
   /** OpenClaw configuration directory */
   OPENCLAW_CONFIG: '~/.mclaw-app',
-  
+
   /** MClaw configuration directory */
-  CLAWX_CONFIG: '~/.clawx',
-  
+  MCLAW_CONFIG: '~/.mclaw',
+
   /** Log files directory */
-  LOGS: '~/.clawx/logs',
+  LOGS: '~/.mclaw/logs',
 } as const;
 
 /**

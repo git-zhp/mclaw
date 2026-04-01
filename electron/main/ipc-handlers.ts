@@ -59,7 +59,7 @@ import {
 import { validateApiKeyWithProvider } from '../services/providers/provider-validation';
 import { getAppUpdater } from './updater';
 import { registerHostApiProxyHandlers } from './ipc/host-api-proxy';
-import { showPetWindow, hidePetWindow, togglePetWindow, closePetWindow, getPetWindow } from './pet-window';
+import { showPetWindow, hidePetWindow, togglePetWindow, closePetWindow, getPetWindow, showPetAfterLogin } from './pet-window';
 import { showSpeechBubble, hideSpeechBubble, registerSpeechBubbleHandlers, showResultBubble } from './speech-bubble-window';
 import { registerVoiceRecognitionHandlers } from './voice-recognition';
 import {
@@ -1823,7 +1823,7 @@ function registerProviderHandlers(gatewayManager: GatewayManager): void {
         const resolvedBaseUrl = options?.baseUrl || provider?.baseUrl || registryBaseUrl;
         const resolvedProtocol = options?.apiProtocol || provider?.apiProtocol;
 
-        console.log(`[clawx-validate] validating provider type: ${providerType}`);
+        console.log(`[mclaw-validate] validating provider type: ${providerType}`);
         return await validateApiKeyWithProvider(providerType, apiKey, {
           baseUrl: resolvedBaseUrl,
           apiProtocol: resolvedProtocol,
@@ -2486,6 +2486,12 @@ function registerPetHandlers(): void {
 
   ipcMain.handle('pet:close', () => {
     closePetWindow();
+    return { success: true };
+  });
+
+  // Show pet after login - only called after authentication succeeds
+  ipcMain.handle('pet:initAfterLogin', async () => {
+    await showPetAfterLogin();
     return { success: true };
   });
 

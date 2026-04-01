@@ -216,12 +216,25 @@ export async function shouldAutoShowPet(): Promise<boolean> {
 }
 
 /**
- * Initialize desktop pet (call on app ready)
+ * Initialize desktop pet state (call on app ready)
+ * Only loads saved state, does NOT auto-show the pet window.
+ * The pet window should only be shown after login is successful.
  */
 export async function initDesktopPet(): Promise<void> {
-  const shouldShow = await shouldAutoShowPet();
-  if (shouldShow) {
+  // Just load the saved state, don't auto-show
+  // The pet will be shown via showPetAfterLogin() after authentication
+  const state = await getPetWindowState();
+  logger.info(`Desktop pet state loaded: visible=${state.visible}, position=${state.x},${state.y}`);
+}
+
+/**
+ * Show the desktop pet after login is successful
+ * This should be called from the renderer process after login completes
+ */
+export async function showPetAfterLogin(): Promise<void> {
+  const state = await getPetWindowState();
+  if (state.visible) {
     await createPetWindow();
-    logger.info('Desktop pet auto-shown on startup');
+    logger.info('Desktop pet shown after login');
   }
 }

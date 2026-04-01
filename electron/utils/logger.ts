@@ -102,7 +102,7 @@ export function initLogger(): void {
     }
 
     const timestamp = new Date().toISOString().split('T')[0];
-    logFilePath = join(logDir, `clawx-${timestamp}.log`);
+    logFilePath = join(logDir, `mclaw-${timestamp}.log`);
 
     // Write a separator for new session (sync is OK — happens once at startup)
     const sessionHeader = `\n${'='.repeat(80)}\n[${new Date().toISOString()}] === MClaw Session Start (v${app.getVersion()}) ===\n${'='.repeat(80)}\n`;

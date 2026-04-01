@@ -44,7 +44,7 @@ export function getOpenClawSkillsDir(): string {
  * Get MClaw config directory
  */
 export function getMClawConfigDir(): string {
-  return join(homedir(), '.clawx');
+  return join(homedir(), '.mclaw');
 }
 
 /**
@@ -136,91 +136,6 @@ export function getClawHubCliEntryPath(): string {
 export function getClawHubCliBinPath(): string {
   const binName = process.platform === 'win32' ? 'clawhub.cmd' : 'clawhub';
   return join(app.getAppPath(), 'node_modules', '.bin', binName);
-}
-
-/**
- * Get SkillHub CLI binary path (国内镜像加速)
- * SkillHub CLI 安装后通常位于:
- * - macOS/Linux: ~/.local/bin/skillhub 或 /usr/local/bin/skillhub
- * - Windows: %USERPROFILE%\.local\bin\skillhub.exe
- */
-export function getSkillHubCliBinPath(): string | null {
-  const candidates: string[] = [];
-
-  if (process.platform === 'win32') {
-    candidates.push(
-      join(homedir(), '.local', 'bin', 'skillhub.exe'),
-      join(homedir(), 'AppData', 'Local', 'skillhub', 'skillhub.exe'),
-    );
-  } else {
-    candidates.push(
-      join(homedir(), '.local', 'bin', 'skillhub'),
-      '/usr/local/bin/skillhub',
-      '/opt/homebrew/bin/skillhub',
-    );
-  }
-
-  for (const path of candidates) {
-    if (existsSync(path)) {
-      return path;
-    }
-  }
-
-  return null;
-}
-
-/**
- * Get bundled SkillHub CLI script path (from node_modules)
- */
-export function getBundledSkillHubPath(): string | null {
-  const appPath = app.getAppPath();
-
-  // Try common locations first (npm-style + dev fallback)
-  const candidates = [
-    join(process.resourcesPath, 'skillhub', 'index.js'),
-    join(appPath, 'node_modules', 'skillhub', 'dist', 'index.js'),
-    join(appPath, 'node_modules', 'skillhub', 'bin', 'skillhub.js'),
-    join(__dirname, '../../node_modules/skillhub/dist/index.js'),
-    join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', 'skillhub', 'dist', 'index.js'),
-    join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', 'skillhub', 'bin', 'skillhub.js'),
-  ];
-
-  for (const candidate of candidates) {
-    if (existsSync(candidate)) {
-      return candidate;
-    }
-  }
-
-  // pnpm layout fallback: node_modules/.pnpm/skillhub@.../node_modules/skillhub/dist/index.js
-  const pnpmDirs = [
-    join(appPath, 'node_modules', '.pnpm'),
-    join(process.resourcesPath, 'app.asar.unpacked', 'node_modules', '.pnpm'),
-  ];
-  for (const pnpmDir of pnpmDirs) {
-    if (!existsSync(pnpmDir)) continue;
-    try {
-      const entries = readdirSync(pnpmDir, { withFileTypes: true });
-      for (const entry of entries) {
-        if (!entry.isDirectory()) continue;
-        if (!entry.name.startsWith('skillhub@')) continue;
-        const distPath = join(pnpmDir, entry.name, 'node_modules', 'skillhub', 'dist', 'index.js');
-        if (existsSync(distPath)) return distPath;
-        const binPath = join(pnpmDir, entry.name, 'node_modules', 'skillhub', 'bin', 'skillhub.js');
-        if (existsSync(binPath)) return binPath;
-      }
-    } catch {
-      continue;
-    }
-  }
-
-  return null;
-}
-
-/**
- * Check if SkillHub CLI is available
- */
-export function isSkillHubCliAvailable(): boolean {
-  return getSkillHubCliBinPath() !== null || getBundledSkillHubPath() !== null;
 }
 
 /**

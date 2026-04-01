@@ -1,4 +1,4 @@
-import clawxLogo from '@/assets/logo.png';
+import mclawLogo from '@/assets/logo.png';
 import type { LocalizedText, StartupTaskId } from '@/lib/startup';
 
 export interface StartupVisualConfig {
@@ -37,16 +37,16 @@ export interface StartupScreenConfig {
 
 export const startupScreenConfig: StartupScreenConfig = {
   visuals: {
-    logoSrc: clawxLogo,
+    logoSrc: mclawLogo,
     logoAlt: {
-      en: 'ClawX logo',
-      zh: 'ClawX 标志',
-      ja: 'ClawX ロゴ',
+      en: 'MClaw logo',
+      zh: 'MClaw 标志',
+      ja: 'MClaw ロゴ',
     },
     title: {
-      en: 'ClawX is getting everything ready',
-      zh: 'ClawX 正在启动中，你的小龙虾马上就位',
-      ja: 'ClawX が起動中です。ロブスターがもうすぐスタンバイします',
+      en: 'MClaw is getting everything ready',
+      zh: 'MClaw 正在启动中，你的小龙虾马上就位',
+      ja: 'MClaw が起動中です。ロブスターがもうすぐスタンバイします',
     },
     subtitle: {
       en: 'Core services, connectivity, and your workspace are preparing in sequence.',
@@ -63,7 +63,7 @@ export const startupScreenConfig: StartupScreenConfig = {
       zh: '这里会实时反馈启动状态，进入主页面后无需二次等待。',
       ja: 'ここで起動状況をリアルタイム表示するため、遷移後に二度待つ必要はありません。',
     },
-    footerIconSrc: clawxLogo,
+    footerIconSrc: mclawLogo,
   },
   animation: {
     pulseScale: 1.06,
