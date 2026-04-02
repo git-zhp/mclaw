@@ -76,6 +76,42 @@ async function setupTarget(id) {
     }
 
     echo(chalk.green`✅ Success: ${outputNode}`);
+
+    // Create the openclaw-runtime batch wrapper for Windows
+    const runtimeWrapper = path.join(targetDir, 'openclaw-runtime.bat');
+    const wrapperContent = `@echo off
+setlocal enabledelayedexpansion
+
+set "SCRIPT_DIR=%~dp0"
+set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
+
+:find_resolved
+for %%i in ("%SCRIPT_DIR%") do set "RESOLVED_DIR=%%~dpi"
+set "RESOLVED_DIR=%RESOLVED_DIR:~0,-1%"
+if "%RESOLVED_DIR%" neq "%SCRIPT_DIR%" (
+    set "SCRIPT_DIR=%RESOLVED_DIR%"
+    goto :find_resolved
+)
+
+set "RESOURCES_DIR=%SCRIPT_DIR%"
+set "PACKAGED_ENTRY=%RESOURCES_DIR%\\openclaw\\openclaw.mjs"
+set "PACKAGED_NODE=%SCRIPT_DIR%\\node.exe"
+set "INSTALL_DIR=%RESOURCES_DIR%"
+
+if exist "%PACKAGED_ENTRY%" (
+    if exist "%PACKAGED_NODE%" (
+        "%PACKAGED_NODE%" "%PACKAGED_ENTRY%" %*
+    ) else (
+        echo Error: node.exe not found at %PACKAGED_NODE% >&2
+        exit /b 1
+    )
+) else (
+    echo Error: openclaw entry not found at %PACKAGED_ENTRY% >&2
+    exit /b 1
+)
+`;
+    await fs.writeFile(runtimeWrapper, wrapperContent, 'utf8');
+    echo(chalk.green`✅ Created runtime wrapper: ${runtimeWrapper}`);
   } finally {
     await fs.remove(archivePath);
     await fs.remove(tempDir);

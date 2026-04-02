@@ -23,6 +23,8 @@
         "qrConnected": "{{name}} 连接成功",
         "qrFailed": "{{name}} 连接失败: {{error}}",
         "channelSaved": "频道 {{name}} 已保存",
+        "channelSavedReload": "频道 {{name}} 已保存，正在刷新连接...",
+        "channelSavedRestart": "频道 {{name}} 已保存，正在重启网关...",
         "channelConnecting": "正在连接 {{name}}...",
         "savedButRefreshFailed": "配置已保存，但刷新页面数据失败，请手动刷新查看最新状态",
         "restartManual": "请手动重启网关",

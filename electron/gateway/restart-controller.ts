@@ -42,6 +42,9 @@ export class GatewayRestartController {
 
   recordRestartCompleted(): void {
     this.lastRestartCompletedAt = Date.now();
+    // Clear any pending debounce timer to prevent stale timer from
+    // triggering a restart after the restart cycle has completed
+    this.clearDebounceTimer();
   }
 
   flushDeferredRestart(

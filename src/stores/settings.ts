@@ -32,7 +32,6 @@ interface SettingsState {
   launchAtStartup: boolean;
 
   // Gateway
-  gatewayAutoStart: boolean;
   gatewayPort: number;
   proxyEnabled: boolean;
   proxyServer: string;
@@ -67,7 +66,6 @@ interface SettingsState {
   setLanguage: (language: string) => void;
   setStartMinimized: (value: boolean) => void;
   setLaunchAtStartup: (value: boolean) => void;
-  setGatewayAutoStart: (value: boolean) => void;
   setGatewayPort: (port: number) => void;
   setProxyEnabled: (value: boolean) => void;
   setProxyServer: (value: string) => void;
@@ -99,7 +97,6 @@ const defaultSettings = {
   language: resolveSupportedLanguage(typeof navigator !== 'undefined' ? navigator.language : undefined),
   startMinimized: false,
   launchAtStartup: false,
-  gatewayAutoStart: true,
   gatewayPort: 18789,
   proxyEnabled: false,
   proxyServer: '',
@@ -169,13 +166,6 @@ export const useSettingsStore = create<SettingsState>()(
         void hostApiFetch('/api/settings/launchAtStartup', {
           method: 'PUT',
           body: JSON.stringify({ value: launchAtStartup }),
-        }).catch(() => { });
-      },
-      setGatewayAutoStart: (gatewayAutoStart) => {
-        set({ gatewayAutoStart });
-        void hostApiFetch('/api/settings/gatewayAutoStart', {
-          method: 'PUT',
-          body: JSON.stringify({ value: gatewayAutoStart }),
         }).catch(() => { });
       },
       setGatewayPort: (gatewayPort) => {

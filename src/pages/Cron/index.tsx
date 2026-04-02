@@ -275,8 +275,9 @@ function TaskDialog({ job, configuredChannels, onClose, onSave }: TaskDialogProp
         ? [...selectableChannels, configuredChannels.find((group) => group.channelType === deliveryChannel) || { channelType: deliveryChannel, defaultAccountId: 'default', accounts: [] }]
         : selectableChannels
     );
-  const effectiveDeliveryChannel = deliveryChannel
-    || (deliveryMode === 'announce' ? (availableChannels[0]?.channelType || '') : '');
+  const effectiveDeliveryChannel = (deliveryMode === 'announce' && deliveryChannel)
+    ? deliveryChannel
+    : (availableChannels[0]?.channelType || '');
   const unsupportedDeliveryChannel = !!effectiveDeliveryChannel && !isSupportedCronDeliveryChannel(effectiveDeliveryChannel);
   const selectedChannel = availableChannels.find((group) => group.channelType === effectiveDeliveryChannel);
   const deliveryAccountOptions = (selectedChannel?.accounts ?? []).map((account) => ({
@@ -319,12 +320,6 @@ function TaskDialog({ job, configuredChannels, onClose, onSave }: TaskDialogProp
       return;
     }
 
-    if (showsAccountSelector && !selectedResolvedAccountId) {
-      setChannelTargetOptions([]);
-      setLoadingChannelTargets(false);
-      return;
-    }
-
     let cancelled = false;
     setLoadingChannelTargets(true);
     const params = new URLSearchParams({ channelType: effectiveDeliveryChannel });
@@ -353,7 +348,7 @@ function TaskDialog({ job, configuredChannels, onClose, onSave }: TaskDialogProp
     return () => {
       cancelled = true;
     };
-  }, [deliveryMode, effectiveDeliveryChannel, selectedResolvedAccountId, showsAccountSelector, unsupportedDeliveryChannel]);
+  }, [deliveryMode, effectiveDeliveryChannel, selectedResolvedAccountId, unsupportedDeliveryChannel]);
 
   const handleSubmit = async () => {
     if (!name.trim()) {
@@ -501,140 +496,125 @@ function TaskDialog({ job, configuredChannels, onClose, onSave }: TaskDialogProp
             </div>
           </div>
 
-          {/* Delivery */}
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <Label className="text-[14px] text-foreground/80 font-bold">{t('dialog.deliveryTitle')}</Label>
-              <p className="text-[12px] text-muted-foreground">{t('dialog.deliveryDescription')}</p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <Button
-                type="button"
-                variant={deliveryMode === 'none' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setDeliveryMode('none')}
-                className={cn(
-                  'justify-start h-auto min-h-12 rounded-xl px-4 py-3 text-left whitespace-normal',
-                  deliveryMode === 'none'
-                    ? 'bg-primary hover:bg-primary/90 text-primary-foreground border-transparent'
-                    : 'bg-[#eeece3] dark:bg-muted border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 text-foreground/80 hover:text-foreground',
+          {/* Delivery - Temporarily hidden for external channel mode */}
+          {false && deliveryMode === 'announce' && (
+            <div className="space-y-3 rounded-2xl border border-black/5 dark:border-white/5 bg-[#eeece3] dark:bg-muted p-4 shadow-sm">
+              <div className="space-y-2">
+                <Label htmlFor="delivery-channel" className="text-[13px] text-foreground/80 font-bold">
+                  {t('dialog.deliveryChannel')}
+                </Label>
+                <SelectField
+                  id="delivery-channel"
+                  value={effectiveDeliveryChannel}
+                  onChange={(event) => {
+                    setDeliveryChannel(event.target.value);
+                    setSelectedDeliveryAccountId('');
+                    setDeliveryTarget('');
+                  }}
+                >
+                  <option value="">{t('dialog.selectChannel')}</option>
+                  {availableChannels.map((group) => (
+                    <option key={group.channelType} value={group.channelType}>
+                      {!isSupportedCronDeliveryChannel(group.channelType)
+                        ? `${getChannelDisplayName(group.channelType)} (${t('dialog.channelUnsupportedTag')})`
+                        : getChannelDisplayName(group.channelType)}
+                    </option>
+                  ))}
+                </SelectField>
+                {availableChannels.length === 0 && (
+                  <p className="text-[12px] text-muted-foreground">{t('dialog.noChannels')}</p>
                 )}
-              >
-                <div>
-                  <div className="text-[13px] font-semibold">{t('dialog.deliveryModeNone')}</div>
-                  <div className="text-[11px] opacity-80">{t('dialog.deliveryModeNoneDesc')}</div>
-                </div>
-              </Button>
-              <Button
-                type="button"
-                variant={deliveryMode === 'announce' ? 'default' : 'outline'}
-                size="sm"
-                onClick={() => setDeliveryMode('announce')}
-                className={cn(
-                  'justify-start h-auto min-h-12 rounded-xl px-4 py-3 text-left whitespace-normal',
-                  deliveryMode === 'announce'
-                    ? 'bg-primary hover:bg-primary/90 text-primary-foreground border-transparent'
-                    : 'bg-[#eeece3] dark:bg-muted border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5 text-foreground/80 hover:text-foreground',
+                {unsupportedDeliveryChannel && (
+                  <p className="text-[12px] text-destructive">{t('dialog.deliveryChannelUnsupported')}</p>
                 )}
-              >
-                <div>
-                  <div className="text-[13px] font-semibold">{t('dialog.deliveryModeAnnounce')}</div>
-                  <div className="text-[11px] opacity-80">{t('dialog.deliveryModeAnnounceDesc')}</div>
-                </div>
-              </Button>
-            </div>
+                {selectedChannel && (
+                  <p className="text-[12px] text-muted-foreground">
+                    {t('dialog.deliveryDefaultAccountHint', { account: selectedChannel.defaultAccountId })}
+                  </p>
+                )}
+              </div>
 
-            {deliveryMode === 'announce' && (
-              <div className="space-y-3 rounded-2xl border border-black/5 dark:border-white/5 bg-[#eeece3] dark:bg-muted p-4 shadow-sm">
+              {showsAccountSelector && (
                 <div className="space-y-2">
-                  <Label htmlFor="delivery-channel" className="text-[13px] text-foreground/80 font-bold">
-                    {t('dialog.deliveryChannel')}
+                  <Label htmlFor="delivery-account" className="text-[13px] text-foreground/80 font-bold">
+                    {t('dialog.deliveryAccount')}
                   </Label>
                   <SelectField
-                    id="delivery-channel"
-                    value={effectiveDeliveryChannel}
+                    id="delivery-account"
+                    value={effectiveDeliveryAccountId}
                     onChange={(event) => {
-                      setDeliveryChannel(event.target.value);
-                      setSelectedDeliveryAccountId('');
+                      setSelectedDeliveryAccountId(event.target.value);
                       setDeliveryTarget('');
                     }}
+                    disabled={deliveryAccountOptions.length === 0}
                   >
-                    <option value="">{t('dialog.selectChannel')}</option>
-                    {availableChannels.map((group) => (
-                      <option key={group.channelType} value={group.channelType}>
-                        {!isSupportedCronDeliveryChannel(group.channelType)
-                          ? `${getChannelDisplayName(group.channelType)} (${t('dialog.channelUnsupportedTag')})`
-                          : getChannelDisplayName(group.channelType)}
+                    <option value="">
+                      {t('dialog.selectDeliveryAccount')}
+                    </option>
+                    {deliveryAccountOptions.map((option) => (
+                      <option key={option.accountId} value={option.accountId}>
+                        {option.displayName}
                       </option>
                     ))}
                   </SelectField>
-                  {availableChannels.length === 0 && (
-                    <p className="text-[12px] text-muted-foreground">{t('dialog.noChannels')}</p>
-                  )}
-                  {unsupportedDeliveryChannel && (
-                    <p className="text-[12px] text-destructive">{t('dialog.deliveryChannelUnsupported')}</p>
-                  )}
-                  {selectedChannel && (
-                    <p className="text-[12px] text-muted-foreground">
-                      {t('dialog.deliveryDefaultAccountHint', { account: selectedChannel.defaultAccountId })}
-                    </p>
-                  )}
+                  <p className="text-[12px] text-muted-foreground">{t('dialog.deliveryAccountDesc')}</p>
                 </div>
+              )}
 
-                {showsAccountSelector && (
-                  <div className="space-y-2">
-                    <Label htmlFor="delivery-account" className="text-[13px] text-foreground/80 font-bold">
-                      {t('dialog.deliveryAccount')}
-                    </Label>
-                    <SelectField
-                      id="delivery-account"
-                      value={effectiveDeliveryAccountId}
-                      onChange={(event) => {
-                        setSelectedDeliveryAccountId(event.target.value);
-                        setDeliveryTarget('');
-                      }}
-                      disabled={deliveryAccountOptions.length === 0}
-                    >
-                      <option value="">
-                        {t('dialog.selectDeliveryAccount')}
-                      </option>
-                      {deliveryAccountOptions.map((option) => (
-                        <option key={option.accountId} value={option.accountId}>
-                          {option.displayName}
-                        </option>
+              <div className="space-y-2">
+                <Label htmlFor="delivery-target-input" className="text-[13px] text-foreground/80 font-bold">
+                  {t('dialog.deliveryTarget')}
+                </Label>
+                <Input
+                  id="delivery-target-input"
+                  placeholder={effectiveDeliveryChannel === 'feishu'
+                    ? t('dialog.deliveryTargetPlaceholderFeishu')
+                    : t('dialog.deliveryTargetPlaceholder')}
+                  value={deliveryTarget}
+                  onChange={(e) => setDeliveryTarget(e.target.value)}
+                  className="h-[44px] rounded-xl font-mono text-[13px] bg-muted dark:bg-muted border-black/10 dark:border-white/10 focus-visible:ring-2 focus-visible:ring-primary/50 focus-visible:border-primary shadow-sm transition-all text-foreground placeholder:text-foreground/40"
+                />
+                {loadingChannelTargets && (
+                  <p className="text-[12px] text-muted-foreground flex items-center gap-1">
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                    {t('dialog.loadingTargets')}
+                  </p>
+                )}
+                {availableTargetOptions.length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-[12px] text-muted-foreground">{t('dialog.deliveryTargetDescAuto')}</p>
+                    <div className="flex flex-wrap gap-1">
+                      {availableTargetOptions.map((option) => (
+                        <button
+                          key={option.value}
+                          type="button"
+                          onClick={() => setDeliveryTarget(option.value)}
+                          className={cn(
+                            "text-[11px] px-2 py-1 rounded-md border transition-colors",
+                            deliveryTarget === option.value
+                              ? "bg-primary text-primary-foreground border-primary"
+                              : "bg-muted dark:bg-muted border-black/10 dark:border-white/10 hover:bg-black/5 dark:hover:bg-white/5"
+                          )}
+                        >
+                          {option.label}
+                        </button>
                       ))}
-                    </SelectField>
-                    <p className="text-[12px] text-muted-foreground">{t('dialog.deliveryAccountDesc')}</p>
+                    </div>
                   </div>
                 )}
-
-                <div className="space-y-2">
-                  <Label htmlFor="delivery-target-select" className="text-[13px] text-foreground/80 font-bold">
-                    {t('dialog.deliveryTarget')}
-                  </Label>
-                  <SelectField
-                    id="delivery-target-select"
-                    value={deliveryTarget}
-                    onChange={(event) => setDeliveryTarget(event.target.value)}
-                    disabled={loadingChannelTargets || availableTargetOptions.length === 0}
-                  >
-                    <option value="">{loadingChannelTargets ? t('dialog.loadingTargets') : t('dialog.selectDeliveryTarget')}</option>
-                    {availableTargetOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </SelectField>
+                {!loadingChannelTargets && availableTargetOptions.length === 0 && (
                   <p className="text-[12px] text-muted-foreground">
-                    {availableTargetOptions.length > 0
-                      ? t('dialog.deliveryTargetDescAuto')
-                      : t('dialog.noDeliveryTargets')}
+                    {t('dialog.noDeliveryTargets')}
                   </p>
-                </div>
+                )}
+                {effectiveDeliveryChannel === 'feishu' && (
+                  <p className="text-[12px] text-muted-foreground">
+                    {t('dialog.deliveryTargetDescFeishu')}
+                  </p>
+                )}
               </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Enabled */}
           <div className="flex items-center justify-between bg-muted dark:bg-muted p-4 rounded-2xl shadow-sm border border-black/5 dark:border-white/5">

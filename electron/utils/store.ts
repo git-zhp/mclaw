@@ -29,7 +29,6 @@ export interface AppSettings {
   launchAtStartup: boolean;
 
   // Gateway
-  gatewayAutoStart: boolean;
   gatewayPort: number;
   gatewayToken: string;
   proxyEnabled: boolean;
@@ -53,6 +52,11 @@ export interface AppSettings {
   selectedBundles: string[];
   enabledSkills: string[];
   disabledSkills: string[];
+
+  // ASR (Volcengine)
+  volcengineAsrAppId: string;
+  volcengineAccessKey: string;
+  volcengineAsrCluster: string;
 }
 
 /**
@@ -77,7 +81,6 @@ function createDefaultSettings(): AppSettings {
     launchAtStartup: false,
 
     // Gateway
-    gatewayAutoStart: true,
     gatewayPort: 18789,
     gatewayToken: generateToken(),
     proxyEnabled: false,
@@ -101,6 +104,11 @@ function createDefaultSettings(): AppSettings {
     selectedBundles: ['productivity', 'developer'],
     enabledSkills: [],
     disabledSkills: [],
+
+    // ASR (Volcengine)
+    volcengineAsrAppId: '',
+    volcengineAccessKey: '',
+    volcengineAsrCluster: 'volcengine_streaming_common',
   };
 }
 

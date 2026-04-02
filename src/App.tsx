@@ -125,44 +125,31 @@ function App() {
       return;
     }
 
-    // Handle login destination (only if not already logged in)
-    if (startupDestination === '/login' && !oneApiUser) {
+    // User not logged in → go to login
+    if (!oneApiUser) {
       if (!location.pathname.startsWith('/login')) {
         navigate('/login', { replace: true });
       }
       return;
     }
 
-    // Handle setup destination
-    if (startupDestination === '/setup') {
-      if (!location.pathname.startsWith('/setup')) {
-        navigate('/setup', { replace: true });
-      }
-      return;
-    }
-
-    // Already logged in on login page → redirect to home
-    if (oneApiUser && location.pathname === '/login') {
+    // User logged in but on login page → go to home
+    if (location.pathname === '/login') {
       navigate('/', { replace: true });
       return;
     }
 
-    // Not logged in and not on login page → redirect to login
-    if (!oneApiUser && !location.pathname.startsWith('/login')) {
-      navigate('/login', { replace: true });
+    // Setup not complete → go to setup (unless already there)
+    if (!setupComplete && !location.pathname.startsWith('/setup')) {
+      navigate('/setup', { replace: true });
       return;
     }
 
-    // Legacy setup check
+    // Setup complete but on setup page → go to home
     if (setupComplete && location.pathname.startsWith('/setup')) {
       navigate('/', { replace: true });
-      return;
     }
-
-    if (!setupComplete && !location.pathname.startsWith('/setup') && !location.pathname.startsWith('/login')) {
-      navigate('/setup', { replace: true });
-    }
-  }, [location.pathname, navigate, setupComplete, shouldBypassStartup, startupDestination, startupPhase, oneApiUser]);
+  }, [location.pathname, navigate, setupComplete, shouldBypassStartup, startupPhase, oneApiUser]);
 
   useEffect(() => {
     const handleNavigate = (...args: unknown[]) => {

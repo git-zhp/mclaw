@@ -398,6 +398,8 @@ export function ChannelConfigModal({
         success?: boolean;
         error?: string;
         warning?: string;
+        willReload?: boolean;
+        willRestart?: boolean;
       }>('/api/channels/config', {
         method: 'POST',
         body: JSON.stringify({ channelType: selectedType, config, accountId: resolvedAccountId }),
@@ -409,6 +411,12 @@ export function ChannelConfigModal({
         toast.warning(saveResult.warning);
       }
 
+      if (saveResult.willRestart) {
+        toast.warning(t('toast.channelSavedRestart', { name: meta.name }));
+      } else if (saveResult.willReload) {
+        toast.success(t('toast.channelSavedReload', { name: meta.name }));
+      }
+
       try {
         await finishSave(selectedType);
       } catch (postSaveError) {
@@ -417,7 +425,9 @@ export function ChannelConfigModal({
       }
 
       toast.success(t('toast.channelSaved', { name: meta.name }));
-      toast.success(t('toast.channelConnecting', { name: meta.name }));
+      if (!saveResult.willRestart) {
+        toast.success(t('toast.channelConnecting', { name: meta.name }));
+      }
       await new Promise((resolve) => setTimeout(resolve, 800));
       onClose();
     } catch (error) {

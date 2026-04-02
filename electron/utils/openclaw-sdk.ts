@@ -49,10 +49,6 @@ const _slackSdk = requireOpenClawSdk('openclaw/plugin-sdk/slack') as {
   normalizeSlackMessagingTarget: (target: string) => string | undefined;
 };
 
-const _whatsappSdk = requireOpenClawSdk('openclaw/plugin-sdk/whatsapp-shared') as {
-  normalizeWhatsAppMessagingTarget: (target: string) => string | undefined;
-};
-
 export const {
   listDiscordDirectoryGroupsFromConfig,
   listDiscordDirectoryPeersFromConfig,
@@ -70,5 +66,3 @@ export const {
   listSlackDirectoryPeersFromConfig,
   normalizeSlackMessagingTarget,
 } = _slackSdk;
-
-export const { normalizeWhatsAppMessagingTarget } = _whatsappSdk;

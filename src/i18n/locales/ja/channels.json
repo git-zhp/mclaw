@@ -20,8 +20,6 @@
     "showAll": "すべて表示",
     "pluginBadge": "プラグイン",
     "toast": {
-        "whatsappConnected": "WhatsApp が正常に接続されました",
-        "whatsappFailed": "WhatsApp 接続に失敗しました: {{error}}",
         "qrConnected": "{{name}} が正常に接続されました",
         "qrFailed": "{{name}} の接続に失敗しました: {{error}}",
         "channelSaved": "チャンネル {{name}} が保存されました",

@@ -296,20 +296,24 @@ export class GatewayManager extends EventEmitter {
       this.setStatus({ state: 'error', error: String(error) });
       throw error;
     } finally {
+      try {
+        this.restartController.flushDeferredRestart(
+          'start:finally',
+          {
+            state: this.status.state,
+            startLock: this.startLock,
+            shouldReconnect: this.shouldReconnect,
+          },
+          () => {
+            void this.restart().catch((error) => {
+              logger.warn('Deferred Gateway restart failed:', error);
+            });
+          },
+        );
+      } catch (flushError) {
+        logger.warn('Failed to flush deferred restart:', flushError);
+      }
       this.startLock = false;
-      this.restartController.flushDeferredRestart(
-        'start:finally',
-        {
-          state: this.status.state,
-          startLock: this.startLock,
-          shouldReconnect: this.shouldReconnect,
-        },
-        () => {
-          void this.restart().catch((error) => {
-            logger.warn('Deferred Gateway restart failed:', error);
-          });
-        },
-      );
     }
   }
 
@@ -452,20 +456,24 @@ export class GatewayManager extends EventEmitter {
         `suppressed=${observability.suppressed_total} executed=${observability.executed_total} circuitOpenUntil=${observability.circuit_open_until}`,
       );
     } finally {
+      try {
+        this.restartController.flushDeferredRestart(
+          'restart:finally',
+          {
+            state: this.status.state,
+            startLock: this.startLock,
+            shouldReconnect: this.shouldReconnect,
+          },
+          () => {
+            void this.restart().catch((error) => {
+              logger.warn('Deferred Gateway restart failed:', error);
+            });
+          },
+        );
+      } catch (flushError) {
+        logger.warn('Failed to flush deferred restart:', flushError);
+      }
       this.restartInFlight = null;
-      this.restartController.flushDeferredRestart(
-        'restart:finally',
-        {
-          state: this.status.state,
-          startLock: this.startLock,
-          shouldReconnect: this.shouldReconnect,
-        },
-        () => {
-          void this.restart().catch((error) => {
-            logger.warn('Deferred Gateway restart failed:', error);
-          });
-        },
-      );
     }
   }
 
@@ -477,6 +485,9 @@ export class GatewayManager extends EventEmitter {
    * of each other during setup.
    */
   debouncedRestart(delayMs = 2000): void {
+    // Clear any pending debounce first to prevent stale timer from firing
+    // after a restart cycle has already completed
+    this.restartController.clearDebounceTimer();
     this.restartController.debouncedRestart(delayMs, () => {
       void this.restart().catch((err) => {
         logger.warn('Debounced Gateway restart failed:', err);
@@ -495,7 +506,8 @@ export class GatewayManager extends EventEmitter {
       logger.info(
         `[gateway-refresh] mode=reload result=policy_forced_restart policy=${this.reloadPolicy.mode}`,
       );
-      await this.restart();
+      // Use debounced restart to prevent rapid successive restarts
+      this.debouncedRestart();
       return;
     }
 
@@ -516,7 +528,8 @@ export class GatewayManager extends EventEmitter {
     if (!this.process?.pid || this.status.state !== 'running') {
       logger.warn('[gateway-refresh] mode=reload result=fallback_restart cause=not_running');
       logger.warn('Gateway reload requested while not running; falling back to restart');
-      await this.restart();
+      // Use debounced restart to prevent rapid successive restarts
+      this.debouncedRestart();
       return;
     }
 
@@ -538,7 +551,8 @@ export class GatewayManager extends EventEmitter {
       // Fall back to a full restart.  The connectedForMs < 8000 guard above
       // already skips unnecessary restarts for recently-started processes.
       logger.warn('[gateway-refresh] mode=reload result=fallback_restart cause=windows');
-      await this.restart();
+      // Use debounced restart to prevent rapid successive restarts
+      this.debouncedRestart();
       return;
     }
 
@@ -564,7 +578,8 @@ export class GatewayManager extends EventEmitter {
       if (this.status.state !== 'running' || !this.process?.pid) {
         logger.warn('[gateway-refresh] mode=reload result=fallback_restart cause=post_reconnect_unhealthy');
         logger.warn('Gateway did not reconnect successfully after reload, falling back to restart');
-        await this.restart();
+        // Use debounced restart to prevent rapid successive restarts
+        this.debouncedRestart();
       } else {
         const pidAfter = this.process.pid;
         this.startHealthCheck();
@@ -576,7 +591,8 @@ export class GatewayManager extends EventEmitter {
       this.reloadInProgress = false;
       logger.warn('[gateway-refresh] mode=reload result=fallback_restart cause=reload_error');
       logger.warn('Gateway reload failed, falling back to restart:', error);
-      await this.restart();
+      // Use debounced restart to prevent rapid successive restarts
+      this.debouncedRestart();
     } finally {
       this.reloadInProgress = false;
     }

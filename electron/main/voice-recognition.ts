@@ -124,15 +124,15 @@ async function getVolcengineConfig(): Promise<AsrConfig | null> {
 
   // 从应用设置读取
   try {
-    const settingsAppId = await getSetting('volcengineAsrAppId' as keyof import('../utils/store').AppSettings);
-    const settingsToken = await getSetting('volcengineAccessKey' as keyof import('../utils/store').AppSettings);
-    const settingsCluster = await getSetting('volcengineAsrCluster' as keyof import('../utils/store').AppSettings);
+    const settingsAppId = await getSetting('volcengineAsrAppId');
+    const settingsToken = await getSetting('volcengineAccessKey');
+    const settingsCluster = await getSetting('volcengineAsrCluster');
 
     if (settingsAppId && settingsToken) {
       return {
-        appId: settingsAppId as string,
-        token: settingsToken as string,
-        cluster: (settingsCluster as string) || 'volcengine_streaming_common',
+        appId: settingsAppId,
+        token: settingsToken,
+        cluster: settingsCluster || 'volcengine_streaming_common',
       };
     }
   } catch (error) {

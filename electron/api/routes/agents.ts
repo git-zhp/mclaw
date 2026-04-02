@@ -11,7 +11,8 @@ import {
   updateAgentName,
 } from '../../utils/agent-config';
 import { deleteChannelAccountConfig } from '../../utils/channel-config';
-import { syncAgentModelOverrideToRuntime, syncAllProviderAuthToRuntime } from '../../services/providers/provider-runtime-sync';
+import { syncAllProviderAuthToRuntime } from '../../services/providers/provider-runtime-sync';
+import { setOpenClawAgentModel } from '../../utils/openclaw-auth';
 import type { HostApiContext } from '../context';
 import { parseJsonBody, sendJson } from '../route-utils';
 
@@ -159,8 +160,8 @@ export async function handleAgentRoutes(
         const snapshot = await updateAgentModel(agentId, body.modelRef ?? null);
         try {
           await syncAllProviderAuthToRuntime();
-          // Ensure this agent's runtime model registry reflects the new model override.
-          await syncAgentModelOverrideToRuntime(agentId);
+          const updatedAgent = snapshot.agents.find((agent) => agent.id === agentId);
+          await setOpenClawAgentModel(agentId, updatedAgent?.overrideModelRef ?? undefined);
         } catch (syncError) {
           console.warn('[agents] Failed to sync runtime after updating agent model:', syncError);
         }

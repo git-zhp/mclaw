@@ -447,8 +447,7 @@ async function initialize(): Promise<void> {
   });
 
   // Start Gateway automatically (this seeds missing bootstrap files with full templates)
-  const gatewayAutoStart = await getSetting('gatewayAutoStart');
-  if (!isE2EMode && gatewayAutoStart) {
+  if (!isE2EMode) {
     try {
       await syncAllProviderAuthToRuntime();
       logger.debug('Auto-starting Gateway...');
@@ -458,10 +457,8 @@ async function initialize(): Promise<void> {
       logger.error('Gateway auto-start failed:', error);
       mainWindow?.webContents.send('gateway:error', String(error));
     }
-  } else if (isE2EMode) {
-    logger.info('Gateway auto-start skipped in E2E mode');
   } else {
-    logger.info('Gateway auto-start disabled in settings');
+    logger.info('Gateway auto-start skipped in E2E mode');
   }
 
   // Merge MClaw context snippets into the workspace bootstrap files.

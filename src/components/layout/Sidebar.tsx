@@ -14,8 +14,6 @@ import {
   PanelLeftClose,
   PanelLeft,
   Plus,
-  Terminal,
-  ExternalLink,
   Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -26,7 +24,6 @@ import { useAgentsStore } from '@/stores/agents';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { hostApiFetch } from '@/lib/host-api';
 import { useTranslation } from 'react-i18next';
 import logoSvg from '@/assets/logo.png';
 
@@ -172,23 +169,6 @@ export function Sidebar() {
   const navigate = useNavigate();
   const isOnChat = useLocation().pathname === '/';
 
-  const openDevConsole = async () => {
-    try {
-      const result = await hostApiFetch<{
-        success: boolean;
-        url?: string;
-        error?: string;
-      }>('/api/gateway/control-ui');
-      if (result.success && result.url) {
-        window.electron.openExternal(result.url);
-      } else {
-        console.error('Failed to get Dev Console URL:', result.error);
-      }
-    } catch (err) {
-      console.error('Error opening Dev Console:', err);
-    }
-  };
-
   const { t } = useTranslation(['common', 'chat']);
   const [sessionToDelete, setSessionToDelete] = useState<{ key: string; label: string } | null>(null);
   const [nowMs, setNowMs] = useState(INITIAL_NOW_MS);
@@ -283,6 +263,7 @@ export function Sidebar() {
     { to: '/channels', icon: <Network className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.channels') },
     { to: '/skills', icon: <Puzzle className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.skills') },
     { to: '/cron', icon: <Clock className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.cronTasks') },
+    { to: '/settings', icon: <SettingsIcon className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.settings') },
   ];
 
   return (
@@ -292,49 +273,46 @@ export function Sidebar() {
         sidebarCollapsed ? 'w-16' : 'w-64'
       )}
     >
-      {/* Top Header Toggle */}
-      <div className={cn("flex items-center p-2", sidebarCollapsed ? "justify-center h-12" : "justify-between min-h-[56px]")}>
-        {!sidebarCollapsed && (
-          <div className="flex items-center gap-3 px-1 overflow-hidden">
-            <img src={logoSvg} alt="MClaw" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm" />
-            <div className="flex flex-col min-w-0">
+      {/* Top Header */}
+      <div className={cn(
+        "flex items-center border-b border-black/5 dark:border-white/5",
+        sidebarCollapsed ? "justify-center p-2 h-12" : "justify-between p-3 min-h-[56px]"
+      )}>
+        {sidebarCollapsed ? (
+          <img src={logoSvg} alt="MClaw" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm" />
+        ) : (
+          <>
+            <div className="flex items-center gap-2.5 overflow-hidden">
+              <img src={logoSvg} alt="MClaw" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm" />
               <span className="text-sm font-semibold truncate whitespace-nowrap text-foreground">
                 MClaw
               </span>
-              {oneApiUser && (
-                <>
-                  <span className="text-[12px] font-medium text-primary truncate whitespace-nowrap">
-                    {oneApiUser.display_name || oneApiUser.username}
-                  </span>
-                  <span className="text-[11px] text-muted-foreground truncate whitespace-nowrap">
-                    {t('common:account.quota')}: {formatQuota(oneApiUser.quota)}
-                  </span>
-                </>
-              )}
             </div>
-          </div>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 shrink-0 text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
+              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+            >
+              <PanelLeftClose className="h-[18px] w-[18px]" />
+            </Button>
+          </>
         )}
-        {sidebarCollapsed && oneApiUser && (
-          <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-primary to-primary/70 text-primary-foreground text-sm font-bold shadow-sm" title={oneApiUser.display_name || oneApiUser.username}>
-            {(oneApiUser.display_name || oneApiUser.username).charAt(0).toUpperCase()}
-          </div>
-        )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 shrink-0 text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
-          onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-        >
-          {sidebarCollapsed ? (
-            <PanelLeft className="h-[18px] w-[18px]" />
-          ) : (
-            <PanelLeftClose className="h-[18px] w-[18px]" />
-          )}
-        </Button>
       </div>
 
       {/* Navigation */}
-      <nav className="flex flex-col px-2 gap-1">
+      <nav className="flex flex-col px-2 gap-1 pt-2">
+        {sidebarCollapsed && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="h-9 w-9 mx-auto text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
+            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+          >
+            <PanelLeft className="h-[18px] w-[18px]" />
+          </Button>
+        )}
+
         <button
           onClick={() => {
             const { messages } = useChatStore.getState();
@@ -342,10 +320,11 @@ export function Sidebar() {
             navigate('/');
           }}
           className={cn(
-            'flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[14px] font-semibold transition-all mb-2',
+            'flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[14px] font-semibold transition-all',
             'bg-primary text-primary-foreground hover:bg-primary/90',
             'shadow-sm hover:shadow-md',
             sidebarCollapsed && 'justify-center px-2 rounded-lg',
+            !sidebarCollapsed && 'mb-2'
           )}
         >
           <Plus className="h-[18px] w-[18px]" strokeWidth={2.5} />
@@ -418,57 +397,39 @@ export function Sidebar() {
         </div>
       )}
 
-      {/* Footer */}
-      <div className="p-2 mt-auto">
-        <NavLink
-            to="/settings"
-            className={({ isActive }) =>
-              cn(
-                'flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[14px] font-medium transition-all',
-                'hover:bg-black/5 dark:hover:bg-white/5',
-                'border border-transparent hover:border-black/5 dark:hover:border-white/5',
-                isActive
-                  ? 'bg-primary/8 dark:bg-primary/15 text-primary border-primary/20 dark:border-primary/30'
-                  : 'text-foreground/80',
-                sidebarCollapsed ? 'justify-center px-1 rounded-lg' : ''
-              )
-            }
-          >
-          {({ isActive }) => (
+      {/* Footer - User info */}
+      {oneApiUser && (
+        <div className={cn(
+          "flex items-center rounded-xl mx-2 mb-2 transition-colors border border-transparent",
+          sidebarCollapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-2 hover:bg-black/5 dark:hover:bg-white/5"
+        )}>
+          {sidebarCollapsed ? (
+            <div
+              className="flex items-center justify-center w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-primary to-primary/70 text-primary-foreground text-sm font-bold shadow-sm"
+              title={oneApiUser.display_name || oneApiUser.username}
+            >
+              {(oneApiUser.display_name || oneApiUser.username).charAt(0).toUpperCase()}
+            </div>
+          ) : (
             <>
-              <div className={cn(
-                "h-8 w-8 shrink-0 flex items-center justify-center rounded-full transition-colors",
-                isActive
-                  ? "bg-primary/15 dark:bg-primary/25 text-primary"
-                  : "bg-black/5 dark:bg-white/5 text-muted-foreground border border-black/5 dark:border-white/10"
-              )}>
-                <SettingsIcon className="h-[18px] w-[18px]" strokeWidth={2} />
+              <div
+                className="flex items-center justify-center w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-primary to-primary/70 text-primary-foreground text-sm font-bold shadow-sm"
+                title={oneApiUser.display_name || oneApiUser.username}
+              >
+                {(oneApiUser.display_name || oneApiUser.username).charAt(0).toUpperCase()}
               </div>
-              {!sidebarCollapsed && <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{t('sidebar.settings')}</span>}
+              <div className="flex flex-col min-w-0 flex-1">
+                <span className="text-[13px] font-medium text-foreground truncate whitespace-nowrap">
+                  {oneApiUser.display_name || oneApiUser.username}
+                </span>
+                <span className="text-[11px] text-muted-foreground truncate whitespace-nowrap">
+                  {t('common:account.quota')}: {formatQuota(oneApiUser.quota)}
+                </span>
+              </div>
             </>
           )}
-        </NavLink>
-
-        <Button
-          variant="ghost"
-          className={cn(
-            'flex items-center gap-2.5 rounded-lg px-2.5 py-2 h-auto text-[14px] font-medium transition-colors w-full mt-1',
-            'hover:bg-black/5 dark:hover:bg-white/5 text-foreground/80',
-            sidebarCollapsed ? 'justify-center px-0' : 'justify-start'
-          )}
-          onClick={openDevConsole}
-        >
-          <div className="flex shrink-0 items-center justify-center text-muted-foreground">
-            <Terminal className="h-[18px] w-[18px]" strokeWidth={2} />
-          </div>
-          {!sidebarCollapsed && (
-            <>
-              <span className="flex-1 text-left overflow-hidden text-ellipsis whitespace-nowrap">{t('common:sidebar.openClawPage')}</span>
-              <ExternalLink className="h-3 w-3 shrink-0 ml-auto opacity-50 text-muted-foreground" />
-            </>
-          )}
-        </Button>
-      </div>
+        </div>
+      )}
 
       <ConfirmDialog
         open={!!sessionToDelete}

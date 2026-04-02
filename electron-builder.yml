@@ -12,6 +12,7 @@ files:
   - dist
   - dist-electron
   - package.json
+  - .env
 
 extraResources:
   - from: resources/
@@ -22,11 +23,6 @@ extraResources:
       - "!icons/*.svg"
       - "!bin/**"
       - "!screenshot/**"
-  - from: resources/bin/
-    to: bin
-    filter:
-      - "openclaw-runtime"
-      - "openclaw-runtime.exe"
   # OpenClaw package (node_modules copied separately by afterPack hook
   # because electron-builder respects .gitignore which excludes node_modules/)
   - from: build/openclaw/
@@ -71,6 +67,9 @@ mac:
   extraResources:
     - from: resources/bin/darwin-${arch}
       to: bin
+      filter:
+        - "**/*"
+        - "!*.pdb"
     - from: resources/cli/posix/
       to: cli/
   category: public.app-category.productivity
@@ -126,6 +125,9 @@ win:
   extraResources:
     - from: resources/bin/win32-${arch}
       to: bin
+      filter:
+        - "**/*"
+        - "!*.pdb"
     - from: resources/cli/win32/
       to: cli/
   icon: resources/icons/icon.ico
@@ -154,6 +156,9 @@ linux:
   extraResources:
     - from: resources/bin/linux-${arch}
       to: bin
+      filter:
+        - "**/*"
+        - "!*.pdb"
     - from: resources/cli/posix/
       to: cli/
   icon: resources/icons

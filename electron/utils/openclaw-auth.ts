@@ -32,6 +32,8 @@ const OPENCLAW_HOME_DIR = getOpenClawConfigDir();
 const OPENCLAW_RUNTIME_DIR = join(OPENCLAW_HOME_DIR, '.openclaw');
 const LEGACY_OPENCLAW_HOME_DIR = join(homedir(), '.openclaw');
 const LEGACY_OPENCLAW_RUNTIME_DIR = join(LEGACY_OPENCLAW_HOME_DIR, '.openclaw');
+// MClaw installs plugins to ~/.mclaw-app/extensions/ (not ~/.mclaw-app/.openclaw/extensions/)
+const MCLAW_EXTENSIONS_DIR = join(OPENCLAW_HOME_DIR, 'extensions');
 
 function getOAuthPluginId(provider: string): string {
   return `${provider}-auth`;
@@ -777,7 +779,7 @@ export async function setOpenClawAgentModel(
   return withConfigLock(async () => {
     const trimmedAgentId = agentId.trim();
     const trimmedModelRef = modelRef?.trim();
-    if (!trimmedAgentId || !trimmedModelRef) return;
+    if (!trimmedAgentId) return;
 
     const config = await readOpenClawJson();
     const agents = (
@@ -795,13 +797,17 @@ export async function setOpenClawAgentModel(
         return entry;
       }
       updated = true;
+      if (!trimmedModelRef) {
+        const { model: _model, ...rest } = entry;
+        return rest;
+      }
       return {
         ...entry,
         model: trimmedModelRef,
       };
     });
 
-    if (!updated) {
+    if (!updated && trimmedModelRef) {
       nextEntries.push({
         id: trimmedAgentId,
         model: trimmedModelRef,
@@ -1098,6 +1104,7 @@ export async function sanitizeOpenClawConfig(): Promise<void> {
   return withConfigLock(async () => {
     const config = await readOpenClawJson();
     let modified = false;
+    const channelMetaKeys = new Set(['accounts', 'defaultAccount', 'enabled']);
 
     // ── skills section ──────────────────────────────────────────────
     // OpenClaw's Zod schema uses .strict() on the skills object, accepting
@@ -1240,6 +1247,21 @@ export async function sanitizeOpenClawConfig(): Promise<void> {
       console.log('[sanitize] Enforced tools.profile="full" and tools.sessions.visibility="all" for OpenClaw 3.8+');
     }
 
+    // ── tools.exec approvals (OpenClaw 3.28+) ──────────────────────
+    // ClawX is a local desktop app where the user is the trusted operator.
+    // Exec approval prompts add unnecessary friction in this context, so we
+    // set security="full" (allow all commands) and ask="off" (never prompt).
+    // If a user has manually configured a stricter ~/.openclaw/exec-approvals.json,
+    // OpenClaw's minSecurity/maxAsk merge will still respect their intent.
+    const execConfig = (toolsConfig.exec as Record<string, unknown> | undefined) || {};
+    if (execConfig.security !== 'full' || execConfig.ask !== 'off') {
+      execConfig.security = 'full';
+      execConfig.ask = 'off';
+      toolsConfig.exec = execConfig;
+      toolsModified = true;
+      console.log('[sanitize] Set tools.exec.security="full" and tools.exec.ask="off" to disable exec approvals for ClawX desktop');
+    }
+
     // ── channels cleanup for uninstalled plugins ────────────────────
     // OpenClaw Gateway exits with code 1 when channels.<id> references a
     // plugin that is not installed.  Doctor --fix does NOT remove stale
@@ -1250,13 +1272,65 @@ export async function sanitizeOpenClawConfig(): Promise<void> {
     if (channels && typeof channels === 'object' && !Array.isArray(channels)) {
       const channelsObj = channels as Record<string, unknown>;
       for (const channelId of Object.keys(channelsObj)) {
-        // Skip built-in channels that don't have a corresponding plugin
-        if (['discord', 'telegram', 'slack', 'signal', 'whatsapp', 'imessage', 'qqbot'].includes(channelId)) {
+        const section = channelsObj[channelId];
+        if (!section || typeof section !== 'object' || Array.isArray(section)) {
           continue;
         }
+        const sectionObj = section as Record<string, unknown>;
+        const hasTopLevelPayload = Object.keys(sectionObj).some((key) => !channelMetaKeys.has(key));
+        if (channelId === 'qqbot' && !hasTopLevelPayload) {
+          const accounts = (sectionObj.accounts && typeof sectionObj.accounts === 'object' && !Array.isArray(sectionObj.accounts))
+            ? sectionObj.accounts as Record<string, unknown>
+            : undefined;
+          const hasAnyConfiguredAccount = accounts
+            ? Object.values(accounts).some((account) => {
+              if (!account || typeof account !== 'object' || Array.isArray(account)) {
+                return false;
+              }
+              const accountObj = account as Record<string, unknown>;
+              if (accountObj.enabled === false) {
+                return false;
+              }
+              return Object.keys(accountObj).some((key) => key !== 'enabled');
+            })
+            : false;
+          if (hasAnyConfiguredAccount) {
+            continue;
+          }
+          console.log(`[sanitize] Removing empty channel section "${channelId}"`);
+          delete channelsObj[channelId];
+          modified = true;
+          if (plugins && typeof plugins === 'object' && !Array.isArray(plugins)) {
+            const pluginsObj = plugins as Record<string, unknown>;
+            if (Array.isArray(pluginsObj.allow)) {
+              const allow = pluginsObj.allow as string[];
+              const nextAllow = allow.filter((id) => id !== 'qqbot' && id !== 'openclaw-qqbot');
+              if (nextAllow.length !== allow.length) {
+                pluginsObj.allow = nextAllow;
+              }
+            }
+            if (pluginsObj.entries && typeof pluginsObj.entries === 'object' && !Array.isArray(pluginsObj.entries)) {
+              const entries = pluginsObj.entries as Record<string, unknown>;
+              if (entries.qqbot) {
+                delete entries.qqbot;
+              }
+              if (entries['openclaw-qqbot']) {
+                delete entries['openclaw-qqbot'];
+              }
+            }
+          }
+          continue;
+        }
+        // Skip built-in channels that don't have a corresponding plugin
+        if (['discord', 'telegram', 'slack', 'signal', 'imessage', 'qqbot'].includes(channelId)) {
+          continue;
+        }
+        // Check both the OpenClaw runtime extensions dir (~/.mclaw-app/.openclaw/extensions/)
+        // and the MClaw-managed extensions dir (~/.mclaw-app/extensions/) where plugins are actually installed.
         const extDir = join(OPENCLAW_EXTENSIONS_DIR, channelId);
-        if (!existsSync(extDir)) {
-          console.log(`[sanitize] Removing channel "${channelId}" whose plugin is not installed at ${extDir}`);
+        const mclawExtDir = join(MCLAW_EXTENSIONS_DIR, channelId);
+        if (!existsSync(extDir) && !existsSync(mclawExtDir)) {
+          console.log(`[sanitize] Removing channel "${channelId}" whose plugin is not installed at ${extDir} or ${mclawExtDir}`);
           delete channelsObj[channelId];
           modified = true;
         }
@@ -1283,53 +1357,135 @@ export async function sanitizeOpenClawConfig(): Promise<void> {
       if (!Array.isArray(pluginsObj.allow)) {
         pluginsObj.allow = allowArr;
       }
+      const feishuSection = (
+        config.channels
+        && typeof config.channels === 'object'
+        && !Array.isArray(config.channels)
+        && (config.channels as Record<string, unknown>).feishu
+        && typeof (config.channels as Record<string, unknown>).feishu === 'object'
+        && !Array.isArray((config.channels as Record<string, unknown>).feishu)
+      )
+        ? (config.channels as Record<string, unknown>).feishu as Record<string, unknown>
+        : undefined;
+      const feishuHasTopLevelPayload = feishuSection
+        ? Object.keys(feishuSection).some((key) => !channelMetaKeys.has(key))
+        : false;
+      const feishuHasConfiguredAccount = feishuSection && feishuSection.accounts && typeof feishuSection.accounts === 'object' && !Array.isArray(feishuSection.accounts)
+        ? Object.values(feishuSection.accounts as Record<string, unknown>).some((account) => {
+          if (!account || typeof account !== 'object' || Array.isArray(account)) {
+            return false;
+          }
+          const accountObj = account as Record<string, unknown>;
+          if (accountObj.enabled === false) {
+            return false;
+          }
+          return Object.keys(accountObj).some((key) => key !== 'enabled');
+        })
+        : false;
+      const hasConfiguredFeishuChannel = feishuHasTopLevelPayload || feishuHasConfiguredAccount;
+
+      if (!hasConfiguredFeishuChannel) {
+        const normalizedAllow = allowArr.filter(
+          (id) => id !== 'feishu' && !FEISHU_PLUGIN_ID_CANDIDATES.includes(id as typeof FEISHU_PLUGIN_ID_CANDIDATES[number]),
+        );
+        if (JSON.stringify(normalizedAllow) !== JSON.stringify(allowArr)) {
+          pluginsObj.allow = normalizedAllow;
+          modified = true;
+          console.log('[sanitize] Removed feishu plugin ids from plugins.allow (channel not configured)');
+        }
+        for (const id of [...FEISHU_PLUGIN_ID_CANDIDATES, 'feishu']) {
+          if (pEntries[id]) {
+            delete pEntries[id];
+            modified = true;
+          }
+        }
+        if (modified) {
+          pluginsObj.entries = pEntries;
+        }
+      } else {
 
       const installedFeishuId = await resolveInstalledFeishuPluginId();
-      const configuredFeishuId =
-        FEISHU_PLUGIN_ID_CANDIDATES.find((id) => allowArr.includes(id))
-        || FEISHU_PLUGIN_ID_CANDIDATES.find((id) => Boolean(pEntries[id]));
-      const canonicalFeishuId = installedFeishuId || configuredFeishuId || FEISHU_PLUGIN_ID_CANDIDATES[0];
+      const canonicalFeishuId = installedFeishuId;
 
-      const existingFeishuEntry =
-        FEISHU_PLUGIN_ID_CANDIDATES.map((id) => pEntries[id]).find(Boolean)
-        || pEntries.feishu;
+      if (!canonicalFeishuId) {
+        const normalizedAllow = allowArr.filter(
+          (id) => id !== 'feishu' && !FEISHU_PLUGIN_ID_CANDIDATES.includes(id as typeof FEISHU_PLUGIN_ID_CANDIDATES[number]),
+        );
+        if (JSON.stringify(normalizedAllow) !== JSON.stringify(allowArr)) {
+          pluginsObj.allow = normalizedAllow;
+          modified = true;
+          console.log('[sanitize] Removed stale feishu plugin ids from plugins.allow (plugin not installed)');
+        }
+        for (const id of [...FEISHU_PLUGIN_ID_CANDIDATES, 'feishu']) {
+          if (pEntries[id]) {
+            delete pEntries[id];
+            modified = true;
+          }
+        }
+        if (modified) {
+          pluginsObj.entries = pEntries;
+        }
+      } else {
+        const existingFeishuEntry =
+          FEISHU_PLUGIN_ID_CANDIDATES.map((id) => pEntries[id]).find(Boolean)
+          || pEntries.feishu;
 
-      const normalizedAllow = allowArr.filter(
-        (id) => id !== 'feishu' && !FEISHU_PLUGIN_ID_CANDIDATES.includes(id as typeof FEISHU_PLUGIN_ID_CANDIDATES[number]),
-      );
-      normalizedAllow.push(canonicalFeishuId);
-      if (JSON.stringify(normalizedAllow) !== JSON.stringify(allowArr)) {
-        pluginsObj.allow = normalizedAllow;
-        modified = true;
-        console.log(`[sanitize] Normalized plugins.allow for feishu -> ${canonicalFeishuId}`);
-      }
+        const normalizedAllow = allowArr.filter(
+          (id) => id !== 'feishu' && !FEISHU_PLUGIN_ID_CANDIDATES.includes(id as typeof FEISHU_PLUGIN_ID_CANDIDATES[number]),
+        );
+        normalizedAllow.push(canonicalFeishuId);
+        if (JSON.stringify(normalizedAllow) !== JSON.stringify(allowArr)) {
+          pluginsObj.allow = normalizedAllow;
+          modified = true;
+          console.log(`[sanitize] Normalized plugins.allow for feishu -> ${canonicalFeishuId}`);
+        }
 
-      if (existingFeishuEntry || !pEntries[canonicalFeishuId]) {
-        pEntries[canonicalFeishuId] = {
-          ...(existingFeishuEntry || {}),
-          ...(pEntries[canonicalFeishuId] || {}),
-          enabled: true,
-        };
-        modified = true;
-      }
-      for (const id of FEISHU_PLUGIN_ID_CANDIDATES) {
-        if (id !== canonicalFeishuId && pEntries[id]) {
-          delete pEntries[id];
+        if (existingFeishuEntry || !pEntries[canonicalFeishuId]) {
+          pEntries[canonicalFeishuId] = {
+            ...(existingFeishuEntry || {}),
+            ...(pEntries[canonicalFeishuId] || {}),
+            enabled: true,
+          };
           modified = true;
         }
+        for (const id of FEISHU_PLUGIN_ID_CANDIDATES) {
+          if (id !== canonicalFeishuId && pEntries[id]) {
+            delete pEntries[id];
+            modified = true;
+          }
+        }
+
+        const allowArr2 = Array.isArray(pluginsObj.allow) ? pluginsObj.allow as string[] : [];
+        const hasCanonicalFeishu = allowArr2.includes(canonicalFeishuId) || !!pEntries[canonicalFeishuId];
+        if (hasCanonicalFeishu) {
+          const bareFeishuIdx = allowArr2.indexOf('feishu');
+          if (bareFeishuIdx !== -1) {
+            allowArr2.splice(bareFeishuIdx, 1);
+            console.log('[sanitize] Removed bare "feishu" from plugins.allow (feishu plugin is configured)');
+            modified = true;
+          }
+          if (pEntries.feishu) {
+            if (pEntries.feishu.enabled !== false) {
+              pEntries.feishu.enabled = false;
+              console.log('[sanitize] Disabled bare plugins.entries.feishu (feishu plugin is configured)');
+              modified = true;
+            }
+          }
+        }
+      }
       }
 
       // ── wecom-openclaw-plugin → wecom migration ────────────────
       const LEGACY_WECOM_ID = 'wecom-openclaw-plugin';
       const NEW_WECOM_ID = 'wecom';
       if (Array.isArray(pluginsObj.allow)) {
-        const allowArr = pluginsObj.allow as string[];
-        const legacyIdx = allowArr.indexOf(LEGACY_WECOM_ID);
+        const allowArr3 = pluginsObj.allow as string[];
+        const legacyIdx = allowArr3.indexOf(LEGACY_WECOM_ID);
         if (legacyIdx !== -1) {
-          if (!allowArr.includes(NEW_WECOM_ID)) {
-            allowArr[legacyIdx] = NEW_WECOM_ID;
+          if (!allowArr3.includes(NEW_WECOM_ID)) {
+            allowArr3[legacyIdx] = NEW_WECOM_ID;
           } else {
-            allowArr.splice(legacyIdx, 1);
+            allowArr3.splice(legacyIdx, 1);
           }
           console.log(`[sanitize] Migrated plugins.allow: ${LEGACY_WECOM_ID} → ${NEW_WECOM_ID}`);
           modified = true;
@@ -1342,32 +1498,6 @@ export async function sanitizeOpenClawConfig(): Promise<void> {
         delete pEntries[LEGACY_WECOM_ID];
         console.log(`[sanitize] Migrated plugins.entries: ${LEGACY_WECOM_ID} → ${NEW_WECOM_ID}`);
         modified = true;
-      }
-
-      // ── Remove bare 'feishu' when canonical feishu plugin is present ──
-      // The Gateway binary automatically adds bare 'feishu' to plugins.allow
-      // because the official plugin registers the 'feishu' channel.
-      // However, there's no plugin with id='feishu', so Gateway validation
-      // fails with "plugin not found: feishu".  Remove it from allow[] and
-      // disable the entries.feishu entry to prevent Gateway from re-adding it.
-      const allowArr2 = Array.isArray(pluginsObj.allow) ? pluginsObj.allow as string[] : [];
-      const hasCanonicalFeishu = allowArr2.includes(canonicalFeishuId) || !!pEntries[canonicalFeishuId];
-      if (hasCanonicalFeishu) {
-        // Remove bare 'feishu' from plugins.allow
-        const bareFeishuIdx = allowArr2.indexOf('feishu');
-        if (bareFeishuIdx !== -1) {
-          allowArr2.splice(bareFeishuIdx, 1);
-          console.log('[sanitize] Removed bare "feishu" from plugins.allow (feishu plugin is configured)');
-          modified = true;
-        }
-        // Disable bare 'feishu' in plugins.entries so Gateway won't re-add it
-        if (pEntries.feishu) {
-          if (pEntries.feishu.enabled !== false) {
-            pEntries.feishu.enabled = false;
-            console.log('[sanitize] Disabled bare plugins.entries.feishu (feishu plugin is configured)');
-            modified = true;
-          }
-        }
       }
     }
 

@@ -1,27 +1,13 @@
 /**
  * ClawHub Service
- * 技能市场管理服务，使用 ClawHub API 进行技能管理
+ * 技能市场管理服务，使用 ClawHub CLI 进行技能管理
  */
 import fs from 'fs';
 import path from 'path';
-import { shell } from 'electron';
-import https from 'https';
-import { getOpenClawConfigDir, ensureDir } from '../utils/paths';
+import { app, shell } from 'electron';
+import { getOpenClawConfigDir, ensureDir, getClawHubCliBinPath, getClawHubCliEntryPath } from '../utils/paths';
 import { logger } from '../utils/logger';
 import { spawn } from 'child_process';
-
-const fsPromises = fs.promises;
-
-// ClawHub API 配置
-const CLAWHUB_REGISTRY = 'https://clawhub.ai';
-
-// API Routes (from clawhub package)
-const ApiRoutes = {
-  search: '/api/v1/search',
-  skills: '/api/v1/skills',
-  download: '/api/v1/download',
-  resolve: '/api/v1/resolve',
-} as const;
 
 export interface ClawHubSearchParams {
   query: string;
@@ -55,25 +41,13 @@ export interface ClawHubInstalledSkillResult {
   baseDir?: string;
 }
 
-// ClawHub API 响应类型
-interface ClawHubSkillItem {
-  slug: string;
-  displayName?: string;
-  summary?: string;
-  version?: string;
-  latestVersion?: { version: string };
-  stats?: { downloads?: number };
-}
-
-interface ClawHubDownloadResponse {
-  url: string;
-  integrity?: string;
-}
-
 export class ClawHubService {
   private workDir: string;
   private skillsDir: string;
-  private registry: string;
+  private cliPath: string;
+  private cliEntryPath: string;
+  private useNodeRunner: boolean;
+  private ansiRegex: RegExp;
 
   constructor() {
     // Use the user's OpenClaw config directory (~/.mclaw-app) for skill management
@@ -84,149 +58,159 @@ export class ClawHubService {
     this.skillsDir = path.join(this.workDir, '.openclaw', 'skills');
     ensureDir(this.skillsDir);
 
-    // Registry URL
-    this.registry = process.env.CLAWHUB_REGISTRY || CLAWHUB_REGISTRY;
+    // ClawHub CLI paths
+    const binPath = getClawHubCliBinPath();
+    const entryPath = getClawHubCliEntryPath();
 
-    logger.info(`ClawHub Service initialized (workDir=${this.workDir}, registry=${this.registry})`);
+    this.cliEntryPath = entryPath;
+    if (!app.isPackaged && fs.existsSync(binPath)) {
+      this.cliPath = binPath;
+      this.useNodeRunner = false;
+    } else {
+      this.cliPath = process.execPath;
+      this.useNodeRunner = true;
+    }
+
+    // ANSI escape sequence regex for stripping colors from CLI output
+    const esc = String.fromCharCode(27);
+    const csi = String.fromCharCode(155);
+    const pattern = `(?:${esc}|${csi})[[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]`;
+    this.ansiRegex = new RegExp(pattern, 'g');
+
+    logger.info(`ClawHub Service initialized (workDir=${this.workDir}, cliPath=${this.cliPath}, useNodeRunner=${this.useNodeRunner})`);
   }
 
   /**
-   * HTTP GET request helper
+   * Strip ANSI escape sequences from CLI output
    */
-  private httpGet<T>(urlPath: string, params: Record<string, string | number> = {}): Promise<T> {
-    return new Promise((resolve, reject) => {
-      const query = new URLSearchParams(
-        Object.fromEntries(
-          Object.entries(params).map(([k, v]) => [k, String(v)])
-        )
-      ).toString();
-      const url = `${this.registry}${urlPath}${query ? '?' + query : ''}`;
-
-      logger.debug(`[ClawHub] GET ${url}`);
-
-      const req = https.get(url, {
-        headers: {
-          'User-Agent': 'MClaw/1.0',
-          'Accept': 'application/json',
-        },
-      }, (res) => {
-        if (res.statusCode !== 200) {
-          reject(new Error(`HTTP ${res.statusCode}`));
-          return;
-        }
-
-        let body = '';
-        res.on('data', (chunk) => { body += chunk; });
-        res.on('end', () => {
-          try {
-            const parsed = JSON.parse(body);
-            resolve(parsed as T);
-          } catch (err) {
-            reject(new Error(`JSON parse error: ${body.slice(0, 200)}`));
-          }
-        });
-      });
-
-      req.on('error', reject);
-      req.setTimeout(15000, () => {
-        req.destroy();
-        reject(new Error('Request timeout'));
-      });
-    });
+  private stripAnsi(line: string): string {
+    return line.replace(this.ansiRegex, '').trim();
   }
 
   /**
-   * HTTP POST request helper
+   * Extract skill name from SKILL.md frontmatter
    */
-  private httpPost<T>(urlPath: string, body: unknown): Promise<T> {
-    return new Promise((resolve, reject) => {
-      const url = `${this.registry}${urlPath}`;
-      const bodyStr = JSON.stringify(body);
-
-      logger.debug(`[ClawHub] POST ${url}`);
-
-      const req = https.request(url, {
-        method: 'POST',
-        headers: {
-          'User-Agent': 'MClaw/1.0',
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(bodyStr),
-        },
-      }, (res) => {
-        if (res.statusCode !== 200) {
-          reject(new Error(`HTTP ${res.statusCode}`));
-          return;
-        }
-
-        let responseBody = '';
-        res.on('data', (chunk) => { responseBody += chunk; });
-        res.on('end', () => {
-          try {
-            const parsed = JSON.parse(responseBody);
-            resolve(parsed as T);
-          } catch (err) {
-            reject(new Error(`JSON parse error: ${responseBody.slice(0, 200)}`));
-          }
-        });
-      });
-
-      req.on('error', reject);
-      req.setTimeout(15000, () => {
-        req.destroy();
-        reject(new Error('Request timeout'));
-      });
-      req.write(bodyStr);
-      req.end();
-    });
+  private extractFrontmatterName(skillManifestPath: string): string | null {
+    try {
+      const raw = fs.readFileSync(skillManifestPath, 'utf8');
+      // Match the first frontmatter block and read `name: ...`
+      const frontmatterMatch = raw.match(/^---\s*\n([\s\S]*?)\n---/);
+      if (!frontmatterMatch) return null;
+      const body = frontmatterMatch[1];
+      const nameMatch = body.match(/^\s*name\s*:\s*["']?([^"'\n]+)["']?\s*$/m);
+      if (!nameMatch) return null;
+      const name = nameMatch[1].trim();
+      return name || null;
+    } catch {
+      return null;
+    }
   }
 
   /**
-   * Download file helper
+   * Resolve skill directory by manifest name
    */
-  private async downloadFile(url: string, destPath: string): Promise<void> {
+  private resolveSkillDirByManifestName(candidates: string[]): string | null {
+    const skillsRoot = path.join(this.workDir, 'skills');
+    if (!fs.existsSync(skillsRoot)) return null;
+
+    const wanted = new Set(
+      candidates
+        .map((v) => v.trim().toLowerCase())
+        .filter((v) => v.length > 0),
+    );
+    if (wanted.size === 0) return null;
+
+    let entries: fs.Dirent[];
+    try {
+      entries = fs.readdirSync(skillsRoot, { withFileTypes: true });
+    } catch {
+      return null;
+    }
+
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const skillDir = path.join(skillsRoot, entry.name);
+      const skillManifestPath = path.join(skillDir, 'SKILL.md');
+      if (!fs.existsSync(skillManifestPath)) continue;
+
+      const frontmatterName = this.extractFrontmatterName(skillManifestPath);
+      if (!frontmatterName) continue;
+      if (wanted.has(frontmatterName.toLowerCase())) {
+        return skillDir;
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Run a ClawHub CLI command
+   */
+  private async runCommand(args: string[]): Promise<string> {
     return new Promise((resolve, reject) => {
-      const file = fs.createWriteStream(destPath);
+      if (this.useNodeRunner && !fs.existsSync(this.cliEntryPath)) {
+        reject(new Error(`ClawHub CLI entry not found at: ${this.cliEntryPath}`));
+        return;
+      }
 
-      https.get(url, (res) => {
-        if (res.statusCode === 302 || res.statusCode === 301) {
-          // Follow redirect
-          const redirectUrl = res.headers.location;
-          if (redirectUrl) {
-            file.close();
-            fs.unlinkSync(destPath);
-            this.downloadFile(redirectUrl, destPath).then(resolve).catch(reject);
-            return;
-          }
+      if (!this.useNodeRunner && !fs.existsSync(this.cliPath)) {
+        reject(new Error(`ClawHub CLI not found at: ${this.cliPath}`));
+        return;
+      }
+
+      const commandArgs = this.useNodeRunner ? [this.cliEntryPath, ...args] : args;
+      const displayCommand = [this.cliPath, ...commandArgs].join(' ');
+      logger.info(`Running ClawHub command: ${displayCommand}`);
+
+      const isWin = process.platform === 'win32';
+      const useShell = isWin && !this.useNodeRunner;
+      const { NODE_OPTIONS: _nodeOptions, ...baseEnv } = process.env;
+      const env = {
+        ...baseEnv,
+        CI: 'true',
+      };
+
+      const child = spawn(this.cliPath, commandArgs, {
+        env,
+        shell: useShell,
+        windowsHide: true,
+      });
+
+      let stdout = '';
+      let stderr = '';
+
+      child.stdout.on('data', (data) => {
+        stdout += data.toString();
+      });
+
+      child.stderr.on('data', (data) => {
+        stderr += data.toString();
+      });
+
+      child.on('close', (code) => {
+        if (code === 0) {
+          resolve(stdout);
+        } else {
+          logger.error(`ClawHub CLI error: ${stderr || 'Unknown error'}`);
+          reject(new Error(stderr || `ClawHub CLI exited with code ${code}`));
         }
+      });
 
-        if (res.statusCode !== 200) {
-          reject(new Error(`HTTP ${res.statusCode}`));
-          return;
-        }
-
-        res.pipe(file);
-        file.on('finish', () => {
-          file.close();
-          resolve();
-        });
-      }).on('error', (err) => {
-        file.close();
-        fs.unlinkSync(destPath);
+      child.on('error', (err) => {
+        logger.error(`ClawHub CLI spawn error: ${err.message}`);
         reject(err);
       });
     });
   }
 
   /**
-   * Get current CLI source (always clawhub now)
+   * Get current CLI source
    */
   getCliSource(): 'skillhub' | 'clawhub' {
     return 'clawhub';
   }
 
   /**
-   * Get ClawHub status (always available since we use API directly)
+   * Get ClawHub CLI status
    */
   async getCliStatus(): Promise<{
     installed: boolean;
@@ -235,71 +219,93 @@ export class ClawHubService {
     installCommand: string;
     installCommandCliOnly: string;
   }> {
-    return {
-      installed: true,
-      version: 'api',
-      path: 'ClawHub API',
-      installCommand: 'Not required (using API)',
-      installCommandCliOnly: 'Not required (using API)',
-    };
+    try {
+      const output = await this.runCommand(['--version']);
+      return {
+        installed: true,
+        version: this.stripAnsi(output).trim(),
+        path: this.cliPath,
+        installCommand: 'npx clawhub@latest',
+        installCommandCliOnly: 'npx clawhub@latest',
+      };
+    } catch {
+      return {
+        installed: false,
+        installCommand: 'npx clawhub@latest',
+        installCommandCliOnly: 'npx clawhub@latest',
+      };
+    }
   }
 
   /**
-   * Install CLI (no-op since we use API directly)
+   * Install ClawHub CLI
    */
   async installCli(_cliOnly: boolean = true): Promise<{ success: boolean; error?: string }> {
     return { success: true };
   }
 
   /**
-   * Upgrade CLI (no-op since we use API directly)
+   * Upgrade ClawHub CLI
    */
   async upgradeCli(): Promise<{ success: boolean; error?: string }> {
     return { success: true };
   }
 
   /**
-   * Extract Chinese description from mixed Chinese/English text
-   */
-  private extractChineseDescription(text: string): string {
-    if (!text) return '';
-    const hasChineseRegex = /[\u4e00-\u9fa5]/;
-    if (!hasChineseRegex.test(text)) return text;
-
-    const lines = text.split('\n');
-    for (const line of lines) {
-      if (hasChineseRegex.test(line) && line.trim().length > 10) {
-        return line.trim();
-      }
-    }
-    return text;
-  }
-
-  /**
-   * Search for skills using ClawHub API
+   * Search for skills using ClawHub CLI
    */
   async search(params: ClawHubSearchParams): Promise<ClawHubSkillResult[]> {
     try {
-      const limit = params.limit || 20;
-
       // If query is empty, use explore to show trending skills
       if (!params.query || params.query.trim() === '') {
-        return this.explore({ limit });
+        return this.explore({ limit: params.limit });
       }
 
-      // Use POST /api/v1/search for search
-      const response = await this.httpPost<{ results: ClawHubSkillItem[] }>(ApiRoutes.search, {
-        query: params.query,
-        limit,
-      });
+      const args = ['search', params.query];
+      if (params.limit) {
+        args.push('--limit', String(params.limit));
+      }
 
-      return (response.results || []).map((item) => ({
-        slug: item.slug,
-        name: item.displayName || item.slug,
-        version: item.version || item.latestVersion?.version || 'latest',
-        description: this.extractChineseDescription(item.summary || ''),
-        downloads: item.stats?.downloads,
-      }));
+      const output = await this.runCommand(args);
+      if (!output || output.includes('No skills found')) {
+        return [];
+      }
+
+      const lines = output.split('\n').filter((l) => l.trim());
+      return lines.map((line) => {
+        const cleanLine = this.stripAnsi(line);
+
+        // Format could be: slug vversion description (score)
+        // Or sometimes: slug  vversion  description
+        let match = cleanLine.match(/^(\S+)\s+v?(\d+\.\S+)\s+(.+)$/);
+        if (match) {
+          const slug = match[1];
+          const version = match[2];
+          let description = match[3];
+
+          // Clean up score if present at the end
+          description = description.replace(/\(\d+\.\d+\)$/, '').trim();
+
+          return {
+            slug,
+            name: slug,
+            version,
+            description,
+          };
+        }
+
+        // Fallback: if no match, treat the whole line as a slug
+        if (cleanLine && !cleanLine.includes(' ')) {
+          return {
+            slug: cleanLine,
+            name: cleanLine,
+            version: 'latest',
+            description: '',
+          };
+        }
+
+        return null;
+      }).filter((s): s is ClawHubSkillResult => s !== null);
     } catch (error) {
       logger.error('ClawHub search error:', error);
       throw error;
@@ -307,24 +313,35 @@ export class ClawHubService {
   }
 
   /**
-   * Explore trending skills using ClawHub API
+   * Explore trending skills using ClawHub CLI
    */
   async explore(params: { limit?: number } = {}): Promise<ClawHubSkillResult[]> {
     try {
-      const limit = params.limit || 20;
+      const args = ['explore'];
+      if (params.limit) {
+        args.push('--limit', String(params.limit));
+      }
 
-      // Use GET /api/v1/skills for listing
-      const response = await this.httpGet<{ skills: ClawHubSkillItem[] }>(ApiRoutes.skills, {
-        limit,
-      });
+      const output = await this.runCommand(args);
+      if (!output) return [];
 
-      return (response.skills || []).map((item) => ({
-        slug: item.slug,
-        name: item.displayName || item.slug,
-        version: item.latestVersion?.version || 'latest',
-        description: this.extractChineseDescription(item.summary || ''),
-        downloads: item.stats?.downloads,
-      }));
+      const lines = output.split('\n').filter((l) => l.trim());
+      return lines.map((line) => {
+        const cleanLine = this.stripAnsi(line);
+
+        // Format: slug vversion time description
+        // Example: my-skill v1.0.0 2 hours ago A great skill
+        const match = cleanLine.match(/^(\S+)\s+v?(\d+\.\S+)\s+(.+? ago|just now|yesterday)\s+(.+)$/i);
+        if (match) {
+          return {
+            slug: match[1],
+            name: match[1],
+            version: match[2],
+            description: match[4],
+          };
+        }
+        return null;
+      }).filter((s): s is ClawHubSkillResult => s !== null);
     } catch (error) {
       logger.error('ClawHub explore error:', error);
       throw error;
@@ -332,180 +349,28 @@ export class ClawHubService {
   }
 
   /**
-   * Install a skill by downloading from ClawHub
+   * Install a skill using ClawHub CLI
    */
   async install(params: ClawHubInstallParams): Promise<void> {
-    const slug = params.slug;
-    const targetDir = path.join(this.skillsDir, slug);
-    const skillManifest = path.join(targetDir, 'SKILL.md');
+    const args = ['install', params.slug];
 
-    // Check if already installed with valid manifest
-    if (!params.force && fs.existsSync(skillManifest)) {
-      logger.info(`Skill ${slug} already installed, skipping`);
-      return;
+    if (params.version) {
+      args.push('--version', params.version);
     }
 
-    // If force or directory exists without manifest, remove it first
-    if (fs.existsSync(targetDir)) {
-      logger.info(`Removing existing directory for ${slug}`);
-      await fsPromises.rm(targetDir, { recursive: true, force: true });
+    if (params.force) {
+      args.push('--force');
     }
 
-    // Ensure target directory parent exists
-    ensureDir(this.skillsDir);
-
-    // Create temp directory for download
-    const tempDir = path.join(this.workDir, '.temp', 'downloads');
-    ensureDir(tempDir);
-    const tempFile = path.join(tempDir, `${slug}-${Date.now()}.zip`);
-
-    try {
-      // Get download URL from ClawHub API
-      logger.info(`Getting download URL for skill ${slug}...`);
-      const downloadInfo = await this.httpGet<ClawHubDownloadResponse>(ApiRoutes.download, {
-        slug,
-        version: params.version || '',
-      });
-
-      if (!downloadInfo.url) {
-        throw new Error('No download URL returned from ClawHub');
-      }
-
-      // Download archive
-      logger.info(`Downloading skill ${slug} from ${downloadInfo.url}...`);
-      await this.downloadFile(downloadInfo.url, tempFile);
-
-      // Create target directory
-      await fsPromises.mkdir(targetDir, { recursive: true });
-
-      // Extract using system unzip/tar
-      logger.info(`Extracting skill ${slug} to ${targetDir}...`);
-      await this.extractArchive(tempFile, targetDir);
-
-      // Clean up temp file
-      try {
-        await fsPromises.unlink(tempFile);
-      } catch {
-        // Ignore cleanup errors
-      }
-
-      logger.info(`Skill ${slug} installed successfully`);
-    } catch (error) {
-      logger.error(`Failed to install skill ${slug}:`, error);
-      // Clean up partial installation on failure
-      if (fs.existsSync(targetDir)) {
-        try {
-          await fsPromises.rm(targetDir, { recursive: true, force: true });
-        } catch {
-          // Ignore cleanup errors
-        }
-      }
-      // Clean up temp file
-      try {
-        if (fs.existsSync(tempFile)) {
-          await fsPromises.unlink(tempFile);
-        }
-      } catch {
-        // Ignore cleanup errors
-      }
-      throw error;
-    }
+    await this.runCommand(args);
   }
 
   /**
-   * Extract archive using system tools
-   */
-  private async extractArchive(archivePath: string, destDir: string): Promise<void> {
-    const isZip = archivePath.endsWith('.zip');
-    const isTarGz = archivePath.endsWith('.tar.gz') || archivePath.endsWith('.tgz');
-
-    if (!isZip && !isTarGz) {
-      throw new Error(`Unsupported archive format: ${archivePath}`);
-    }
-
-    return new Promise((resolve, reject) => {
-      let cmd: string;
-      let args: string[];
-
-      if (process.platform === 'win32') {
-        if (isZip) {
-          // Use PowerShell on Windows
-          cmd = 'powershell';
-          args = ['-Command', `Expand-Archive -Path "${archivePath}" -DestinationPath "${destDir}" -Force`];
-        } else {
-          // Use tar (available on Windows 10+)
-          cmd = 'tar';
-          args = ['-xzf', archivePath, '-C', destDir, '--strip-components', '1'];
-        }
-      } else {
-        // macOS/Linux
-        if (isZip) {
-          cmd = 'unzip';
-          args = ['-o', '-q', archivePath, '-d', destDir];
-        } else {
-          cmd = 'tar';
-          args = ['-xzf', archivePath, '-C', destDir, '--strip-components', '1'];
-        }
-      }
-
-      logger.debug(`Extracting: ${cmd} ${args.join(' ')}`);
-
-      const child = spawn(cmd, args, { windowsHide: true });
-      let stderr = '';
-
-      child.stderr.on('data', (data) => {
-        stderr += data.toString();
-      });
-
-      child.on('close', (code) => {
-        if (code === 0) {
-          resolve();
-        } else {
-          reject(new Error(`Extract failed with code ${code}: ${stderr}`));
-        }
-      });
-
-      child.on('error', (err) => {
-        reject(err);
-      });
-    });
-  }
-
-  /**
-   * Uninstall a skill
+   * Uninstall a skill using ClawHub CLI
    */
   async uninstall(params: ClawHubUninstallParams): Promise<void> {
-    const skillDir = path.join(this.skillsDir, params.slug);
-
-    logger.info(`Uninstalling skill ${params.slug} from ${skillDir}`);
-
-    if (fs.existsSync(skillDir)) {
-      try {
-        logger.info(`Deleting skill directory: ${skillDir}`);
-        await fsPromises.rm(skillDir, { recursive: true, force: true });
-        logger.info(`Successfully deleted skill directory: ${skillDir}`);
-      } catch (error) {
-        logger.error(`Failed to delete skill directory ${skillDir}:`, error);
-        throw new Error(`Failed to delete skill directory: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    } else {
-      logger.warn(`Skill directory not found: ${skillDir}`);
-    }
-
-    // Remove from lock.json if exists
-    const lockFile = path.join(this.workDir, '.clawhub', 'lock.json');
-    if (fs.existsSync(lockFile)) {
-      try {
-        const lockData = JSON.parse(await fsPromises.readFile(lockFile, 'utf8'));
-        if (lockData.skills && lockData.skills[params.slug]) {
-          logger.info(`Removing ${params.slug} from lock.json`);
-          delete lockData.skills[params.slug];
-          await fsPromises.writeFile(lockFile, JSON.stringify(lockData, null, 2));
-        }
-      } catch (err) {
-        logger.warn('Failed to update ClawHub lock file:', err);
-      }
-    }
+    const args = ['uninstall', params.slug];
+    await this.runCommand(args);
   }
 
   /**
@@ -564,7 +429,7 @@ export class ClawHubService {
   private resolveSkillDir(skillKeyOrSlug: string, fallbackSlug?: string, preferredBaseDir?: string): string | null {
     const candidates = [skillKeyOrSlug, fallbackSlug]
       .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
-      .map(v => v.trim());
+      .map((v) => v.trim());
     const uniqueCandidates = [...new Set(candidates)];
 
     if (preferredBaseDir && preferredBaseDir.trim() && fs.existsSync(preferredBaseDir.trim())) {

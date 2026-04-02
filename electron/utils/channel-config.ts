@@ -4,7 +4,7 @@
  *
  * All file I/O uses async fs/promises to avoid blocking the main thread.
  */
-import { access, mkdir, readFile, writeFile, readdir, stat, rm } from 'fs/promises';
+import { access, mkdir, readFile, writeFile, rm } from 'fs/promises';
 import { constants } from 'fs';
 import { join } from 'path';
 import { homedir } from 'os';
@@ -26,13 +26,16 @@ const FEISHU_PLUGIN_ID_CANDIDATES = ['openclaw-lark', 'feishu-openclaw-plugin'] 
 const DEFAULT_ACCOUNT_ID = 'default';
 const CHANNEL_TOP_LEVEL_KEYS_TO_KEEP = new Set(['accounts', 'defaultAccount', 'enabled']);
 const WECHAT_STATE_DIR = join(OPENCLAW_DIR, WECHAT_PLUGIN_ID);
+const LEGACY_WECHAT_STATE_DIR = join(homedir(), '.openclaw', WECHAT_PLUGIN_ID);
 const WECHAT_ACCOUNT_INDEX_FILE = join(WECHAT_STATE_DIR, 'accounts.json');
+const LEGACY_WECHAT_ACCOUNT_INDEX_FILE = join(LEGACY_WECHAT_STATE_DIR, 'accounts.json');
 const WECHAT_ACCOUNTS_DIR = join(WECHAT_STATE_DIR, 'accounts');
+const LEGACY_WECHAT_ACCOUNTS_DIR = join(LEGACY_WECHAT_STATE_DIR, 'accounts');
 const LEGACY_WECHAT_CREDENTIALS_DIR = join(OPENCLAW_DIR, 'credentials', WECHAT_PLUGIN_ID);
 const LEGACY_WECHAT_SYNC_DIR = join(OPENCLAW_DIR, 'agents', 'default', 'sessions', '.openclaw-weixin-sync');
 
 // Channels that are managed as plugins (config goes under plugins.entries, not channels)
-const PLUGIN_CHANNELS: string[] = [];
+const PLUGIN_CHANNELS: string[] = [OPENCLAW_WECHAT_CHANNEL_TYPE];
 
 // Unique credential key per channel type – used for duplicate bot detection.
 // Maps each channel type to the field that uniquely identifies a bot/account.
@@ -86,22 +89,6 @@ function deriveLegacyWeChatRawAccountId(normalizedId: string): string | undefine
     return undefined;
 }
 
-async function readWeChatAccountIndex(): Promise<string[]> {
-    try {
-        const raw = await readFile(WECHAT_ACCOUNT_INDEX_FILE, 'utf-8');
-        const parsed = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return [];
-        return parsed.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0);
-    } catch {
-        return [];
-    }
-}
-
-async function writeWeChatAccountIndex(accountIds: string[]): Promise<void> {
-    await mkdir(WECHAT_STATE_DIR, { recursive: true });
-    await writeFile(WECHAT_ACCOUNT_INDEX_FILE, JSON.stringify(accountIds, null, 2), 'utf-8');
-}
-
 async function deleteWeChatAccountState(accountId: string): Promise<void> {
     const normalizedAccountId = normalizeOpenClawAccountId(accountId);
     const legacyRawAccountId = deriveLegacyWeChatRawAccountId(normalizedAccountId);
@@ -113,23 +100,39 @@ async function deleteWeChatAccountState(accountId: string): Promise<void> {
         candidateIds.add(accountId.trim());
     }
 
-    for (const candidateId of candidateIds) {
-        await rm(join(WECHAT_ACCOUNTS_DIR, `${candidateId}.json`), { force: true });
+    const accountDirs = [WECHAT_ACCOUNTS_DIR, LEGACY_WECHAT_ACCOUNTS_DIR];
+    for (const accountDir of accountDirs) {
+        for (const candidateId of candidateIds) {
+            await rm(join(accountDir, `${candidateId}.json`), { force: true });
+        }
     }
 
-    const existingAccountIds = await readWeChatAccountIndex();
-    const nextAccountIds = existingAccountIds.filter((entry) => !candidateIds.has(entry));
-    if (nextAccountIds.length !== existingAccountIds.length) {
-        if (nextAccountIds.length === 0) {
-            await rm(WECHAT_ACCOUNT_INDEX_FILE, { force: true });
-        } else {
-            await writeWeChatAccountIndex(nextAccountIds);
+    const indexFiles = [WECHAT_ACCOUNT_INDEX_FILE, LEGACY_WECHAT_ACCOUNT_INDEX_FILE];
+    for (const indexFile of indexFiles) {
+        try {
+            const raw = await readFile(indexFile, 'utf-8');
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) {
+                continue;
+            }
+            const existingAccountIds = parsed.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0);
+            const nextAccountIds = existingAccountIds.filter((entry) => !candidateIds.has(entry));
+            if (nextAccountIds.length !== existingAccountIds.length) {
+                if (nextAccountIds.length === 0) {
+                    await rm(indexFile, { force: true });
+                } else {
+                    await writeFile(indexFile, JSON.stringify(nextAccountIds, null, 2), 'utf-8');
+                }
+            }
+        } catch {
+            continue;
         }
     }
 }
 
 async function deleteWeChatState(): Promise<void> {
     await rm(WECHAT_STATE_DIR, { recursive: true, force: true });
+    await rm(LEGACY_WECHAT_STATE_DIR, { recursive: true, force: true });
     await rm(LEGACY_WECHAT_CREDENTIALS_DIR, { recursive: true, force: true });
     await rm(LEGACY_WECHAT_SYNC_DIR, { recursive: true, force: true });
 }
@@ -524,7 +527,7 @@ export async function saveChannelConfig(
 
         await ensurePluginAllowlist(currentConfig, resolvedChannelType);
 
-        // Plugin-based channels (e.g. WhatsApp) go under plugins.entries, not channels
+        // Plugin-based channels go under plugins.entries, not channels
         if (PLUGIN_CHANNELS.includes(resolvedChannelType)) {
             if (!currentConfig.plugins) {
                 currentConfig.plugins = {};
@@ -676,9 +679,17 @@ export async function getChannelFormValues(channelType: string, accountId?: stri
 export async function deleteChannelAccountConfig(channelType: string, accountId: string): Promise<void> {
     return withConfigLock(async () => {
         const resolvedChannelType = resolveStoredChannelType(channelType);
+        const normalizedAccountId = normalizeOpenClawAccountId(accountId);
         const currentConfig = await readOpenClawConfig();
         const channelSection = currentConfig.channels?.[resolvedChannelType];
+
+        console.log(`[deleteChannelAccountConfig] channelType=${channelType} resolved=${resolvedChannelType} accountId=${accountId}`);
+        console.log(`[deleteChannelAccountConfig] channelSection exists=${Boolean(channelSection)}`);
+
+        // Even if channelSection doesn't exist, we should still clean up
+        // plugin registration and account state for WeChat channels
         if (!channelSection) {
+            console.log(`[deleteChannelAccountConfig] channelSection not found, cleaning WeChat state if applicable`);
             if (isWechatChannelType(resolvedChannelType)) {
                 removePluginRegistration(currentConfig, WECHAT_PLUGIN_ID);
                 await writeOpenClawConfig(currentConfig);
@@ -689,9 +700,25 @@ export async function deleteChannelAccountConfig(channelType: string, accountId:
 
         migrateLegacyChannelConfigToAccounts(channelSection, DEFAULT_ACCOUNT_ID);
         const accounts = channelSection.accounts as Record<string, ChannelConfigData> | undefined;
-        if (!accounts?.[accountId]) return;
+        const matchedAccountId = accounts
+            ? (
+                (accounts[accountId] ? accountId : undefined)
+                ?? (accounts[normalizedAccountId] ? normalizedAccountId : undefined)
+                ?? Object.keys(accounts).find((existingId) => normalizeOpenClawAccountId(existingId) === normalizedAccountId)
+            )
+            : undefined;
+        console.log(`[deleteChannelAccountConfig] accounts exists=${Boolean(accounts)} accountId in accounts=${Boolean(matchedAccountId)}`);
 
-        delete accounts[accountId];
+        if (!accounts || !matchedAccountId) {
+            // Account not found in config - still try to clean up account state
+            console.log(`[deleteChannelAccountConfig] accountId not found in accounts, cleaning WeChat state`);
+            if (isWechatChannelType(resolvedChannelType)) {
+                await deleteWeChatAccountState(accountId);
+            }
+            return;
+        }
+
+        delete accounts[matchedAccountId];
 
         if (Object.keys(accounts).length === 0) {
             delete currentConfig.channels![resolvedChannelType];
@@ -699,7 +726,7 @@ export async function deleteChannelAccountConfig(channelType: string, accountId:
                 removePluginRegistration(currentConfig, WECHAT_PLUGIN_ID);
             }
         } else {
-            if (channelSection.defaultAccount === accountId) {
+            if (channelSection.defaultAccount === matchedAccountId || channelSection.defaultAccount === normalizedAccountId) {
                 const nextDefaultAccountId = Object.keys(accounts).sort((a, b) => {
                     if (a === DEFAULT_ACCOUNT_ID) return -1;
                     if (b === DEFAULT_ACCOUNT_ID) return 1;
@@ -756,9 +783,17 @@ export async function deleteChannelConfig(channelType: string): Promise<void> {
                 if (currentConfig.plugins && Object.keys(currentConfig.plugins).length === 0) {
                     delete currentConfig.plugins;
                 }
-                await writeOpenClawConfig(currentConfig);
-                console.log(`Deleted plugin channel config for ${resolvedChannelType}`);
             }
+            // Also clean up legacy channels entry and WeChat-specific state
+            if (currentConfig.channels?.[resolvedChannelType]) {
+                delete currentConfig.channels[resolvedChannelType];
+            }
+            if (isWechatChannelType(resolvedChannelType)) {
+                removePluginRegistration(currentConfig, WECHAT_PLUGIN_ID);
+                await deleteWeChatState();
+            }
+            await writeOpenClawConfig(currentConfig);
+            console.log(`Deleted plugin channel config for ${resolvedChannelType}`);
         } else if (isWechatChannelType(resolvedChannelType)) {
             removePluginRegistration(currentConfig, WECHAT_PLUGIN_ID);
             await writeOpenClawConfig(currentConfig);
@@ -769,14 +804,6 @@ export async function deleteChannelConfig(channelType: string): Promise<void> {
     });
 }
 
-function channelHasAnyAccount(channelSection: ChannelConfigData): boolean {
-    const accounts = channelSection.accounts as Record<string, ChannelConfigData> | undefined;
-    if (accounts && typeof accounts === 'object') {
-        return Object.values(accounts).some((acc) => acc.enabled !== false);
-    }
-    return false;
-}
-
 export async function listConfiguredChannels(): Promise<string[]> {
     const config = await readOpenClawConfig();
     const channels: string[] = [];
@@ -785,32 +812,22 @@ export async function listConfiguredChannels(): Promise<string[]> {
         for (const channelType of Object.keys(config.channels)) {
             const section = config.channels[channelType];
             if (section.enabled === false) continue;
-            if (channelHasAnyAccount(section) || Object.keys(section).length > 0) {
+            if (channelHasConfiguredAccounts(section)) {
                 channels.push(channelType);
             }
         }
     }
 
-    try {
-        const whatsappDir = join(homedir(), '.mclaw-app', 'credentials', 'whatsapp');
-        if (await fileExists(whatsappDir)) {
-            const entries = await readdir(whatsappDir);
-            const hasSession = await (async () => {
-                for (const entry of entries) {
-                    try {
-                        const s = await stat(join(whatsappDir, entry));
-                        if (s.isDirectory()) return true;
-                    } catch { /* ignore */ }
-                }
-                return false;
-            })();
-
-            if (hasSession && !channels.includes('whatsapp')) {
-                channels.push('whatsapp');
+    // Also include plugin-based channels that are stored in plugins.entries
+    // (these may not have corresponding entries in config.channels)
+    if (config.plugins?.entries) {
+        for (const channelType of Object.keys(config.plugins.entries)) {
+            const entry = config.plugins.entries[channelType];
+            if (entry.enabled === false) continue;
+            if (!channels.includes(channelType)) {
+                channels.push(channelType);
             }
         }
-    } catch {
-        // Ignore errors checking whatsapp dir
     }
 
     return channels;

@@ -61,8 +61,6 @@ export function Settings() {
     setLanguage,
     launchAtStartup,
     setLaunchAtStartup,
-    gatewayAutoStart,
-    setGatewayAutoStart,
     proxyEnabled,
     proxyServer,
     proxyHttpServer,
@@ -632,20 +630,6 @@ export function Settings() {
                   </pre>
                 </div>
               )}
-
-              <div className="flex items-center justify-between">
-                <div>
-                  <Label className="text-[15px] font-medium text-foreground">{t('gateway.autoStart')}</Label>
-                  <p className="text-[13px] text-muted-foreground mt-1">
-                    {t('gateway.autoStartDesc')}
-                  </p>
-                </div>
-                <Switch
-                  checked={gatewayAutoStart}
-                  onCheckedChange={setGatewayAutoStart}
-                />
-              </div>
-
 
               <div className="flex items-center justify-between">
                 <div>

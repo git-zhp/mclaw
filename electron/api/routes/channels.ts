@@ -171,7 +171,7 @@ function scheduleGatewayChannelRestart(ctx: HostApiContext, reason: string): voi
 // Plugin-based channels require a full Gateway process restart to properly
 // initialize / tear-down plugin connections.  SIGUSR1 in-process reload is
 // not sufficient for channel plugins (see restartGatewayForAgentDeletion).
-const FORCE_RESTART_CHANNELS = new Set(['dingtalk', 'wecom', 'whatsapp', 'feishu', 'qqbot', OPENCLAW_WECHAT_CHANNEL_TYPE]);
+const FORCE_RESTART_CHANNELS = new Set(['dingtalk', 'wecom', 'feishu', 'qqbot', OPENCLAW_WECHAT_CHANNEL_TYPE]);
 
 function scheduleGatewayChannelSaveRefresh(
   ctx: HostApiContext,
@@ -541,8 +541,9 @@ export async function handleChannelRoutes(
       }
       await saveChannelConfig(body.channelType, body.config, body.accountId);
       await ensureScopedChannelBinding(body.channelType, body.accountId);
+      const needsRestart = FORCE_RESTART_CHANNELS.has(storedChannelType);
       scheduleGatewayChannelSaveRefresh(ctx, storedChannelType, `channel:saveConfig:${storedChannelType}`);
-      sendJson(res, 200, { success: true });
+      sendJson(res, 200, { success: true, willReload: !needsRestart, willRestart: needsRestart });
     } catch (error) {
       sendJson(res, 500, { success: false, error: String(error) });
     }
@@ -590,6 +591,126 @@ export async function handleChannelRoutes(
         scheduleGatewayChannelRestart(ctx, `channel:deleteConfig:${storedChannelType}`);
       }
       sendJson(res, 200, { success: true });
+    } catch (error) {
+      sendJson(res, 500, { success: false, error: String(error) });
+    }
+    return true;
+  }
+
+  if (url.pathname === '/api/channels/targets' && req.method === 'GET') {
+    try {
+      const channelType = url.searchParams.get('channelType')?.trim() || '';
+      const accountId = url.searchParams.get('accountId')?.trim() || undefined;
+
+      if (!channelType) {
+        sendJson(res, 400, { success: false, error: 'channelType is required' });
+        return true;
+      }
+
+      // Try to get targets from the Gateway
+      const targets: Array<{ value: string; label: string; kind: 'user' | 'group' | 'channel' }> = [];
+
+      try {
+        // Attempt to call channel-specific target listing RPC
+        // The method name varies by channel type
+        const storedChannelType = resolveStoredChannelType(channelType);
+
+        // For Feishu, try the feishu plugin target listing
+        if (storedChannelType === 'feishu' || channelType === 'feishu') {
+          const result = await ctx.gatewayManager.rpc<{
+            users?: Array<{ id: string; name: string }>;
+            chats?: Array<{ id: string; name: string }>;
+          }>('feishu.listTargets', { accountId }).catch(() => null);
+
+          if (result) {
+            if (result.users) {
+              for (const user of result.users) {
+                targets.push({
+                  value: `user:${user.id}`,
+                  label: user.name || user.id,
+                  kind: 'user',
+                });
+              }
+            }
+            if (result.chats) {
+              for (const chat of result.chats) {
+                targets.push({
+                  value: `chat:${chat.id}`,
+                  label: chat.name || chat.id,
+                  kind: 'group',
+                });
+              }
+            }
+          }
+        }
+
+        // For WeCom, try the wecom target listing
+        if (storedChannelType === 'wecom' || channelType === 'wecom') {
+          const result = await ctx.gatewayManager.rpc<{
+            users?: Array<{ id: string; name: string }>;
+            departments?: Array<{ id: string; name: string }>;
+          }>('wecom.listTargets', { accountId }).catch(() => null);
+
+          if (result) {
+            if (result.users) {
+              for (const user of result.users) {
+                targets.push({
+                  value: `user:${user.id}`,
+                  label: user.name || user.id,
+                  kind: 'user',
+                });
+              }
+            }
+            if (result.departments) {
+              for (const dept of result.departments) {
+                targets.push({
+                  value: `department:${dept.id}`,
+                  label: dept.name || dept.id,
+                  kind: 'group',
+                });
+              }
+            }
+          }
+        }
+
+        // For QQ Bot
+        if (storedChannelType === 'qqbot' || channelType === 'qqbot') {
+          const result = await ctx.gatewayManager.rpc<{
+            groups?: Array<{ id: string; name: string }>;
+          }>('qqbot.listTargets', { accountId }).catch(() => null);
+
+          if (result && result.groups) {
+            for (const group of result.groups) {
+              targets.push({
+                value: `group:${group.id}`,
+                label: group.name || group.id,
+                kind: 'group',
+              });
+            }
+          }
+        }
+
+        // For Telegram
+        if (storedChannelType === 'telegram' || channelType === 'telegram') {
+          const result = await ctx.gatewayManager.rpc<{
+            chats?: Array<{ id: string; title: string }>;
+          }>('telegram.listTargets', { accountId }).catch(() => null);
+
+          if (result && result.chats) {
+            for (const chat of result.chats) {
+              targets.push({
+                value: `chat:${chat.id}`,
+                label: chat.title || String(chat.id),
+                kind: 'group',
+              });
+            }
+          }
+        }
+      } catch {
+        // Gateway may not support target listing for this channel type
+      }
+
+      sendJson(res, 200, { success: true, targets });
     } catch (error) {
       sendJson(res, 500, { success: false, error: String(error) });
     }

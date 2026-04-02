@@ -12,6 +12,7 @@ import { readdir, stat, copyFile, mkdir } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { logger } from './logger';
+import { getOpenClawConfigDir } from './paths';
 
 function normalizeFsPathForWindows(filePath: string): string {
   if (process.platform !== 'win32') return filePath;
@@ -634,8 +635,8 @@ export function cleanupDuplicatePluginsInGlobalExtensions(): void {
  * but MClaw installs plugins to ~/.mclaw-app/extensions.
  */
 export async function ensurePluginLoadPathsConfigured(): Promise<void> {
-  const configPath = join(homedir(), '.mclaw-app', 'openclaw.json');
-  const extensionsPath = join(homedir(), '.mclaw-app', 'extensions');
+  const configPath = join(getOpenClawConfigDir(), '.openclaw', 'openclaw.json');
+  const extensionsPath = join(getOpenClawConfigDir(), 'extensions');
 
   try {
     if (!existsSync(fsPath(configPath))) return;

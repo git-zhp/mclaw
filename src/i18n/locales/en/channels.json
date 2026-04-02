@@ -23,6 +23,8 @@
         "qrConnected": "{{name}} connected successfully",
         "qrFailed": "{{name}} connection failed: {{error}}",
         "channelSaved": "Channel {{name}} saved",
+        "channelSavedReload": "Channel {{name}} saved, refreshing connection...",
+        "channelSavedRestart": "Channel {{name}} saved, restarting gateway...",
         "channelConnecting": "Connecting to {{name}}...",
         "savedButRefreshFailed": "Configuration was saved, but refreshing page data failed. Please refresh manually.",
         "restartManual": "Please restart the gateway manually",

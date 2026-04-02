@@ -135,8 +135,6 @@
     "logs": "Logs",
     "appLogs": "Application Logs",
     "openFolder": "Open Folder",
-    "autoStart": "Auto-start Gateway",
-    "autoStartDesc": "Start Gateway when MClaw launches",
     "proxyTitle": "Proxy",
     "proxyDesc": "Route Electron and Gateway traffic through your local proxy client.",
     "proxyServer": "Proxy Server",

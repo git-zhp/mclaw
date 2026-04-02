@@ -216,6 +216,9 @@ export async function syncGatewayConfigBeforeLaunch(
 
       for (const pluginId of allowList) {
         const channelType = pluginIdToChannel[pluginId] ?? pluginId;
+        if (channelType === 'qqbot') {
+          continue;
+        }
         if (CHANNEL_PLUGIN_MAP[channelType] && !configuredChannels.includes(channelType)) {
           configuredChannels.push(channelType);
         }
