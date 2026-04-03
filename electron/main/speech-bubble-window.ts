@@ -14,6 +14,26 @@ let resultWindow: BrowserWindow | null = null;
 
 // Callback for when user confirms or cancels
 let confirmCallback: ((result: { confirmed: boolean; text: string }) => void) | null = null;
+let resultBubbleCloseTimer: ReturnType<typeof setTimeout> | null = null;
+let resultBubbleSessionId: string | null = null;
+let resultBubbleAnchorWindow: BrowserWindow | null = null;
+let resultBubbleAnchorMoveListener: (() => void) | null = null;
+
+function getBubbleBounds(
+  petWindowBounds: { x: number; y: number; width: number; height: number },
+  bubbleWidth: number,
+  bubbleHeight: number
+): { x: number; y: number } {
+  const petImageHeight = 128;
+  const petImageTop = petWindowBounds.y + Math.max(0, petWindowBounds.height - petImageHeight);
+  const x = petWindowBounds.x + (petWindowBounds.width - bubbleWidth) / 2;
+  const y = petImageTop - bubbleHeight - 10;
+
+  return {
+    x: Math.round(x),
+    y: Math.round(y),
+  };
+}
 
 /**
  * Show speech bubble window for confirming recognized text
@@ -33,17 +53,15 @@ export async function showSpeechBubble(
 
     // Calculate bubble position: centered above pet window
     // 定位计算：气泡应出现在宠物图片上方，避免与UI指示器重叠
-    const bubbleWidth = 220;
-    const bubbleHeight = 120;
-    const bubbleX = petWindowBounds.x + (petWindowBounds.width - bubbleWidth) / 2;
-    // 增加间隙到60px，为上方UI指示器（录音状态等）预留空间
-    const bubbleY = petWindowBounds.y - bubbleHeight - 60;
+    const bubbleWidth = 260;
+    const bubbleHeight = 132;
+    const bubbleBounds = getBubbleBounds(petWindowBounds, bubbleWidth, bubbleHeight);
 
     bubbleWindow = new BrowserWindow({
       width: bubbleWidth,
       height: bubbleHeight,
-      x: Math.round(bubbleX),
-      y: Math.round(bubbleY),
+      x: bubbleBounds.x,
+      y: bubbleBounds.y,
       frame: false,
       transparent: true,
       alwaysOnTop: true,
@@ -92,30 +110,38 @@ export async function showSpeechBubble(
 export async function showResultBubble(
   text: string,
   petWindowBounds: { x: number; y: number; width: number; height: number },
-  options?: { type?: 'success' | 'error' | 'info'; duration?: number }
+  options?: { type?: 'success' | 'error' | 'info'; duration?: number; sessionId?: string; typingSpeedMs?: number; holdDurationMs?: number; petWindow?: BrowserWindow | null }
 ): Promise<void> {
   // Close existing result window if any
   if (resultWindow && !resultWindow.isDestroyed()) {
     resultWindow.close();
     resultWindow = null;
   }
+  if (resultBubbleCloseTimer) {
+    clearTimeout(resultBubbleCloseTimer);
+    resultBubbleCloseTimer = null;
+  }
+  if (resultBubbleAnchorWindow && resultBubbleAnchorMoveListener) {
+    resultBubbleAnchorWindow.removeListener('moved', resultBubbleAnchorMoveListener);
+    resultBubbleAnchorMoveListener = null;
+  }
 
   const type = options?.type || 'success';
-  const duration = options?.duration || 5000;
+  const duration = Math.max(options?.duration || 5000, 2500);
+  resultBubbleSessionId = options?.sessionId || null;
+  resultBubbleAnchorWindow = options?.petWindow || null;
 
   // Calculate bubble position: centered above pet window
   // 定位计算：气泡应出现在宠物图片上方，避免与UI指示器重叠
-  const bubbleWidth = 280;
-  const bubbleHeight = 100;
-  const bubbleX = petWindowBounds.x + (petWindowBounds.width - bubbleWidth) / 2;
-  // 增加间隙到60px，为上方UI指示器预留空间
-  const bubbleY = petWindowBounds.y - bubbleHeight - 60;
+  const bubbleWidth = 320;
+  const bubbleHeight = 180;
+  const bubbleBounds = getBubbleBounds(petWindowBounds, bubbleWidth, bubbleHeight);
 
   resultWindow = new BrowserWindow({
     width: bubbleWidth,
     height: bubbleHeight,
-    x: Math.round(bubbleX),
-    y: Math.round(bubbleY),
+    x: bubbleBounds.x,
+    y: bubbleBounds.y,
     frame: false,
     transparent: true,
     alwaysOnTop: true,
@@ -133,8 +159,13 @@ export async function showResultBubble(
   });
 
   // Load the result bubble page with parameters
-  const encodedText = encodeURIComponent(text);
-  const params = new URLSearchParams({ text: encodedText, type });
+  const params = new URLSearchParams({
+    text,
+    type,
+    sessionId: resultBubbleSessionId || '',
+    typingSpeedMs: String(options?.typingSpeedMs || 42),
+    holdDurationMs: String(options?.holdDurationMs || 1400),
+  });
   if (process.env.VITE_DEV_SERVER_URL) {
     resultWindow.loadURL(`${process.env.VITE_DEV_SERVER_URL}#/result-bubble?${params}`);
   } else {
@@ -144,16 +175,33 @@ export async function showResultBubble(
   }
 
   // Auto-close after duration
-  const closeTimer = setTimeout(() => {
-    if (resultWindow && !resultWindow.isDestroyed()) {
-      resultWindow.close();
-      resultWindow = null;
-    }
+  if (resultBubbleAnchorWindow && !resultBubbleAnchorWindow.isDestroyed()) {
+    resultBubbleAnchorMoveListener = () => {
+      if (!resultWindow || resultWindow.isDestroyed() || !resultBubbleAnchorWindow || resultBubbleAnchorWindow.isDestroyed()) {
+        return;
+      }
+      const nextBounds = getBubbleBounds(resultBubbleAnchorWindow.getBounds(), bubbleWidth, bubbleHeight);
+      resultWindow.setPosition(nextBounds.x, nextBounds.y);
+    };
+    resultBubbleAnchorWindow.on('moved', resultBubbleAnchorMoveListener);
+  }
+
+  resultBubbleCloseTimer = setTimeout(() => {
+    handleResultBubbleFinished(resultBubbleSessionId);
   }, duration);
 
   resultWindow.on('closed', () => {
-    clearTimeout(closeTimer);
+    if (resultBubbleCloseTimer) {
+      clearTimeout(resultBubbleCloseTimer);
+      resultBubbleCloseTimer = null;
+    }
+    if (resultBubbleAnchorWindow && resultBubbleAnchorMoveListener) {
+      resultBubbleAnchorWindow.removeListener('moved', resultBubbleAnchorMoveListener);
+      resultBubbleAnchorMoveListener = null;
+    }
     resultWindow = null;
+    resultBubbleSessionId = null;
+    resultBubbleAnchorWindow = null;
   });
 
   logger.info(`[ResultBubble] Showing result: "${text.substring(0, 50)}..." (${type})`);
@@ -185,6 +233,16 @@ export function hideResultBubble(): void {
     resultWindow.close();
     resultWindow = null;
   }
+  if (resultBubbleCloseTimer) {
+    clearTimeout(resultBubbleCloseTimer);
+    resultBubbleCloseTimer = null;
+  }
+  if (resultBubbleAnchorWindow && resultBubbleAnchorMoveListener) {
+    resultBubbleAnchorWindow.removeListener('moved', resultBubbleAnchorMoveListener);
+    resultBubbleAnchorMoveListener = null;
+  }
+  resultBubbleSessionId = null;
+  resultBubbleAnchorWindow = null;
 }
 
 /**
@@ -219,6 +277,14 @@ export function getSpeechBubbleWindow(): BrowserWindow | null {
   return bubbleWindow;
 }
 
+function handleResultBubbleFinished(sessionId?: string | null): void {
+  const completedSessionId = sessionId || resultBubbleSessionId;
+  if (resultBubbleAnchorWindow && !resultBubbleAnchorWindow.isDestroyed() && completedSessionId) {
+    resultBubbleAnchorWindow.webContents.send('pet:speech-finished', { sessionId: completedSessionId });
+  }
+  hideResultBubble();
+}
+
 /**
  * Register IPC handlers for speech bubble
  */
@@ -248,5 +314,10 @@ export function registerSpeechBubbleHandlers(): void {
 
   ipcMain.handle('result-bubble:isVisible', () => {
     return isResultBubbleVisible();
+  });
+
+  ipcMain.handle('result-bubble:finished', (_, payload?: { sessionId?: string }) => {
+    handleResultBubbleFinished(payload?.sessionId || null);
+    return { success: true };
   });
 }

@@ -27,6 +27,15 @@ function buildRuntimeAccount(model: string, createdAt: string): ProviderAccount 
   };
 }
 
+function hasRuntimeAccountChanges(existing: ProviderAccount, next: ProviderAccount): boolean {
+  return existing.label !== next.label
+    || existing.authMode !== next.authMode
+    || existing.baseUrl !== next.baseUrl
+    || existing.apiProtocol !== next.apiProtocol
+    || existing.model !== next.model
+    || existing.enabled !== next.enabled;
+}
+
 export async function syncOneApiSelectionToRuntime({ model, apiKey }: SyncOptions): Promise<void> {
   const trimmedModel = model.trim();
   const trimmedApiKey = apiKey.trim();
@@ -38,6 +47,7 @@ export async function syncOneApiSelectionToRuntime({ model, apiKey }: SyncOption
     `/api/provider-accounts/${encodeURIComponent(ONE_API_RUNTIME_ACCOUNT_ID)}`,
   );
   const nextAccount = buildRuntimeAccount(trimmedModel, existingAccount?.createdAt || new Date().toISOString());
+  const shouldUpdateAccount = !existingAccount || hasRuntimeAccountChanges(existingAccount, nextAccount);
 
   if (!existingAccount) {
     const createResult = await hostApiFetch<{ success: boolean; error?: string }>('/api/provider-accounts', {
@@ -45,12 +55,13 @@ export async function syncOneApiSelectionToRuntime({ model, apiKey }: SyncOption
       body: JSON.stringify({
         account: nextAccount,
         apiKey: trimmedApiKey,
+        skipGatewayRefresh: true,
       }),
     });
     if (!createResult.success) {
       throw new Error(createResult.error || 'Failed to create One-API runtime account');
     }
-  } else {
+  } else if (shouldUpdateAccount) {
     const updateResult = await hostApiFetch<{ success: boolean; error?: string }>(
       `/api/provider-accounts/${encodeURIComponent(ONE_API_RUNTIME_ACCOUNT_ID)}`,
       {
@@ -63,9 +74,9 @@ export async function syncOneApiSelectionToRuntime({ model, apiKey }: SyncOption
             apiProtocol: nextAccount.apiProtocol,
             model: nextAccount.model,
             enabled: nextAccount.enabled,
-            updatedAt: nextAccount.updatedAt,
           },
           apiKey: trimmedApiKey,
+          skipGatewayRefresh: true,
         }),
       },
     );

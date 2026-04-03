@@ -115,6 +115,7 @@ export class GatewayManager extends EventEmitter {
   public static readonly RESTART_COOLDOWN_MS = 5_000;
   private lastRestartAt = 0;
   private reloadInProgress = false;
+  private currentGatewayToken: string | null = null;
 
   constructor(config?: Partial<ReconnectConfig>) {
     super();
@@ -746,6 +747,7 @@ export class GatewayManager extends EventEmitter {
    */
   private async startProcess(): Promise<void> {
     const launchContext = await prepareGatewayLaunchContext(this.status.port);
+    this.currentGatewayToken = launchContext.appSettings.gatewayToken;
     await unloadLaunchctlGatewayService();
     this.processExitCode = null;
 
@@ -814,14 +816,25 @@ export class GatewayManager extends EventEmitter {
   /**
    * Connect WebSocket to Gateway
    */
-  private async connect(port: number, _externalToken?: string): Promise<void> {
+  private async connect(port: number, externalToken?: string): Promise<void> {
+    const explicitToken = externalToken?.trim() || this.currentGatewayToken?.trim() || null;
     this.ws = await connectGatewaySocket({
       port,
       deviceIdentity: this.deviceIdentity,
       platform: process.platform,
       pendingRequests: this.pendingRequests,
-      getToken: async () => await import('../utils/store').then(({ getSetting }) => getSetting('gatewayToken')),
+      getToken: async () => {
+        if (explicitToken) {
+          return explicitToken;
+        }
+        const token = await import('../utils/store').then(({ getSetting }) => getSetting('gatewayToken'));
+        this.currentGatewayToken = token;
+        return token;
+      },
       onHandshakeComplete: (ws) => {
+        if (explicitToken) {
+          this.currentGatewayToken = explicitToken;
+        }
         this.ws = ws;
         ws.on('pong', () => {
           this.connectionMonitor.markAlive('pong');

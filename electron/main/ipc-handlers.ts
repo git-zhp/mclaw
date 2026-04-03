@@ -18,6 +18,7 @@ import { getAllSettings, getSetting, resetSettings, setSetting, type AppSettings
 import {
   saveProviderKeyToOpenClaw,
   removeProviderFromOpenClaw,
+  syncGatewayTokenToConfig,
 } from '../utils/openclaw-auth';
 import { syncProxyConfigToOpenClaw } from '../utils/openclaw-proxy';
 import { buildOpenClawControlUiUrl } from '../utils/openclaw-control-ui';
@@ -1979,6 +1980,15 @@ function registerSettingsHandlers(gatewayManager: GatewayManager): void {
       await gatewayManager.restart();
     }
   };
+  const handleGatewayTokenChange = async (nextToken: string, previousToken?: string) => {
+    if (!nextToken || nextToken === previousToken) {
+      return;
+    }
+    await syncGatewayTokenToConfig(nextToken);
+    if (gatewayManager.getStatus().state !== 'stopped') {
+      await gatewayManager.restart();
+    }
+  };
 
   ipcMain.handle('settings:get', async (_, key: keyof AppSettings) => {
     return await getSetting(key);
@@ -1989,6 +1999,9 @@ function registerSettingsHandlers(gatewayManager: GatewayManager): void {
   });
 
   ipcMain.handle('settings:set', async (_, key: keyof AppSettings, value: AppSettings[keyof AppSettings]) => {
+    const previousGatewayToken = key === 'gatewayToken'
+      ? await getSetting('gatewayToken')
+      : undefined;
     await setSetting(key, value as never);
 
     if (
@@ -2004,11 +2017,17 @@ function registerSettingsHandlers(gatewayManager: GatewayManager): void {
     if (key === 'launchAtStartup') {
       await syncLaunchAtStartupSettingFromStore();
     }
+    if (key === 'gatewayToken' && typeof value === 'string') {
+      await handleGatewayTokenChange(value, previousGatewayToken);
+    }
 
     return { success: true };
   });
 
   ipcMain.handle('settings:setMany', async (_, patch: Partial<AppSettings>) => {
+    const previousGatewayToken = Object.prototype.hasOwnProperty.call(patch, 'gatewayToken')
+      ? await getSetting('gatewayToken')
+      : undefined;
     const entries = Object.entries(patch) as Array<[keyof AppSettings, AppSettings[keyof AppSettings]]>;
     for (const [key, value] of entries) {
       await setSetting(key, value as never);
@@ -2027,15 +2046,20 @@ function registerSettingsHandlers(gatewayManager: GatewayManager): void {
     if (entries.some(([key]) => key === 'launchAtStartup')) {
       await syncLaunchAtStartupSettingFromStore();
     }
+    if (typeof patch.gatewayToken === 'string') {
+      await handleGatewayTokenChange(patch.gatewayToken, previousGatewayToken);
+    }
 
     return { success: true };
   });
 
   ipcMain.handle('settings:reset', async () => {
+    const previousGatewayToken = await getSetting('gatewayToken');
     await resetSettings();
     const settings = await getAllSettings();
     await handleProxySettingsChange();
     await syncLaunchAtStartupSettingFromStore();
+    await handleGatewayTokenChange(settings.gatewayToken, previousGatewayToken);
     return { success: true, settings };
   });
 }
@@ -2512,14 +2536,21 @@ function registerPetHandlers(): void {
   });
 
   // Result bubble handlers - 显示 OpenClaw 执行结果
-  ipcMain.handle('pet:showResultBubble', async (_, options: { text: string; type?: 'success' | 'error' | 'info'; duration?: number }) => {
+  ipcMain.handle('pet:showResultBubble', async (_, options: { text: string; type?: 'success' | 'error' | 'info'; duration?: number; sessionId?: string; typingSpeedMs?: number; holdDurationMs?: number }) => {
     const petWin = getPetWindow();
     if (!petWin || petWin.isDestroyed()) {
       // 窗口不存在时，结果无法显示，但不报错
       return { success: false, reason: 'pet-window-not-found' };
     }
     const bounds = petWin.getBounds();
-    await showResultBubble(options.text, bounds, { type: options.type, duration: options.duration });
+    await showResultBubble(options.text, bounds, {
+      type: options.type,
+      duration: options.duration,
+      sessionId: options.sessionId,
+      typingSpeedMs: options.typingSpeedMs,
+      holdDurationMs: options.holdDurationMs,
+      petWindow: petWin,
+    });
     return { success: true };
   });
 }

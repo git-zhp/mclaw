@@ -10,6 +10,7 @@ export type PetState =
   | 'walk-left' // 向左走
   | 'walk-right' // 向右走
   | 'greet' // 打招呼（点击触发）
+  | 'speaking' // 说话中
   | 'thinking' // 思考/录音中（长按触发）
   | 'confirming' // 等待确认识别文字（气泡窗口显示）
   | 'sending' // 发送中（用户确认后发送到 OpenClaw）
@@ -28,6 +29,8 @@ export type WalkState = 'idle' | 'walk-left' | 'walk-right';
  */
 export type PetEvent =
   | 'click' // 短按点击
+  | 'speech-start' // 开始说话
+  | 'speech-complete' // 说话完成
   | 'long-press-start' // 长按开始
   | 'long-press-end' // 长按结束
   | 'animation-complete' // 动画播放完成

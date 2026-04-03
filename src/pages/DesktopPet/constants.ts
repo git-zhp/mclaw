@@ -41,6 +41,20 @@ export const PET_CONFIG = {
   /** 待机恢复行走概率（每次检查） */
   resumeChance: 0.4,
 
+  // ===== 空闲对话配置 =====
+
+  /** 空闲对话检测间隔（毫秒） */
+  idleDialogCheckInterval: 3000,
+
+  /** 空闲多久后开始检测对话（毫秒）- 避免刚停下就触发 */
+  idleThreshold: 10000,
+
+  /** 每次检测触发对话的概率 */
+  idleDialogChance: 0.25,
+
+  /** 对话气泡显示时长（毫秒） */
+  idleDialogDuration: 6500,
+
   // ===== 语音识别配置 =====
 
   /** 语音识别配置 */

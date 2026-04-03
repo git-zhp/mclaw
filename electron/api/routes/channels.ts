@@ -44,6 +44,7 @@ import {
   startWeChatLoginSession,
   waitForWeChatLoginSession,
 } from '../../utils/wechat-login';
+import { listPersistedWeChatAccountIds } from '../../utils/wechat-state';
 import type { HostApiContext } from '../context';
 import { parseJsonBody, sendJson } from '../route-utils';
 
@@ -286,12 +287,21 @@ interface ChannelAccountsView {
   accounts: ChannelAccountView[];
 }
 
+function sortAccountIds(accountIds: string[]): string[] {
+  return [...accountIds].sort((left, right) => {
+    if (left === 'default') return -1;
+    if (right === 'default') return 1;
+    return left.localeCompare(right);
+  });
+}
+
 async function buildChannelAccountsView(ctx: HostApiContext): Promise<ChannelAccountsView[]> {
-  const [configuredChannels, configuredAccounts, openClawConfig, agentsSnapshot] = await Promise.all([
+  const [configuredChannels, configuredAccounts, openClawConfig, agentsSnapshot, persistedWeChatAccountIds] = await Promise.all([
     listConfiguredChannels(),
     listConfiguredChannelAccounts(),
     readOpenClawConfig(),
     listAgentsSnapshot(),
+    listPersistedWeChatAccountIds(),
   ]);
 
   let gatewayStatus: GatewayChannelStatusPayload | null;
@@ -310,22 +320,13 @@ async function buildChannelAccountsView(ctx: HostApiContext): Promise<ChannelAcc
   for (const rawChannelType of channelTypes) {
     const uiChannelType = toUiChannelType(rawChannelType);
     const channelAccountsFromConfig = configuredAccounts[rawChannelType]?.accountIds ?? [];
+    const persistedAccountIds = rawChannelType === OPENCLAW_WECHAT_CHANNEL_TYPE
+      ? persistedWeChatAccountIds
+      : [];
     const hasLocalConfig = configuredChannels.includes(rawChannelType) || Boolean(configuredAccounts[rawChannelType]);
     const channelSection = openClawConfig.channels?.[rawChannelType];
     const channelSummary =
       (gatewayStatus?.channels?.[rawChannelType] as { error?: string; lastError?: string } | undefined) ?? undefined;
-    const sortedConfigAccountIds = [...channelAccountsFromConfig].sort((left, right) => {
-      if (left === 'default') return -1;
-      if (right === 'default') return 1;
-      return left.localeCompare(right);
-    });
-    const fallbackDefault =
-      typeof channelSection?.defaultAccount === 'string' && channelSection.defaultAccount.trim()
-        ? channelSection.defaultAccount
-        : (sortedConfigAccountIds[0] || 'default');
-    const defaultAccountId = configuredAccounts[rawChannelType]?.defaultAccountId
-      ?? gatewayStatus?.channelDefaultAccountId?.[rawChannelType]
-      ?? fallbackDefault;
     const runtimeAccounts = gatewayStatus?.channelAccounts?.[rawChannelType] ?? [];
     if (!hasLocalConfig) {
       continue;
@@ -333,7 +334,29 @@ async function buildChannelAccountsView(ctx: HostApiContext): Promise<ChannelAcc
     const runtimeAccountIds = runtimeAccounts
       .map((account) => account.accountId)
       .filter((accountId): accountId is string => typeof accountId === 'string' && accountId.trim().length > 0);
-    const accountIds = Array.from(new Set([...channelAccountsFromConfig, ...runtimeAccountIds, defaultAccountId]));
+    const localAccountIds = sortAccountIds(Array.from(new Set([...channelAccountsFromConfig, ...persistedAccountIds])));
+    const fallbackAccountIds = sortAccountIds(Array.from(new Set([...localAccountIds, ...runtimeAccountIds])));
+    const configuredDefaultAccountId =
+      typeof channelSection?.defaultAccount === 'string' && channelSection.defaultAccount.trim()
+        ? channelSection.defaultAccount
+        : undefined;
+    let defaultAccountId = configuredAccounts[rawChannelType]?.defaultAccountId
+      ?? gatewayStatus?.channelDefaultAccountId?.[rawChannelType]
+      ?? configuredDefaultAccountId
+      ?? fallbackAccountIds[0]
+      ?? '';
+    if (
+      rawChannelType === OPENCLAW_WECHAT_CHANNEL_TYPE
+      && defaultAccountId === 'default'
+      && fallbackAccountIds.length === 0
+    ) {
+      defaultAccountId = '';
+    }
+    const accountIds = sortAccountIds(Array.from(new Set([
+      ...localAccountIds,
+      ...runtimeAccountIds,
+      ...(defaultAccountId ? [defaultAccountId] : []),
+    ])));
 
     const accounts: ChannelAccountView[] = accountIds.map((accountId) => {
       const runtime = runtimeAccounts.find((item) => item.accountId === accountId);
@@ -342,7 +365,7 @@ async function buildChannelAccountsView(ctx: HostApiContext): Promise<ChannelAcc
       return {
         accountId,
         name: runtime?.name || accountId,
-        configured: channelAccountsFromConfig.includes(accountId) || runtime?.configured === true,
+        configured: localAccountIds.includes(accountId) || runtime?.configured === true,
         connected: runtime?.connected === true,
         running: runtime?.running === true,
         linked: runtime?.linked === true,
@@ -351,10 +374,6 @@ async function buildChannelAccountsView(ctx: HostApiContext): Promise<ChannelAcc
         isDefault: accountId === defaultAccountId,
         agentId: agentsSnapshot.channelAccountOwners[`${rawChannelType}:${accountId}`],
       };
-    }).sort((left, right) => {
-      if (left.accountId === defaultAccountId) return -1;
-      if (right.accountId === defaultAccountId) return 1;
-      return left.accountId.localeCompare(right.accountId);
     });
 
     channels.push({

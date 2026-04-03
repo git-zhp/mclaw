@@ -9,24 +9,33 @@ import { invokeIpc } from '@/lib/api-client';
 import { usePetStateMachine } from './usePetStateMachine';
 import { useAnimationFrame } from './useAnimationFrame';
 import { usePetMovement } from './usePetMovement';
+import { useIdleDialog } from './useIdleDialog';
 import { useVoiceRecorder } from './useVoiceRecorder';
 import { useOpenClawRunner, truncateResponseText } from './useOpenClawRunner';
 import { ProcessingNodeDisplay, VoiceRecognitionIndicator, StatusMessage } from './ProcessingNode';
 import { PET_CONFIG } from './constants';
 import type { VoiceStatus } from './types';
+import { markPetWelcomeShown, preparePetGreetingContext, recordPetTaskCompletion, selectPetGreeting } from './greeting-library';
+
+type PetSpeechTone = 'success' | 'error' | 'info';
+
+interface ActiveSpeech {
+  sessionId: string;
+  text: string;
+  tone: PetSpeechTone;
+}
 
 const DesktopPet: React.FC = () => {
   const { state, transition, isAnimationLocked, pauseDuration } = usePetStateMachine();
   const [isHovered, setIsHovered] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{ type: 'error' | 'success' | 'info'; message: string } | null>(null);
+  const [activeSpeech, setActiveSpeech] = useState<ActiveSpeech | null>(null);
+  const greetingContextRef = useRef(preparePetGreetingContext());
 
   // 语音识别状态
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus>('idle');
   const [recognizedText, setRecognizedText] = useState<string | null>(null);
   const [voiceError, setVoiceError] = useState<string | null>(null);
-
-  // 执行结果状态
-  const [showingResult, setShowingResult] = useState(false);
 
   // 拖拽相关（右键拖动）
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -44,6 +53,39 @@ const DesktopPet: React.FC = () => {
   const pendingMessageRef = useRef<string | null>(null);
   // 录音是否被取消的标记
   const voiceCancelledRef = useRef(false);
+  const activeSpeechSessionRef = useRef<string | null>(null);
+
+  const runSpeech = useCallback(async (
+    text: string,
+    tone: PetSpeechTone = 'info',
+    options?: { holdDurationMs?: number; typingSpeedMs?: number }
+  ) => {
+    const message = truncateResponseText(text, tone === 'success' ? PET_CONFIG.resultDisplay.maxTextLength : 120);
+    if (!message.trim()) return;
+
+    const sessionId = crypto.randomUUID();
+    activeSpeechSessionRef.current = sessionId;
+    setActiveSpeech({ sessionId, text: message, tone });
+    transition('speech-start');
+
+    try {
+      await invokeIpc('pet:showResultBubble', {
+        sessionId,
+        text: message,
+        type: tone,
+        duration: Math.max(PET_CONFIG.idleDialogDuration + 6000, message.length * 100),
+        typingSpeedMs: options?.typingSpeedMs ?? (message.length > 28 ? 45 : 60),
+        holdDurationMs: options?.holdDurationMs ?? (tone === 'success' ? 4000 : 3500),
+      });
+    } catch {
+      if (activeSpeechSessionRef.current === sessionId) {
+        activeSpeechSessionRef.current = null;
+        setActiveSpeech(null);
+        transition('speech-complete');
+      }
+      setStatusMessage({ type: tone, message });
+    }
+  }, [transition]);
 
   // 清除长按计时器
   const clearLongPressTimer = useCallback(() => {
@@ -82,29 +124,69 @@ const DesktopPet: React.FC = () => {
     isInteractingRef: isWaitingLongPressRef,
   });
 
-  // 显示执行结果气泡
-  const showResultBubble = useCallback(async (resultText: string) => {
-    if (!resultText || showingResult) return;
+  // 空闲对话逻辑
+  useIdleDialog({
+    state,
+    onTriggerDialog: useCallback((text: string) => {
+      void runSpeech(text, 'info');
+    }, [runSpeech]),
+    onTriggerGreet: useCallback(() => {}, []),
+  });
 
-    setShowingResult(true);
+  useEffect(() => {
+    const context = greetingContextRef.current;
+    if (!context.shouldWelcome || activeSpeechSessionRef.current) return;
 
-    try {
-      // 显示结果气泡窗口
-      await invokeIpc('pet:showResultBubble', {
-        text: truncateResponseText(resultText),
-        type: 'success',
-        duration: PET_CONFIG.resultDisplay.displayDuration,
+    const welcomeTimer = window.setTimeout(() => {
+      markPetWelcomeShown();
+      void runSpeech(selectPetGreeting('welcome', context), 'info', { holdDurationMs: 4000 });
+    }, 900);
+
+    return () => window.clearTimeout(welcomeTimer);
+  }, [runSpeech]);
+
+  useEffect(() => {
+    const unsubscribe = window.electron?.ipcRenderer?.on?.('pet:speech-finished', (payload) => {
+      const sessionId = typeof payload === 'object' && payload && 'sessionId' in payload
+        ? String((payload as { sessionId?: string }).sessionId || '')
+        : '';
+      if (!sessionId || activeSpeechSessionRef.current !== sessionId) return;
+      activeSpeechSessionRef.current = null;
+      setActiveSpeech(null);
+      transition('speech-complete');
+    });
+
+    return () => {
+      if (typeof unsubscribe === 'function') {
+        unsubscribe();
+      }
+    };
+  }, [transition]);
+
+  useEffect(() => {
+    const handleSpeechEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ text?: string; type?: PetSpeechTone; holdDurationMs?: number; typingSpeedMs?: number }>).detail;
+      if (!detail?.text) return;
+      void runSpeech(detail.text, detail.type || 'info', {
+        holdDurationMs: detail.holdDurationMs,
+        typingSpeedMs: detail.typingSpeedMs,
       });
-    } catch (error) {
-      // 气泡显示失败，在状态消息中显示
-      setStatusMessage({ type: 'success', message: truncateResponseText(resultText, 100) });
-    }
+    };
 
-    // 设置定时清理
-    setTimeout(() => {
-      setShowingResult(false);
-    }, PET_CONFIG.resultDisplay.displayDuration);
-  }, [showingResult]);
+    const handleTransitionEvent = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      if (!detail) return;
+      transition(detail as Parameters<typeof transition>[0]);
+    };
+
+    window.addEventListener('pet:test-trigger-speech', handleSpeechEvent as EventListener);
+    window.addEventListener('pet:test-transition', handleTransitionEvent as EventListener);
+
+    return () => {
+      window.removeEventListener('pet:test-trigger-speech', handleSpeechEvent as EventListener);
+      window.removeEventListener('pet:test-transition', handleTransitionEvent as EventListener);
+    };
+  }, [runSpeech, transition]);
 
   // OpenClaw 执行
   const { sendMessage: sendToOpenClaw, isProcessing, nodes } = useOpenClawRunner({
@@ -112,12 +194,12 @@ const DesktopPet: React.FC = () => {
     timeout: PET_CONFIG.openclaw.timeout,
     onComplete: (response) => {
       transition('openclaw-completed');
-      if (response) {
-        // 显示执行结果
-        showResultBubble(response);
-        setStatusMessage({ type: 'success', message: '任务完成' });
-        setTimeout(() => setStatusMessage(null), 3000);
-      }
+      const context = recordPetTaskCompletion();
+      const resultText = truncateResponseText(response || '', 72);
+      const speechText = selectPetGreeting('task-complete', context, { resultText });
+      void runSpeech(speechText, 'success', { holdDurationMs: 4500, typingSpeedMs: 50 });
+      setStatusMessage({ type: 'success', message: '任务完成' });
+      setTimeout(() => setStatusMessage(null), 3000);
     },
     onError: (error) => {
       setStatusMessage({ type: 'error', message: error });
@@ -346,7 +428,7 @@ const DesktopPet: React.FC = () => {
 
       e.preventDefault();
     },
-    [clearLongPressTimer, transition, isAnimationLocked, isProcessing, state, isRecording, stopRecording, startRecording]
+    [clearLongPressTimer, transition, isAnimationLocked, isProcessing, state, isRecording, stopRecording, startRecording, voiceStatus]
   );
 
   // 鼠标移动
@@ -468,6 +550,17 @@ const DesktopPet: React.FC = () => {
     isWaitingLongPressRef.current = false;
   }, [clearLongPressTimer, transition, isRecording, stopRecording]);
 
+  // 鼠标进入 - 停止行走并打招呼
+  const handleMouseEnter = useCallback(() => {
+    setIsHovered(true);
+
+    // 只有在行走状态时才触发打招呼，避免与录音等动作冲突
+    // thinking 状态表示正在录音，confirming 表示等待确认，dragging 表示拖拽中
+    if (state === 'walk-left' || state === 'walk-right') {
+      transition('click');
+    }
+  }, [state, transition]);
+
   // 阻止右键菜单
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -570,19 +663,52 @@ const DesktopPet: React.FC = () => {
     return baseStyle;
   };
 
+  const isSpeaking = state === 'speaking' || Boolean(activeSpeech);
+  const expressionColor = activeSpeech?.tone === 'success'
+    ? '#22c55e'
+    : activeSpeech?.tone === 'error'
+      ? '#ef4444'
+      : '#60a5fa';
+
   return (
     <div
+      data-testid="desktop-pet-page"
+      data-state={state}
       className="desktop-pet-container"
       style={getStateStyle()}
       onMouseDown={handleMouseDown}
       onMouseMove={handleMouseMove}
       onMouseUp={handleMouseUp}
       onMouseLeave={handleMouseLeave}
-      onMouseEnter={() => setIsHovered(true)}
+      onMouseEnter={handleMouseEnter}
       onContextMenu={handleContextMenu}
     >
       {/* 指示器 - 互斥显示 */}
       {renderIndicator()}
+
+      <style>
+        {`
+          @keyframes petTalkingSway {
+            0% { transform: translateY(0) rotate(-1.8deg) scale(1); }
+            50% { transform: translateY(-3px) rotate(1.8deg) scale(1.02); }
+            100% { transform: translateY(0) rotate(-1.8deg) scale(1); }
+          }
+          @keyframes petEyeBlink {
+            0%, 86%, 100% { transform: scaleY(1); opacity: 1; }
+            90%, 94% { transform: scaleY(0.15); opacity: 0.85; }
+          }
+          @keyframes petMouthTalk {
+            0% { transform: scaleX(0.9) scaleY(0.9); }
+            50% { transform: scaleX(1.35) scaleY(1.15); }
+            100% { transform: scaleX(0.82) scaleY(0.9); }
+          }
+          @keyframes petAuraPulse {
+            0% { transform: scale(0.95); opacity: 0.32; }
+            50% { transform: scale(1.08); opacity: 0.58; }
+            100% { transform: scale(0.95); opacity: 0.32; }
+          }
+        `}
+      </style>
 
       {/* 宠物图片 - 位于底部 */}
       <div style={{
@@ -592,7 +718,85 @@ const DesktopPet: React.FC = () => {
         width: PET_CONFIG.width,
         height: PET_CONFIG.petImageHeight,
       }}>
+        {isSpeaking ? (
+          <>
+            <div
+              data-testid="desktop-pet-speech-aura"
+              style={{
+                position: 'absolute',
+                left: '50%',
+                top: '16px',
+                width: '86px',
+                height: '86px',
+                borderRadius: '999px',
+                transform: 'translateX(-50%)',
+                background: `radial-gradient(circle, ${expressionColor}55 0%, ${expressionColor}22 45%, transparent 72%)`,
+                filter: 'blur(2px)',
+                animation: 'petAuraPulse 1.2s ease-in-out infinite',
+                pointerEvents: 'none',
+              }}
+            />
+            <div
+              style={{
+                position: 'absolute',
+                left: '50%',
+                top: '28px',
+                width: '54px',
+                height: '30px',
+                transform: 'translateX(-50%)',
+                pointerEvents: 'none',
+              }}
+            >
+              <span
+                data-testid="desktop-pet-eye-left"
+                style={{
+                  position: 'absolute',
+                  left: '6px',
+                  top: '5px',
+                  width: '10px',
+                  height: '10px',
+                  borderRadius: '999px',
+                  background: '#0f172a',
+                  boxShadow: `0 0 10px ${expressionColor}55`,
+                  transformOrigin: 'center',
+                  animation: 'petEyeBlink 2.8s ease-in-out infinite',
+                }}
+              />
+              <span
+                data-testid="desktop-pet-eye-right"
+                style={{
+                  position: 'absolute',
+                  right: '6px',
+                  top: '5px',
+                  width: '10px',
+                  height: '10px',
+                  borderRadius: '999px',
+                  background: '#0f172a',
+                  boxShadow: `0 0 10px ${expressionColor}55`,
+                  transformOrigin: 'center',
+                  animation: 'petEyeBlink 2.8s ease-in-out infinite 0.12s',
+                }}
+              />
+              <span
+                data-testid="desktop-pet-mouth"
+                style={{
+                  position: 'absolute',
+                  left: '50%',
+                  bottom: '0',
+                  width: '16px',
+                  height: '9px',
+                  marginLeft: '-8px',
+                  borderRadius: '999px',
+                  background: expressionColor,
+                  boxShadow: `0 0 14px ${expressionColor}66`,
+                  animation: 'petMouthTalk 0.26s ease-in-out infinite',
+                }}
+              />
+            </div>
+          </>
+        ) : null}
         <img
+          data-testid="desktop-pet-image"
           key={frameUrl}
           src={frameUrl}
           alt="Desktop Pet"
@@ -604,6 +808,8 @@ const DesktopPet: React.FC = () => {
             imageRendering: 'auto',
             transition: isHovered ? 'transform 0.2s ease' : 'none',
             transform: isHovered ? 'scale(1.05)' : 'scale(1)',
+            transformOrigin: 'center bottom',
+            animation: isSpeaking ? 'petTalkingSway 1s ease-in-out infinite' : 'none',
           }}
           draggable={false}
         />

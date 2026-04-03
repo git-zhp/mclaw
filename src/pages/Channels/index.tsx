@@ -156,7 +156,9 @@ export function Channels() {
     const known = displayedChannelTypes
       .map((type) => groupedByType[type])
       .filter((group): group is ChannelGroupItem => Boolean(group));
-    const unknown = visibleChannelGroups.filter((group) => !displayedChannelTypes.includes(group.channelType as ChannelType));
+    const unknown = visibleChannelGroups.filter(
+      (group) => !displayedChannelTypes.includes(group.channelType as ChannelType) && group.channelType !== 'browser',
+    );
     return [...known, ...unknown];
   }, [visibleChannelGroups, displayedChannelTypes, groupedByType]);
 

@@ -53,6 +53,13 @@ function hasObjectChanges<T extends Record<string, unknown>>(
   return keys.some((key) => JSON.stringify(existing[key]) !== JSON.stringify(patch[key]));
 }
 
+function scheduleGatewayReloadIfRunning(gatewayManager?: GatewayManager): void {
+  if (!gatewayManager || gatewayManager.getStatus().state === 'stopped') {
+    return;
+  }
+  gatewayManager.debouncedReload();
+}
+
 export async function handleProviderRoutes(
   req: IncomingMessage,
   res: ServerResponse,
@@ -80,9 +87,13 @@ export async function handleProviderRoutes(
 
   if (url.pathname === '/api/provider-accounts' && req.method === 'POST') {
     try {
-      const body = await parseJsonBody<{ account: ProviderAccount; apiKey?: string }>(req);
+      const body = await parseJsonBody<{ account: ProviderAccount; apiKey?: string; skipGatewayRefresh?: boolean }>(req);
       const account = await providerService.createAccount(body.account, body.apiKey);
-      await syncSavedProviderToRuntime(providerAccountToConfig(account), body.apiKey, ctx.gatewayManager);
+      await syncSavedProviderToRuntime(
+        providerAccountToConfig(account),
+        body.apiKey,
+        body.skipGatewayRefresh ? undefined : ctx.gatewayManager,
+      );
       
       await ensureDefaultProvider(ctx.gatewayManager);
       
@@ -103,12 +114,13 @@ export async function handleProviderRoutes(
       const body = await parseJsonBody<{ accountId: string; pinMainAgentModel?: boolean }>(req);
       const shouldPinMainAgentModel = body.pinMainAgentModel !== false;
       const currentDefault = await providerService.getDefaultAccountId();
-      if (currentDefault === body.accountId && !shouldPinMainAgentModel) {
-        sendJson(res, 200, { success: true, noChange: true });
-        return true;
+      let agentModelChanged = false;
+      let defaultChanged = false;
+      if (currentDefault !== body.accountId) {
+        defaultChanged = true;
+        await providerService.setDefaultAccount(body.accountId);
+        await syncDefaultProviderToRuntime(body.accountId, ctx.gatewayManager);
       }
-      await providerService.setDefaultAccount(body.accountId);
-      await syncDefaultProviderToRuntime(body.accountId, ctx.gatewayManager);
       if (shouldPinMainAgentModel) {
         const defaultAccount = await providerService.getAccount(body.accountId);
         const modelId = defaultAccount?.model?.trim() || (
@@ -116,10 +128,13 @@ export async function handleProviderRoutes(
         );
         if (defaultAccount && modelId) {
           const runtimeProviderKey = getOpenClawProviderKeyForType(defaultAccount.vendorId, defaultAccount.id);
-          await setOpenClawAgentModel('main', `${runtimeProviderKey}/${modelId}`);
+          agentModelChanged = await setOpenClawAgentModel('main', `${runtimeProviderKey}/${modelId}`);
         }
       }
-      sendJson(res, 200, { success: true });
+      if (!defaultChanged && agentModelChanged) {
+        scheduleGatewayReloadIfRunning(ctx.gatewayManager);
+      }
+      sendJson(res, 200, { success: true, noChange: !defaultChanged && !agentModelChanged });
     } catch (error) {
       sendJson(res, 500, { success: false, error: String(error) });
     }
@@ -141,7 +156,7 @@ export async function handleProviderRoutes(
   if (url.pathname.startsWith('/api/provider-accounts/') && req.method === 'PUT') {
     const accountId = decodeURIComponent(url.pathname.slice('/api/provider-accounts/'.length));
     try {
-      const body = await parseJsonBody<{ updates: Partial<ProviderAccount>; apiKey?: string }>(req);
+      const body = await parseJsonBody<{ updates: Partial<ProviderAccount>; apiKey?: string; skipGatewayRefresh?: boolean }>(req);
       const existing = await providerService.getAccount(accountId);
       if (!existing) {
         sendJson(res, 404, { success: false, error: 'Provider account not found' });
@@ -153,7 +168,11 @@ export async function handleProviderRoutes(
         return true;
       }
       const nextAccount = await providerService.updateAccount(accountId, body.updates, body.apiKey);
-      await syncUpdatedProviderToRuntime(providerAccountToConfig(nextAccount), body.apiKey, ctx.gatewayManager);
+      await syncUpdatedProviderToRuntime(
+        providerAccountToConfig(nextAccount),
+        body.apiKey,
+        body.skipGatewayRefresh ? undefined : ctx.gatewayManager,
+      );
       sendJson(res, 200, { success: true, account: nextAccount });
     } catch (error) {
       sendJson(res, 500, { success: false, error: String(error) });

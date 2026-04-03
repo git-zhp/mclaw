@@ -1,12 +1,15 @@
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
-import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
-import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { normalizeOpenClawAccountId } from './channel-alias';
 import { getOpenClawResolvedDir } from './paths';
+import {
+  clearPersistedWeChatState,
+  resolveWeChatConfigPath,
+  savePersistedWeChatAccountState,
+} from './wechat-state';
 
 export const DEFAULT_WECHAT_BASE_URL = 'https://ilinkai.weixin.qq.com';
 const DEFAULT_ILINK_BOT_TYPE = '3';
@@ -14,10 +17,6 @@ const ACTIVE_LOGIN_TTL_MS = 5 * 60_000;
 const QR_POLL_TIMEOUT_MS = 35_000;
 const QR_FETCH_TIMEOUT_MS = 30_000;
 const MAX_QR_REFRESH_COUNT = 3;
-const OPENCLAW_DIR = join(homedir(), '.openclaw');
-const WECHAT_STATE_DIR = join(OPENCLAW_DIR, 'openclaw-weixin');
-const WECHAT_ACCOUNT_INDEX_FILE = join(WECHAT_STATE_DIR, 'accounts.json');
-const WECHAT_ACCOUNTS_DIR = join(WECHAT_STATE_DIR, 'accounts');
 const require = createRequire(import.meta.url);
 
 type QrCodeMatrix = {
@@ -211,9 +210,7 @@ function isLoginFresh(login: ActiveLogin): boolean {
 }
 
 function resolveConfigPath(): string {
-  const envPath = process.env.OPENCLAW_CONFIG?.trim();
-  if (envPath) return envPath;
-  return join(OPENCLAW_DIR, 'openclaw.json');
+  return resolveWeChatConfigPath();
 }
 
 function loadWeChatRouteTag(accountId?: string): string | undefined {
@@ -305,50 +302,12 @@ async function pollWeChatQrStatus(apiBaseUrl: string, qrcode: string, accountId?
   }
 }
 
-async function readAccountIndex(): Promise<string[]> {
-  try {
-    const raw = await readFile(WECHAT_ACCOUNT_INDEX_FILE, 'utf-8');
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0);
-  } catch {
-    return [];
-  }
-}
-
-async function writeAccountIndex(accountIds: string[]): Promise<void> {
-  await mkdir(WECHAT_STATE_DIR, { recursive: true });
-  await writeFile(WECHAT_ACCOUNT_INDEX_FILE, JSON.stringify(accountIds, null, 2), 'utf-8');
-}
-
 export async function saveWeChatAccountState(rawAccountId: string, payload: {
   token: string;
   baseUrl?: string;
   userId?: string;
 }): Promise<string> {
-  const accountId = normalizeOpenClawAccountId(rawAccountId);
-  await mkdir(WECHAT_ACCOUNTS_DIR, { recursive: true });
-
-  const filePath = join(WECHAT_ACCOUNTS_DIR, `${accountId}.json`);
-  const data = {
-    token: payload.token.trim(),
-    savedAt: new Date().toISOString(),
-    ...(payload.baseUrl?.trim() ? { baseUrl: payload.baseUrl.trim() } : {}),
-    ...(payload.userId?.trim() ? { userId: payload.userId.trim() } : {}),
-  };
-  await writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8');
-  try {
-    await chmod(filePath, 0o600);
-  } catch {
-    // best effort only
-  }
-
-  const existingAccountIds = await readAccountIndex();
-  if (!existingAccountIds.includes(accountId)) {
-    await writeAccountIndex([...existingAccountIds, accountId]);
-  }
-
-  return accountId;
+  return await savePersistedWeChatAccountState(rawAccountId, payload);
 }
 
 export async function startWeChatLoginSession(options: {
@@ -484,5 +443,5 @@ export async function cancelWeChatLoginSession(sessionKey?: string): Promise<voi
 
 export async function clearWeChatLoginState(): Promise<void> {
   activeLogins.clear();
-  await rm(WECHAT_STATE_DIR, { recursive: true, force: true });
+  await clearPersistedWeChatState();
 }

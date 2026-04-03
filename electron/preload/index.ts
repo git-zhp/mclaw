@@ -60,12 +60,17 @@ const electronAPI = {
         'pet:hide',
         'pet:toggle',
         'pet:close',
+        'pet:initAfterLogin',
         'pet:showSpeechBubble',
         'pet:hideSpeechBubble',
+        'pet:showResultBubble',
         // Speech Bubble
         'speech-bubble:confirm',
         'speech-bubble:cancel',
         'speech-bubble:isVisible',
+        'result-bubble:finished',
+        'result-bubble:hide',
+        'result-bubble:isVisible',
         // Settings
         'settings:get',
         'settings:set',
@@ -203,6 +208,7 @@ const electronAPI = {
         'oauth:success',
         'oauth:error',
         'openclaw:cli-installed',
+        'pet:speech-finished',
       ];
 
       if (validChannels.includes(channel)) {

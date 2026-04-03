@@ -18,6 +18,7 @@ import enCron from './locales/en/cron.json';
 import enSetup from './locales/en/setup.json';
 import enOffice from './locales/en/office.json';
 import enLogin from './locales/en/login.json';
+import enPet from './locales/en/pet.json';
 
 // ZH
 import zhCommon from './locales/zh/common.json';
@@ -31,6 +32,7 @@ import zhCron from './locales/zh/cron.json';
 import zhSetup from './locales/zh/setup.json';
 import zhOffice from './locales/zh/office.json';
 import zhLogin from './locales/zh/login.json';
+import zhPet from './locales/zh/pet.json';
 
 // JA
 import jaCommon from './locales/ja/common.json';
@@ -44,6 +46,7 @@ import jaCron from './locales/ja/cron.json';
 import jaSetup from './locales/ja/setup.json';
 import jaOffice from './locales/ja/office.json';
 import jaLogin from './locales/ja/login.json';
+import jaPet from './locales/ja/pet.json';
 
 export const SUPPORTED_LANGUAGES = [
     { code: 'en', label: 'English' },
@@ -64,6 +67,7 @@ const resources = {
         setup: enSetup,
         office: enOffice,
         login: enLogin,
+        pet: enPet,
     },
     zh: {
         common: zhCommon,
@@ -77,6 +81,7 @@ const resources = {
         setup: zhSetup,
         office: zhOffice,
         login: zhLogin,
+        pet: zhPet,
     },
     ja: {
         common: jaCommon,
@@ -90,6 +95,7 @@ const resources = {
         setup: jaSetup,
         office: jaOffice,
         login: jaLogin,
+        pet: jaPet,
     },
 };
 
@@ -101,7 +107,7 @@ i18n
         fallbackLng: 'en',
         supportedLngs: [...SUPPORTED_LANGUAGE_CODES],
         defaultNS: 'common',
-        ns: ['common', 'settings', 'dashboard', 'chat', 'channels', 'agents', 'skills', 'cron', 'setup', 'office', 'login'],
+        ns: ['common', 'settings', 'dashboard', 'chat', 'channels', 'agents', 'skills', 'cron', 'setup', 'office', 'login', 'pet'],
         interpolation: {
             escapeValue: false, // React already escapes
         },

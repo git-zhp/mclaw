@@ -1,0 +1,21 @@
+{
+  "greetings": [
+    "Hello there!",
+    "You're doing great today!",
+    "Miss me?",
+    "So happy to see you!"
+  ],
+  "care": [
+    "Take a break, don't work too hard",
+    "Remember to drink water~",
+    "How's it going? Need any help?",
+    "Don't stare at the screen all day, take a rest"
+  ],
+  "idle": [
+    "Hello?",
+    "Where did you go?",
+    "So bored...",
+    "Anyone there?",
+    "I'm lonely, come play with me"
+  ]
+}

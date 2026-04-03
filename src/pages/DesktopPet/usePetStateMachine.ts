@@ -26,6 +26,8 @@ function isWalkableState(state: PetState): state is WalkState {
  */
 function isTerminalEvent(event: PetEvent): boolean {
   return (
+    event === 'speech-start' ||
+    event === 'speech-complete' ||
     event === 'animation-complete' ||
     event === 'working-timeout' ||
     event === 'pause-end' ||
@@ -69,6 +71,20 @@ export function usePetStateMachine(): UsePetStateMachineReturn {
           if (isWalkableState(prev) || prev === 'dragging' || prev === 'pausing') {
             setPauseDuration(0);
             return 'greet';
+          }
+          return prev;
+
+        case 'speech-start':
+          if (isWalkableState(prev) || prev === 'pausing' || prev === 'dragging' || prev === 'greet' || prev === 'complete') {
+            setPauseDuration(0);
+            return 'speaking';
+          }
+          return prev;
+
+        case 'speech-complete':
+          if (prev === 'speaking') {
+            setPauseDuration(0);
+            return previousWalkState.current;
           }
           return prev;
 

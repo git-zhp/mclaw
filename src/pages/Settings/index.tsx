@@ -546,6 +546,7 @@ export function Settings() {
                   </p>
                 </div>
                 <Switch
+                  data-testid="settings-desktop-pet-switch"
                   checked={petVisible}
                   onCheckedChange={async (checked) => {
                     setPetVisible(checked);

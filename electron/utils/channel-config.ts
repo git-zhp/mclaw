@@ -6,7 +6,7 @@
  */
 import { access, mkdir, readFile, writeFile, rm } from 'fs/promises';
 import { constants } from 'fs';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import { homedir } from 'os';
 import { getOpenClawResolvedDir } from './paths';
 import * as logger from './logger';
@@ -210,8 +210,9 @@ export interface OpenClawConfig {
 // ── Config I/O ───────────────────────────────────────────────────
 
 async function ensureConfigDir(): Promise<void> {
-    if (!(await fileExists(OPENCLAW_DIR))) {
-        await mkdir(OPENCLAW_DIR, { recursive: true });
+    const configDir = dirname(CONFIG_FILE);
+    if (!(await fileExists(configDir))) {
+        await mkdir(configDir, { recursive: true });
     }
 }
 
@@ -539,11 +540,37 @@ export async function saveChannelConfig(
                 ...currentConfig.plugins.entries[resolvedChannelType],
                 enabled: config.enabled ?? true,
             };
+            if (!currentConfig.channels) {
+                currentConfig.channels = {};
+            }
+            const existingChannelSection = currentConfig.channels[resolvedChannelType];
+            const nextChannelSection: ChannelConfigData = existingChannelSection && typeof existingChannelSection === 'object'
+                ? { ...existingChannelSection }
+                : {};
+            nextChannelSection.enabled = config.enabled ?? true;
+            if (resolvedAccountId) {
+                const existingAccounts = nextChannelSection.accounts && typeof nextChannelSection.accounts === 'object'
+                    ? nextChannelSection.accounts as Record<string, ChannelConfigData>
+                    : {};
+                nextChannelSection.accounts = {
+                    ...existingAccounts,
+                    [resolvedAccountId]: {
+                        ...existingAccounts[resolvedAccountId],
+                        enabled: config.enabled ?? true,
+                    },
+                };
+                nextChannelSection.defaultAccount =
+                    typeof nextChannelSection.defaultAccount === 'string' && nextChannelSection.defaultAccount.trim()
+                        ? nextChannelSection.defaultAccount
+                        : resolvedAccountId;
+            }
+            nextChannelSection.channelConfigUpdatedAt = new Date().toISOString();
+            currentConfig.channels[resolvedChannelType] = nextChannelSection;
             await writeOpenClawConfig(currentConfig);
             logger.info('Plugin channel config saved', {
                 channelType: resolvedChannelType,
                 configFile: CONFIG_FILE,
-                path: `plugins.entries.${resolvedChannelType}`,
+                path: `plugins.entries.${resolvedChannelType}, channels.${resolvedChannelType}`,
             });
             console.log(`Saved plugin channel config for ${resolvedChannelType}`);
             return;
@@ -1009,12 +1036,20 @@ export async function cleanupDanglingWeChatPluginState(): Promise<{ cleanedDangl
         const currentConfig = await readOpenClawConfig();
         const channelSection = currentConfig.channels?.[WECHAT_PLUGIN_ID];
         const hasConfiguredWeChatAccounts = channelHasConfiguredAccounts(channelSection);
+
+        // Also check plugin-based WeChat config (stored in plugins.entries,
+        // not channels).  Plugin channels save to plugins.entries.<id>
+        // rather than channels.<id>, so we must check both locations.
+        const hasPluginWeChatEntry = Boolean(
+            currentConfig.plugins?.entries?.[WECHAT_PLUGIN_ID]?.enabled,
+        );
+
         const hadPluginRegistration = Boolean(
             currentConfig.plugins?.entries?.[WECHAT_PLUGIN_ID]
             || currentConfig.plugins?.allow?.includes(WECHAT_PLUGIN_ID),
         );
 
-        if (hasConfiguredWeChatAccounts) {
+        if (hasConfiguredWeChatAccounts || hasPluginWeChatEntry) {
             return { cleanedDanglingState: false };
         }
 

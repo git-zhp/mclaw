@@ -25,12 +25,12 @@ export const ANIMATIONS: Record<PetState, AnimationConfig> = {
 
   'walk-left': {
     frames: [
-      { file: 'walk_left_frames/1.png', duration: 120 },
-      { file: 'walk_left_frames/2.png', duration: 120 },
-      { file: 'walk_left_frames/3.png', duration: 120 },
-      { file: 'walk_left_frames/4.png', duration: 120 },
-      { file: 'walk_left_frames/5.png', duration: 120 },
-      { file: 'walk_left_frames/6.png', duration: 120 },
+      { file: 'walk_left_frames/1.png', duration: 160 },
+      { file: 'walk_left_frames/2.png', duration: 160 },
+      { file: 'walk_left_frames/3.png', duration: 160 },
+      { file: 'walk_left_frames/4.png', duration: 160 },
+      { file: 'walk_left_frames/5.png', duration: 160 },
+      { file: 'walk_left_frames/6.png', duration: 160 },
     ],
     loop: true,
     interruptible: true,
@@ -38,13 +38,13 @@ export const ANIMATIONS: Record<PetState, AnimationConfig> = {
 
   'walk-right': {
     frames: [
-      { file: 'walk_right_frames/1.png', duration: 120 },
-      { file: 'walk_right_frames/2.png', duration: 120 },
-      { file: 'walk_right_frames/3.png', duration: 120 },
-      { file: 'walk_right_frames/4.png', duration: 120 },
-      { file: 'walk_right_frames/5.png', duration: 120 },
-      { file: 'walk_right_frames/6.png', duration: 120 },
-      { file: 'walk_right_frames/7.png', duration: 120 },
+      { file: 'walk_right_frames/1.png', duration: 160 },
+      { file: 'walk_right_frames/2.png', duration: 160 },
+      { file: 'walk_right_frames/3.png', duration: 160 },
+      { file: 'walk_right_frames/4.png', duration: 160 },
+      { file: 'walk_right_frames/5.png', duration: 160 },
+      { file: 'walk_right_frames/6.png', duration: 160 },
+      { file: 'walk_right_frames/7.png', duration: 160 },
     ],
     loop: true,
     interruptible: true,
@@ -59,6 +59,17 @@ export const ANIMATIONS: Record<PetState, AnimationConfig> = {
     loop: false, // 播放一次
     interruptible: false, // 不可中断
     pauseAfterDuration: 2000, // 动画结束后停留2秒
+  },
+
+  speaking: {
+    frames: [
+      { file: 'hello_frames/1.png', duration: 120 },
+      { file: 'hello_frames/2.png', duration: 120 },
+      { file: 'hello_frames/3.png', duration: 120 },
+      { file: 'hello_frames/2.png', duration: 120 },
+    ],
+    loop: true,
+    interruptible: false,
   },
 
   thinking: {

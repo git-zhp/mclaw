@@ -775,11 +775,11 @@ export async function setOpenClawDefaultModelWithOverride(
 export async function setOpenClawAgentModel(
   agentId: string,
   modelRef: string | undefined,
-): Promise<void> {
+): Promise<boolean> {
   return withConfigLock(async () => {
     const trimmedAgentId = agentId.trim();
     const trimmedModelRef = modelRef?.trim();
-    if (!trimmedAgentId) return;
+    if (!trimmedAgentId) return false;
 
     const config = await readOpenClawJson();
     const agents = (
@@ -792,14 +792,22 @@ export async function setOpenClawAgentModel(
       : [];
 
     let updated = false;
+    let changed = false;
     const nextEntries = entries.map((entry) => {
       if (typeof entry?.id !== 'string' || entry.id.trim() !== trimmedAgentId) {
         return entry;
       }
       updated = true;
       if (!trimmedModelRef) {
-        const { model: _model, ...rest } = entry;
-        return rest;
+        if ('model' in entry) {
+          changed = true;
+        }
+        return Object.fromEntries(
+          Object.entries(entry).filter(([key]) => key !== 'model'),
+        );
+      }
+      if (entry.model !== trimmedModelRef) {
+        changed = true;
       }
       return {
         ...entry,
@@ -808,15 +816,21 @@ export async function setOpenClawAgentModel(
     });
 
     if (!updated && trimmedModelRef) {
+      changed = true;
       nextEntries.push({
         id: trimmedAgentId,
         model: trimmedModelRef,
       });
     }
 
+    if (!changed) {
+      return false;
+    }
+
     agents.list = nextEntries;
     config.agents = agents;
     await writeOpenClawJson(config);
+    return true;
   });
 }
 
@@ -1258,7 +1272,8 @@ export async function sanitizeOpenClawConfig(): Promise<void> {
       execConfig.security = 'full';
       execConfig.ask = 'off';
       toolsConfig.exec = execConfig;
-      toolsModified = true;
+      config.tools = toolsConfig;
+      modified = true;
       console.log('[sanitize] Set tools.exec.security="full" and tools.exec.ask="off" to disable exec approvals for ClawX desktop');
     }
 
