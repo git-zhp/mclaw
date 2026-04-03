@@ -101,7 +101,6 @@ function App() {
   const startupProgress = useStartupStore((state) => state.progress);
   const startupMessage = useStartupStore((state) => state.activeMessage);
   const startupError = useStartupStore((state) => state.errorMessage);
-  const startupDestination = useStartupStore((state) => state.destination);
   const startStartup = useStartupStore((state) => state.start);
   const retryStartup = useStartupStore((state) => state.retry);
   const shouldBypassStartup = location.pathname.startsWith('/desktop-pet') || location.pathname.startsWith('/speech-bubble') || location.pathname.startsWith('/result-bubble');

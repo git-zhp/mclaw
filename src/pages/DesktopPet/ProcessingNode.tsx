@@ -48,23 +48,76 @@ export function inferWorkState(toolName: string): WorkState {
 }
 
 /**
- * 统一的指示器样式
+ * 统一的指示器基础组件
  */
-const indicatorStyle: React.CSSProperties = {
-  position: 'absolute',
-  left: '50%',
-  transform: 'translateX(-50%)',
-  top: '8px',
-  display: 'flex',
-  alignItems: 'center',
-  gap: '6px',
-  background: '#ffffff',
-  borderRadius: '16px',
-  padding: '8px 12px',
-  boxShadow: '0 2px 12px rgba(0, 0, 0, 0.1)',
-  fontSize: '13px',
-  maxWidth: '200px',
-  whiteSpace: 'nowrap',
+const BaseIndicator: React.FC<{
+  children: React.ReactNode;
+  color?: string;
+  onClick?: (e: React.MouseEvent) => void;
+}> = ({ children, color = '#1e293b', onClick }) => {
+  return (
+    <div
+      style={{
+        position: 'absolute',
+        left: '50%',
+        top: '8px',
+        transform: 'translateX(-50%)',
+        animation: 'petBubbleFloat 3s ease-in-out infinite',
+        filter: 'drop-shadow(0px 4px 8px rgba(0, 0, 0, 0.15))',
+        zIndex: 50,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'center',
+      }}
+      onClick={onClick}
+    >
+      {/* Main Box */}
+      <div
+        style={{
+          position: 'relative',
+          borderRadius: '12px',
+          background: '#ffffff',
+          padding: '8px 12px',
+          border: '2.5px solid #1e293b',
+          boxShadow: 'inset 0 -3px 0 rgba(0,0,0,0.05), 0 3px 0 #1e293b',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '8px',
+          color: color,
+          fontWeight: 600,
+          fontSize: '13px',
+          whiteSpace: 'nowrap',
+          maxWidth: '220px',
+        }}
+      >
+        {children}
+
+        {/* Tail / Arrow pointing down */}
+        <div
+          style={{
+            position: 'absolute',
+            bottom: '-12px',
+            left: '50%',
+            transform: 'translateX(-50%)',
+            width: '24px',
+            height: '14px',
+            overflow: 'hidden',
+          }}
+        >
+          <div
+            style={{
+              width: '16px',
+              height: '16px',
+              background: '#ffffff',
+              border: '2.5px solid #1e293b',
+              transform: 'translate(4px, -10px) rotate(45deg)',
+              boxShadow: '2px 2px 0 #1e293b',
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
 };
 
 interface ProcessingNodeProps {
@@ -85,7 +138,7 @@ export const ProcessingNodeDisplay: React.FC<ProcessingNodeProps> = ({ nodes }) 
   const config = WORK_STATE_CONFIG[workState];
 
   return (
-    <div style={{ ...indicatorStyle, color: hasError ? '#dc2626' : '#334155' }} onClick={(e) => e.stopPropagation()}>
+    <BaseIndicator color={hasError ? '#dc2626' : '#334155'} onClick={(e) => e.stopPropagation()}>
       {runningNode ? (
         <>
           <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: hasError ? '#ef4444' : '#3b82f6' }} />
@@ -102,7 +155,7 @@ export const ProcessingNodeDisplay: React.FC<ProcessingNodeProps> = ({ nodes }) 
           <span>{hasError ? '出错了' : `完成 ${completedCount}/${nodes.length}`}</span>
         </>
       )}
-    </div>
+    </BaseIndicator>
   );
 };
 
@@ -125,12 +178,12 @@ export const StatusMessage: React.FC<{
   const Icon = type === 'error' ? AlertCircle : type === 'success' ? Check : AlertCircle;
 
   return (
-    <div style={{ ...indicatorStyle, color: '#334155' }} onClick={(e) => e.stopPropagation()}>
+    <BaseIndicator color="#334155" onClick={(e) => e.stopPropagation()}>
       <Icon className="w-3.5 h-3.5" style={{ color: iconColor }} />
       <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
         {message}
       </span>
-    </div>
+    </BaseIndicator>
   );
 };
 
@@ -152,7 +205,7 @@ export const VoiceRecognitionIndicator: React.FC<{
     const progress = Math.min((duration / 1000 / maxDuration) * 100, 100);
 
     return (
-      <div style={indicatorStyle} onClick={(e) => e.stopPropagation()}>
+      <BaseIndicator color="#ef4444" onClick={(e) => e.stopPropagation()}>
         <Mic className="w-3.5 h-3.5" style={{ color: '#ef4444' }} />
         <span style={{ color: '#ef4444', fontWeight: 500 }}>
           {Math.floor(seconds / 60)}:{(seconds % 60).toString().padStart(2, '0')}
@@ -160,24 +213,24 @@ export const VoiceRecognitionIndicator: React.FC<{
         <div style={{ width: '40px', height: '3px', background: '#e2e8f0', borderRadius: '2px', overflow: 'hidden' }}>
           <div style={{ width: `${progress}%`, height: '100%', background: '#ef4444', transition: 'width 0.1s' }} />
         </div>
-      </div>
+      </BaseIndicator>
     );
   }
 
   // 识别中
   if (status === 'recognizing') {
     return (
-      <div style={{ ...indicatorStyle, color: '#3b82f6' }} onClick={(e) => e.stopPropagation()}>
+      <BaseIndicator color="#3b82f6" onClick={(e) => e.stopPropagation()}>
         <Loader2 className="w-3.5 h-3.5 animate-spin" />
         <span>识别中...</span>
-      </div>
+      </BaseIndicator>
     );
   }
 
   // 确认状态 - 文字 + 对勾按钮
   if (status === 'confirming' && text) {
     return (
-      <div style={indicatorStyle} onClick={(e) => e.stopPropagation()}>
+      <BaseIndicator color="#334155" onClick={(e) => e.stopPropagation()}>
         <span
           style={{
             color: '#334155',
@@ -206,42 +259,46 @@ export const VoiceRecognitionIndicator: React.FC<{
             borderRadius: '8px',
             cursor: 'pointer',
             flexShrink: 0,
+            transition: 'transform 0.1s ease',
           }}
+          onMouseDown={(e) => e.currentTarget.style.transform = 'scale(0.9)'}
+          onMouseUp={(e) => e.currentTarget.style.transform = 'scale(1)'}
+          onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
         >
           <Check className="w-3.5 h-3.5" style={{ color: '#ffffff' }} />
         </button>
-      </div>
+      </BaseIndicator>
     );
   }
 
   // 成功
   if (status === 'success' && text) {
     return (
-      <div style={{ ...indicatorStyle, color: '#16a34a' }} onClick={(e) => e.stopPropagation()}>
+      <BaseIndicator color="#16a34a" onClick={(e) => e.stopPropagation()}>
         <Check className="w-3.5 h-3.5" style={{ flexShrink: 0 }} />
         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {text}
         </span>
-      </div>
+      </BaseIndicator>
     );
   }
 
   // 失败
   if (status === 'error') {
     return (
-      <div style={{ ...indicatorStyle, color: '#dc2626' }} onClick={(e) => e.stopPropagation()}>
+      <BaseIndicator color="#dc2626" onClick={(e) => e.stopPropagation()}>
         <AlertCircle className="w-3.5 h-3.5" />
         <span>{error || '识别失败'}</span>
-      </div>
+      </BaseIndicator>
     );
   }
 
   // 已取消
   if (status === 'cancelled') {
     return (
-      <div style={{ ...indicatorStyle, color: '#64748b' }} onClick={(e) => e.stopPropagation()}>
+      <BaseIndicator color="#64748b" onClick={(e) => e.stopPropagation()}>
         <span>已取消</span>
-      </div>
+      </BaseIndicator>
     );
   }
 

@@ -67,75 +67,105 @@ const SpeechBubble: React.FC = () => {
         display: 'flex',
         alignItems: 'flex-end',
         justifyContent: 'center',
-        paddingBottom: '8px',
+        paddingBottom: '20px', // leave room for arrow
       }}
     >
       <div
         style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: '8px',
-          background: '#ffffff',
-          borderRadius: '16px',
-          padding: '10px 14px',
-          boxShadow: '0 2px 12px rgba(0, 0, 0, 0.1)',
-          maxWidth: '280px',
           position: 'relative',
+          width: '280px',
+          maxWidth: '300px',
+          animation: 'petBubbleFloat 3s ease-in-out infinite',
+          filter: 'drop-shadow(0px 8px 16px rgba(0, 0, 0, 0.15))',
         }}
       >
-        {/* 底部小尾巴 */}
+        {/* Main Dialogue Box */}
+        <div
+          style={{
+            position: 'relative',
+            borderRadius: '16px',
+            background: '#ffffff',
+            padding: '12px 16px',
+            border: '3px solid #1e293b',
+            boxShadow: 'inset 0 -4px 0 rgba(0,0,0,0.05), 0 4px 0 #1e293b',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}
+        >
+          {/* 文字 */}
+          <span
+            style={{
+              fontSize: '15px',
+              color: '#1e293b',
+              fontWeight: 600,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+              flex: 1,
+            }}
+            title={text}
+          >
+            {text}
+          </span>
+
+          {/* 对勾确认按钮 */}
+          <button
+            onClick={handleConfirm}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '28px',
+              height: '28px',
+              background: '#22c55e',
+              border: 'none',
+              borderRadius: '8px',
+              cursor: 'pointer',
+              flexShrink: 0,
+              transition: 'transform 0.1s ease',
+            }}
+            onMouseDown={(e) => e.currentTarget.style.transform = 'scale(0.9)'}
+            onMouseUp={(e) => e.currentTarget.style.transform = 'scale(1)'}
+            onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
+          >
+            <Check className="w-4 h-4" style={{ color: '#ffffff' }} strokeWidth={3} />
+          </button>
+        </div>
+
+        {/* Tail / Arrow pointing down */}
         <div
           style={{
             position: 'absolute',
-            bottom: '-8px',
+            bottom: '-12px',
             left: '50%',
             transform: 'translateX(-50%)',
-            width: '0',
-            height: '0',
-            borderLeft: '8px solid transparent',
-            borderRight: '8px solid transparent',
-            borderTop: '8px solid #ffffff',
-          }}
-        />
-
-        {/* 文字 */}
-        <span
-          style={{
-            fontSize: '14px',
-            color: '#334155',
+            width: '24px',
+            height: '14px',
             overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-            flex: 1,
           }}
-          title={text}
         >
-          {text}
-        </span>
-
-        {/* 对勾确认按钮 */}
-        <button
-          onClick={handleConfirm}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            width: '28px',
-            height: '28px',
-            background: '#22c55e',
-            border: 'none',
-            borderRadius: '8px',
-            cursor: 'pointer',
-            flexShrink: 0,
-            transition: 'transform 0.1s ease',
-          }}
-          onMouseDown={(e) => e.currentTarget.style.transform = 'scale(0.9)'}
-          onMouseUp={(e) => e.currentTarget.style.transform = 'scale(1)'}
-          onMouseLeave={(e) => e.currentTarget.style.transform = 'scale(1)'}
-        >
-          <Check className="w-4 h-4" style={{ color: '#ffffff' }} />
-        </button>
+          <div
+            style={{
+              width: '16px',
+              height: '16px',
+              background: '#ffffff',
+              border: '3px solid #1e293b',
+              transform: 'translate(4px, -10px) rotate(45deg)',
+              boxShadow: '2px 2px 0 #1e293b',
+            }}
+          />
+        </div>
       </div>
+
+      <style>
+        {`
+          @keyframes petBubbleFloat {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-4px); }
+          }
+        `}
+      </style>
     </div>
   );
 };

@@ -27,7 +27,8 @@ function getBubbleBounds(
   const petImageHeight = 128;
   const petImageTop = petWindowBounds.y + Math.max(0, petWindowBounds.height - petImageHeight);
   const x = petWindowBounds.x + (petWindowBounds.width - bubbleWidth) / 2;
-  const y = petImageTop - bubbleHeight - 10;
+  // 将气泡位置与录音识别控件对齐（箭头正好触碰/微覆盖宠物顶部）
+  const y = petImageTop - bubbleHeight + 11;
 
   return {
     x: Math.round(x),
@@ -52,9 +53,9 @@ export async function showSpeechBubble(
     confirmCallback = resolve;
 
     // Calculate bubble position: centered above pet window
-    // 定位计算：气泡应出现在宠物图片上方，避免与UI指示器重叠
-    const bubbleWidth = 260;
-    const bubbleHeight = 132;
+    // 定位计算：气泡位置与录音识别控件对齐
+    const bubbleWidth = 320;
+    const bubbleHeight = 180;
     const bubbleBounds = getBubbleBounds(petWindowBounds, bubbleWidth, bubbleHeight);
 
     bubbleWindow = new BrowserWindow({

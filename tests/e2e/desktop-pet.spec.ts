@@ -62,7 +62,7 @@ test.describe('ClawX desktop pet flows', () => {
         .map((win) => win.getBounds());
 
       const petWindow = windows.find((win) => win.width === 128 && win.height === 180);
-      const bubbleWindow = windows.find((win) => win.width === 320 && win.height === 132);
+      const bubbleWindow = windows.find((win) => win.width === 320 && win.height === 180);
 
       return { petWindow, bubbleWindow };
     });
