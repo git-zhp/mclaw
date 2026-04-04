@@ -28,7 +28,8 @@ interface ActiveSpeech {
 const DesktopPet: React.FC = () => {
   const { state, transition, isAnimationLocked, pauseDuration } = usePetStateMachine();
   const [isHovered, setIsHovered] = useState(false);
-  const [statusMessage, setStatusMessage] = useState<{ type: 'error' | 'success' | 'info'; message: string } | null>(null);
+  // 状态消息
+  const [statusMessage, setStatusMessage] = useState<{ type: 'info' | 'success' | 'error'; message: string } | null>(null);
   const [activeSpeech, setActiveSpeech] = useState<ActiveSpeech | null>(null);
   const greetingContextRef = useRef(preparePetGreetingContext());
 

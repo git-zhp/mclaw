@@ -101,7 +101,11 @@ const SpeechBubble: React.FC = () => {
               fontWeight: 600,
               overflow: 'hidden',
               textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              whiteSpace: 'normal',
+              lineHeight: 1.4,
               flex: 1,
             }}
             title={text}

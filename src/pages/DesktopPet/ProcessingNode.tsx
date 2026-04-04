@@ -77,7 +77,7 @@ const BaseIndicator: React.FC<{
           position: 'relative',
           borderRadius: '12px',
           background: '#ffffff',
-          padding: '8px 12px',
+          padding: '10px 14px',
           border: '2.5px solid #1e293b',
           boxShadow: 'inset 0 -3px 0 rgba(0,0,0,0.05), 0 3px 0 #1e293b',
           display: 'flex',
@@ -86,8 +86,9 @@ const BaseIndicator: React.FC<{
           color: color,
           fontWeight: 600,
           fontSize: '13px',
-          whiteSpace: 'nowrap',
-          maxWidth: '220px',
+          whiteSpace: 'normal',
+          minWidth: '100px',
+          maxWidth: '260px',
         }}
       >
         {children}
@@ -179,10 +180,22 @@ export const StatusMessage: React.FC<{
 
   return (
     <BaseIndicator color="#334155" onClick={(e) => e.stopPropagation()}>
-      <Icon className="w-3.5 h-3.5" style={{ color: iconColor }} />
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-        {message}
-      </span>
+      <Icon className="w-3.5 h-3.5" style={{ color: iconColor, flexShrink: 0 }} />
+      <span
+          style={{
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            maxWidth: '220px',
+            whiteSpace: 'normal',
+            lineHeight: 1.4,
+            textAlign: 'left',
+          }}
+        >
+          {message}
+        </span>
     </BaseIndicator>
   );
 };
@@ -236,8 +249,14 @@ export const VoiceRecognitionIndicator: React.FC<{
             color: '#334155',
             overflow: 'hidden',
             textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            maxWidth: '180px',
+            whiteSpace: 'normal',
+            lineHeight: 1.4,
             flex: 1,
+            textAlign: 'left',
           }}
           title={text}
         >
@@ -276,7 +295,19 @@ export const VoiceRecognitionIndicator: React.FC<{
     return (
       <BaseIndicator color="#16a34a" onClick={(e) => e.stopPropagation()}>
         <Check className="w-3.5 h-3.5" style={{ flexShrink: 0 }} />
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <span
+          style={{
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+            display: '-webkit-box',
+            WebkitLineClamp: 2,
+            WebkitBoxOrient: 'vertical',
+            maxWidth: '180px',
+            whiteSpace: 'normal',
+            lineHeight: 1.4,
+            textAlign: 'left',
+          }}
+        >
           {text}
         </span>
       </BaseIndicator>
