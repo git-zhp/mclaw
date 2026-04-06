@@ -9,7 +9,7 @@ overrides:
   https-proxy-agent: 7.0.6
   '@larksuite/openclaw-lark': 2026.4.1
   '@soimy/dingtalk': 3.4.0
-  '@tencent-connect/openclaw-qqbot': 1.6.1
+  '@tencent-connect/openclaw-qqbot': 1.7.1
 
 importers:
 
@@ -92,11 +92,11 @@ importers:
         specifier: 3.4.0
         version: 3.4.0(openclaw@2026.4.2(@napi-rs/canvas@0.1.97)(encoding@0.1.13))
       '@tencent-connect/openclaw-qqbot':
-        specifier: 1.6.1
-        version: 1.6.1(clawdbot@2026.1.24-3(@discordjs/opus@0.10.0(encoding@0.1.13))(@modelcontextprotocol/sdk@1.29.0(zod@4.3.6))(@types/express@5.0.6)(devtools-protocol@0.0.1596832)(encoding@0.1.13)(ffmpeg-static@5.3.0)(typescript@5.9.3))(moltbot@0.1.0)(openclaw@2026.4.2(@napi-rs/canvas@0.1.97)(encoding@0.1.13))
+        specifier: 1.7.1
+        version: 1.7.1(openclaw@2026.4.2(@napi-rs/canvas@0.1.97)(encoding@0.1.13))
       '@tencent-weixin/openclaw-weixin':
-        specifier: ^2.1.3
-        version: 2.1.3
+        specifier: ^2.1.6
+        version: 2.1.6
       '@testing-library/jest-dom':
         specifier: ^6.9.1
         version: 6.9.1
@@ -125,8 +125,8 @@ importers:
         specifier: ^5.1.4
         version: 5.1.4(vite@7.3.1(@types/node@25.3.0)(jiti@1.21.7)(yaml@2.8.3))
       '@wecom/wecom-openclaw-plugin':
-        specifier: ^2026.4.1
-        version: 2026.4.1
+        specifier: ^2026.4.3
+        version: 2026.4.3
       autoprefixer:
         specifier: ^10.4.24
         version: 10.4.24(postcss@8.5.6)
@@ -313,10 +313,6 @@ packages:
 
   '@aws-sdk/client-bedrock-runtime@3.994.0':
     resolution: {integrity: sha512-ag7Qx78m1K3Dv7xlFgeHS4jBdopGZUISgVBMUy7Cj4fIgVH9EBmsc5K4hWozL8BJQctWke8Wsl96O7Gd+HCGhg==}
-    engines: {node: '>=20.0.0'}
-
-  '@aws-sdk/client-bedrock@3.1019.0':
-    resolution: {integrity: sha512-GWe/mqO8CQBmco6M0f9n7DZsItmxTarwvo1zxuVLiqFb8ondXDU+Ry/TNn6FXWHm6YRLm8DUPwaSmcckdGyZNQ==}
     engines: {node: '>=20.0.0'}
 
   '@aws-sdk/client-bedrock@3.1020.0':
@@ -2747,20 +2743,18 @@ packages:
   '@telegraf/types@7.1.0':
     resolution: {integrity: sha512-kGevOIbpMcIlCDeorKGpwZmdH7kHbqlk/Yj6dEpJMKEQw5lk0KVQY0OLXaCswy8GqlIVLd5625OB+rAntP9xVw==}
 
-  '@tencent-connect/openclaw-qqbot@1.6.1':
-    resolution: {integrity: sha512-Oos4eF4ARwODKK/eCwPGJMw9a6pGWFtPr7OFO4+c6QvZfCh/zlu4AlLtOxsgBGYv/QWfsV+66/s2bR9853yalA==}
+  '@tencent-connect/openclaw-qqbot@1.7.1':
+    resolution: {integrity: sha512-h7rQFxsDpfBIQG8eGkQixSdSQB05eqF9waCWo8bKI/5K+v53dh+jiJr8va1pqVIpCTYPXFw0VaVNfOtlnjE/DQ==}
     hasBin: true
     peerDependencies:
-      clawdbot: '*'
-      moltbot: '*'
       openclaw: '*'
     bundledDependencies:
       - mpg123-decoder
       - silk-wasm
       - ws
 
-  '@tencent-weixin/openclaw-weixin@2.1.3':
-    resolution: {integrity: sha512-NuzQo4yubbLaZZkpVz5yxEWdRR8KJlQkmUtDbIxKoHjjChvCWG1DAjx4/er95hS8muG/4h4HL7nB4JJqMVrgPw==}
+  '@tencent-weixin/openclaw-weixin@2.1.6':
+    resolution: {integrity: sha512-EEnSZBU+NysjEJ3ur7JHYnvy2q3pvHcfFOHZVV/jkUrUG0zQuOpuIK2bs7Fi8We/zZ+FWVA+xewqu4mzDs7EUQ==}
     engines: {node: '>=22'}
 
   '@testing-library/dom@10.4.1':
@@ -3040,11 +3034,11 @@ packages:
   '@vitest/utils@4.0.18':
     resolution: {integrity: sha512-msMRKLMVLWygpK3u2Hybgi4MNjcYJvwTb0Ru09+fOyCXIgT5raYP041DRRdiJiI3k/2U6SEbAETB3YtBrUkCFA==}
 
-  '@wecom/aibot-node-sdk@1.0.4':
-    resolution: {integrity: sha512-kZkrmlArq0NZyBvtOKw40m5nWTN1WlaA7XtqAo/1hn6N80P4c2mF99t3p1AMzj+dPo6OYvbsaelE8lbVWhkcBg==}
+  '@wecom/aibot-node-sdk@1.0.6':
+    resolution: {integrity: sha512-WZJN3Q+s+94Qjc0VW8d5W1cVkA3emYxiqf+mNRO9UEHoF40puHvizreNMtudjFhm7mmkYiK5ue/QzNiCk+xwLA==}
 
-  '@wecom/wecom-openclaw-plugin@2026.4.1':
-    resolution: {integrity: sha512-wD9AxjakWZzf0ffikv7ClGWvKz0C5yLy9eRBUWsA9lKG+Gr6Bl+NBqAH45MU6S6/dOCP6BqU81xgWCr44FzNBA==}
+  '@wecom/wecom-openclaw-plugin@2026.4.3':
+    resolution: {integrity: sha512-+ppWVq+MrIctPuYv+Qy6H4T1FK0hWyT97A0M1pLPNu+kNRia1BmnuDlKPqMbkR8qy+ArtshOyau0R7L+Zg1y9w==}
 
   '@whiskeysockets/baileys@7.0.0-rc.9':
     resolution: {integrity: sha512-YFm5gKXfDP9byCXCW3OPHKXLzrAKzolzgVUlRosHHgwbnf2YOO3XknkMm6J7+F0ns8OA0uuSBhgkRHTDtqkacw==}
@@ -4113,6 +4107,10 @@ packages:
 
   fast-xml-builder@1.1.4:
     resolution: {integrity: sha512-f2jhpN4Eccy0/Uz9csxh3Nu6q4ErKxf0XIsasomfOihuSUa3/xw6w8dnOtCDgEItQFJG8KyXPzQXzcODDrrbOg==}
+
+  fast-xml-parser@5.5.10:
+    resolution: {integrity: sha512-go2J2xODMc32hT+4Xr/bBGXMaIoiCwrwp2mMtAvKyvEFW6S/v5Gn2pBmE4nvbwNjGhpcAiOwEv7R6/GZ6XRa9w==}
+    hasBin: true
 
   fast-xml-parser@5.5.8:
     resolution: {integrity: sha512-Z7Fh2nVQSb2d+poDViM063ix2ZGt9jmY1nWhPfHBOK2Hgnb/OW3P4Et3P/81SEej0J7QbWtJqxO05h8QYfK7LQ==}
@@ -5602,6 +5600,10 @@ packages:
 
   path-expression-matcher@1.2.0:
     resolution: {integrity: sha512-DwmPWeFn+tq7TiyJ2CxezCAirXjFxvaiD03npak3cRjlP9+OjTmSy1EpIrEbh+l6JgUundniloMLDQ/6VTdhLQ==}
+    engines: {node: '>=14.0.0'}
+
+  path-expression-matcher@1.2.1:
+    resolution: {integrity: sha512-d7gQQmLvAKXKXE2GeP9apIGbMYKz88zWdsn/BN2HRWVQsDFdUY36WSLTY0Jvd4HWi7Fb30gQ62oAOzdgJA6fZw==}
     engines: {node: '>=14.0.0'}
 
   path-is-absolute@1.0.1:
@@ -7192,51 +7194,6 @@ snapshots:
       '@smithy/util-middleware': 4.2.12
       '@smithy/util-retry': 4.2.12
       '@smithy/util-stream': 4.5.20
-      '@smithy/util-utf8': 4.2.2
-      tslib: 2.8.1
-    transitivePeerDependencies:
-      - aws-crt
-
-  '@aws-sdk/client-bedrock@3.1019.0':
-    dependencies:
-      '@aws-crypto/sha256-browser': 5.2.0
-      '@aws-crypto/sha256-js': 5.2.0
-      '@aws-sdk/core': 3.973.25
-      '@aws-sdk/credential-provider-node': 3.972.27
-      '@aws-sdk/middleware-host-header': 3.972.8
-      '@aws-sdk/middleware-logger': 3.972.8
-      '@aws-sdk/middleware-recursion-detection': 3.972.9
-      '@aws-sdk/middleware-user-agent': 3.972.26
-      '@aws-sdk/region-config-resolver': 3.972.10
-      '@aws-sdk/token-providers': 3.1019.0
-      '@aws-sdk/types': 3.973.6
-      '@aws-sdk/util-endpoints': 3.996.5
-      '@aws-sdk/util-user-agent-browser': 3.972.8
-      '@aws-sdk/util-user-agent-node': 3.973.12
-      '@smithy/config-resolver': 4.4.13
-      '@smithy/core': 3.23.12
-      '@smithy/fetch-http-handler': 5.3.15
-      '@smithy/hash-node': 4.2.12
-      '@smithy/invalid-dependency': 4.2.12
-      '@smithy/middleware-content-length': 4.2.12
-      '@smithy/middleware-endpoint': 4.4.27
-      '@smithy/middleware-retry': 4.4.44
-      '@smithy/middleware-serde': 4.2.15
-      '@smithy/middleware-stack': 4.2.12
-      '@smithy/node-config-provider': 4.3.12
-      '@smithy/node-http-handler': 4.5.0
-      '@smithy/protocol-http': 5.3.12
-      '@smithy/smithy-client': 4.12.7
-      '@smithy/types': 4.13.1
-      '@smithy/url-parser': 4.2.12
-      '@smithy/util-base64': 4.3.2
-      '@smithy/util-body-length-browser': 4.2.2
-      '@smithy/util-body-length-node': 4.2.3
-      '@smithy/util-defaults-mode-browser': 4.3.43
-      '@smithy/util-defaults-mode-node': 4.2.47
-      '@smithy/util-endpoints': 3.3.3
-      '@smithy/util-middleware': 4.2.12
-      '@smithy/util-retry': 4.2.12
       '@smithy/util-utf8': 4.2.2
       tslib: 2.8.1
     transitivePeerDependencies:
@@ -10305,13 +10262,11 @@ snapshots:
   '@telegraf/types@7.1.0':
     optional: true
 
-  '@tencent-connect/openclaw-qqbot@1.6.1(clawdbot@2026.1.24-3(@discordjs/opus@0.10.0(encoding@0.1.13))(@modelcontextprotocol/sdk@1.29.0(zod@4.3.6))(@types/express@5.0.6)(devtools-protocol@0.0.1596832)(encoding@0.1.13)(ffmpeg-static@5.3.0)(typescript@5.9.3))(moltbot@0.1.0)(openclaw@2026.4.2(@napi-rs/canvas@0.1.97)(encoding@0.1.13))':
+  '@tencent-connect/openclaw-qqbot@1.7.1(openclaw@2026.4.2(@napi-rs/canvas@0.1.97)(encoding@0.1.13))':
     dependencies:
-      clawdbot: 2026.1.24-3(@discordjs/opus@0.10.0(encoding@0.1.13))(@modelcontextprotocol/sdk@1.29.0(zod@4.3.6))(@types/express@5.0.6)(devtools-protocol@0.0.1596832)(encoding@0.1.13)(ffmpeg-static@5.3.0)(typescript@5.9.3)
-      moltbot: 0.1.0
       openclaw: 2026.4.2(@napi-rs/canvas@0.1.97)(encoding@0.1.13)
 
-  '@tencent-weixin/openclaw-weixin@2.1.3':
+  '@tencent-weixin/openclaw-weixin@2.1.6':
     dependencies:
       qrcode-terminal: 0.12.0
       zod: 4.3.6
@@ -10677,7 +10632,7 @@ snapshots:
       '@vitest/pretty-format': 4.0.18
       tinyrainbow: 3.0.3
 
-  '@wecom/aibot-node-sdk@1.0.4':
+  '@wecom/aibot-node-sdk@1.0.6':
     dependencies:
       axios: 1.13.5(debug@4.4.3)
       eventemitter3: 5.0.4
@@ -10687,10 +10642,13 @@ snapshots:
       - debug
       - utf-8-validate
 
-  '@wecom/wecom-openclaw-plugin@2026.4.1':
+  '@wecom/wecom-openclaw-plugin@2026.4.3':
     dependencies:
-      '@wecom/aibot-node-sdk': 1.0.4
+      '@wecom/aibot-node-sdk': 1.0.6
+      fast-xml-parser: 5.5.10
       file-type: 21.3.4
+      undici: 7.24.6
+      zod: 4.3.6
     transitivePeerDependencies:
       - bufferutil
       - debug
@@ -11187,7 +11145,7 @@ snapshots:
   clawdbot@2026.1.24-3(@discordjs/opus@0.10.0(encoding@0.1.13))(@modelcontextprotocol/sdk@1.29.0(zod@4.3.6))(@types/express@5.0.6)(devtools-protocol@0.0.1596832)(encoding@0.1.13)(ffmpeg-static@5.3.0)(typescript@5.9.3):
     dependencies:
       '@agentclientprotocol/sdk': 0.13.1(zod@4.3.6)
-      '@aws-sdk/client-bedrock': 3.1019.0
+      '@aws-sdk/client-bedrock': 3.1020.0
       '@buape/carbon': 0.14.0(@discordjs/opus@0.10.0(encoding@0.1.13))(ffmpeg-static@5.3.0)(hono@4.11.4)
       '@clack/prompts': 0.11.0
       '@grammyjs/runner': 2.0.3(grammy@1.41.1(encoding@0.1.13))
@@ -12016,6 +11974,12 @@ snapshots:
   fast-xml-builder@1.1.4:
     dependencies:
       path-expression-matcher: 1.2.0
+
+  fast-xml-parser@5.5.10:
+    dependencies:
+      fast-xml-builder: 1.1.4
+      path-expression-matcher: 1.2.1
+      strnum: 2.2.2
 
   fast-xml-parser@5.5.8:
     dependencies:
@@ -13970,6 +13934,8 @@ snapshots:
   path-exists@4.0.0: {}
 
   path-expression-matcher@1.2.0: {}
+
+  path-expression-matcher@1.2.1: {}
 
   path-is-absolute@1.0.1: {}
 

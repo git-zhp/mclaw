@@ -413,9 +413,7 @@ export function ChannelConfigModal({
 
       if (saveResult.willRestart) {
             // Already handled by onSuccess for QR channels
-            if (connectionType !== 'qr') {
-              toast.info(t('toast.channelSavedRestart', { name: meta.name }));
-            }
+            toast.info(t('toast.channelSavedRestart', { name: meta.name }));
           } else if (saveResult.willReload) {
         toast.success(t('toast.channelSavedReload', { name: meta.name }));
       }
