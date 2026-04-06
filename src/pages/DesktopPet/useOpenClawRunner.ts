@@ -219,7 +219,7 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         }
         break;
 
-      case 'final':
+      case 'final': {
         // 任务完成
         cleanup();
         setIsProcessing(false);
@@ -243,8 +243,9 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         setResponse(finalResponse || response);
         onComplete?.(finalResponse || response || undefined);
         break;
+      }
 
-      case 'error':
+      case 'error': {
         // 任务错误
         cleanup();
         setIsProcessing(false);
@@ -252,6 +253,7 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         console.error('[OpenClawRunner] Error:', errorMsg);
         onError?.(errorMsg);
         break;
+      }
 
       case 'aborted':
         // 任务被中止

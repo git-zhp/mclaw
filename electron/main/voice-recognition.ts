@@ -331,13 +331,13 @@ function recognizeSpeechWs(audioBuffer: Buffer, config: AsrConfig): Promise<Voic
 
     const ws = new WebSocket(ASR_WS_URL, { headers });
 
-    // 在发送请求前设置一个较短的连接超时，确保在 WebSocket 连接建立失败时能及时抛出错误
+    // 在发送请求前设置一个较长的连接超时，确保在网络不佳时有足够时间建立 WebSocket 连接
     const connectTimeout = setTimeout(() => {
       if (ws.readyState !== WebSocket.OPEN) {
         ws.terminate();
         resolve({ success: false, error: '网络连接超时，请检查网络后重试' });
       }
-    }, 5000);
+    }, 15000); // 增加到 15 秒，避免在弱网环境下频繁触发连接超时
 
     const timeout = setTimeout(() => {
       ws.close();

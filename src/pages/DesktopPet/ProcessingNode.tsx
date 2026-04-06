@@ -241,7 +241,7 @@ export const VoiceRecognitionIndicator: React.FC<{
   // 确认状态 - 文字 + 对勾按钮
   if (status === 'confirming' && text) {
     return (
-      <BaseIndicator color="#334155" alignItems="flex-start" onClick={(e) => e.stopPropagation()}>
+      <BaseIndicator color="#334155" onClick={(e) => e.stopPropagation()}>
         <span
           style={{
             color: '#334155',
