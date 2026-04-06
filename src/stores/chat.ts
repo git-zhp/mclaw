@@ -33,6 +33,8 @@ export type {
 // during tool-use conversations where streamingMessage is temporarily cleared
 // between tool-result finals and the next delta.
 let _lastChatEventAt = 0;
+let _deltaAnimationFrame: number | null = null;
+let _latestDeltaEvent: Record<string, unknown> | null = null;
 
 /** Normalize a timestamp to milliseconds. Handles both seconds and ms. */
 function toMs(ts: number): number {
@@ -104,7 +106,10 @@ function buildChatEventDedupeKey(eventState: string, event: Record<string, unkno
   const runId = event.runId != null ? String(event.runId) : '';
   const sessionKey = event.sessionKey != null ? String(event.sessionKey) : '';
   const seq = event.seq != null ? String(event.seq) : '';
-  if (runId || sessionKey || seq || eventState) {
+  if (eventState === 'delta') {
+    if (seq) return [runId, sessionKey, seq, 'delta'].join('|');
+    return null; // Cannot dedupe deltas safely without seq
+  } else if (runId || sessionKey || seq || eventState) {
     return [runId, sessionKey, seq, eventState].join('|');
   }
 
@@ -1027,6 +1032,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
   showThinking: false,
   thinkingLevel: null,
 
+  sessionDrafts: {},
+  sessionDraftAttachments: {},
+
+  setSessionDraft: (sessionKey: string, text: string) => {
+    set((state) => ({
+      sessionDrafts: { ...state.sessionDrafts, [sessionKey]: text },
+    }));
+  },
+
+  setSessionDraftAttachments: (sessionKey: string, attachments: AttachedFileMeta[]) => {
+    set((state) => ({
+      sessionDraftAttachments: { ...state.sessionDraftAttachments, [sessionKey]: attachments },
+    }));
+  },
+
   // ── Load sessions via sessions.list ──
 
   loadSessions: async () => {
@@ -1396,12 +1416,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
       if (get().sending && userMsgAt) {
         const userMsMs = toMs(userMsgAt);
         const hasRecentUser = enrichedMessages.some(
-          (m) => m.role === 'user' && m.timestamp && Math.abs(toMs(m.timestamp) - userMsMs) < 5000,
+          (m) => m.role === 'user' && m.timestamp && Math.abs(toMs(m.timestamp) - userMsMs) < 60000,
         );
         if (!hasRecentUser) {
           const currentMsgs = get().messages;
           const optimistic = [...currentMsgs].reverse().find(
-            (m) => m.role === 'user' && m.timestamp && Math.abs(toMs(m.timestamp) - userMsMs) < 5000,
+            (m) => m.role === 'user' && m.timestamp && Math.abs(toMs(m.timestamp) - userMsMs) < 60000,
           );
           if (optimistic) {
             finalMessages = [...enrichedMessages, optimistic];
@@ -1599,10 +1619,6 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const pollHistory = () => {
       const state = get();
       if (!state.sending) { clearHistoryPoll(); return; }
-      if (state.streamingMessage) {
-        _historyPollTimer = setTimeout(pollHistory, POLL_INTERVAL);
-        return;
-      }
       if (Date.now() - _lastChatEventAt < HISTORY_POLL_SILENCE_WINDOW_MS) {
         _historyPollTimer = setTimeout(pollHistory, POLL_INTERVAL);
         return;
@@ -1781,7 +1797,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const hasUsefulData = resolvedState === 'delta' || resolvedState === 'final'
       || resolvedState === 'error' || resolvedState === 'aborted';
     if (hasUsefulData) {
-      clearHistoryPoll();
+      if (resolvedState !== 'delta') {
+        clearHistoryPoll();
+      }
       // Adopt run started from another client (e.g. console at 127.0.0.1:18789):
       // show loading/streaming in the app when this session has an active run.
       const { sending } = get();
@@ -1807,20 +1825,38 @@ export const useChatStore = create<ChatState>((set, get) => ({
           clearErrorRecoveryTimer();
           set({ error: null });
         }
-        const updates = collectToolUpdates(event.message, resolvedState);
-        set((s) => ({
-          streamingMessage: (() => {
-            if (event.message && typeof event.message === 'object') {
-              const msgRole = (event.message as RawMessage).role;
-              if (isToolResultRole(msgRole)) return s.streamingMessage;
-            }
-            return event.message ?? s.streamingMessage;
-          })(),
-          streamingTools: updates.length > 0 ? upsertToolStatuses(s.streamingTools, updates) : s.streamingTools,
-        }));
+        
+        _latestDeltaEvent = event;
+        if (!_deltaAnimationFrame) {
+          _deltaAnimationFrame = requestAnimationFrame(() => {
+            _deltaAnimationFrame = null;
+            const currentEvent = _latestDeltaEvent;
+            if (!currentEvent) return;
+            const updates = collectToolUpdates(currentEvent.message, 'delta');
+            set((s) => ({
+              streamingMessage: (() => {
+                if (currentEvent.message && typeof currentEvent.message === 'object') {
+                  const msgRole = (currentEvent.message as RawMessage).role;
+                  if (isToolResultRole(msgRole)) return s.streamingMessage;
+                  const msgObj = currentEvent.message as Record<string, unknown>;
+                  if (s.streamingMessage && msgObj.content === undefined) {
+                    const streamMsg = s.streamingMessage as RawMessage;
+                    return { ...streamMsg, ...msgObj, content: streamMsg.content } as RawMessage;
+                  }
+                }
+                return (currentEvent.message as RawMessage | undefined) ?? s.streamingMessage;
+              })(),
+              streamingTools: updates.length > 0 ? upsertToolStatuses(s.streamingTools, updates) : s.streamingTools,
+            }));
+          });
+        }
         break;
       }
       case 'final': {
+        if (_deltaAnimationFrame) {
+          cancelAnimationFrame(_deltaAnimationFrame);
+          _deltaAnimationFrame = null;
+        }
         clearErrorRecoveryTimer();
         if (get().error) set({ error: null });
         // Message complete - add to history and clear streaming
@@ -1911,7 +1947,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
             const clearPendingImages = { pendingToolImages: [] as AttachedFileMeta[] };
 
             // Check if message already exists (prevent duplicates)
-            const alreadyExists = s.messages.some(m => m.id === msgId);
+            let alreadyExists = s.messages.some(m => m.id === msgId);
+            if (!alreadyExists && !finalMsg.id) {
+              const lastMsg = s.messages[s.messages.length - 1];
+              if (lastMsg && lastMsg.role === 'assistant' && extractTextFromContent(lastMsg.content) === extractTextFromContent(finalMsg.content)) {
+                alreadyExists = true;
+              }
+            }
             if (alreadyExists) {
               return toolOnly ? {
                 streamingText: '',
@@ -1961,6 +2003,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
         break;
       }
       case 'error': {
+        if (_deltaAnimationFrame) {
+          cancelAnimationFrame(_deltaAnimationFrame);
+          _deltaAnimationFrame = null;
+        }
         const errorMsg = String(event.errorMessage || 'An error occurred');
         const wasSending = get().sending;
 
@@ -2018,6 +2064,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
         break;
       }
       case 'aborted': {
+        if (_deltaAnimationFrame) {
+          cancelAnimationFrame(_deltaAnimationFrame);
+          _deltaAnimationFrame = null;
+        }
         clearHistoryPoll();
         clearErrorRecoveryTimer();
         set({

@@ -30,8 +30,12 @@ const INTERACTIVE_STATES: PetState[] = [
 
 export function useIdleDialog({ state, onTriggerDialog, onTriggerGreet }: UseIdleDialogOptions) {
   console.log('[Pet] useIdleDialog hook called, state:', state);
-  const lastInteractionRef = useRef<number>(Date.now());
+  const lastInteractionRef = useRef<number>(0);
   const timerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    lastInteractionRef.current = Date.now();
+  }, []);
 
   // 记录每次交互时间
   useEffect(() => {

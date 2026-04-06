@@ -333,7 +333,8 @@ async function buildChannelAccountsView(ctx: HostApiContext): Promise<ChannelAcc
     }
     const runtimeAccountIds = runtimeAccounts
       .map((account) => account.accountId)
-      .filter((accountId): accountId is string => typeof accountId === 'string' && accountId.trim().length > 0);
+      .filter((accountId): accountId is string => typeof accountId === 'string' && accountId.trim().length > 0)
+      .filter((accountId) => !(rawChannelType === OPENCLAW_WECHAT_CHANNEL_TYPE && accountId.endsWith('-context-tokens')));
     const localAccountIds = sortAccountIds(Array.from(new Set([...channelAccountsFromConfig, ...persistedAccountIds])));
     const fallbackAccountIds = sortAccountIds(Array.from(new Set([...localAccountIds, ...runtimeAccountIds])));
     const configuredDefaultAccountId =

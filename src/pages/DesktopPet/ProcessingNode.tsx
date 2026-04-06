@@ -87,8 +87,7 @@ const BaseIndicator: React.FC<{
           fontWeight: 600,
           fontSize: '13px',
           whiteSpace: 'normal',
-          minWidth: '100px',
-          maxWidth: '260px',
+          maxWidth: '240px',
         }}
       >
         {children}
@@ -182,20 +181,20 @@ export const StatusMessage: React.FC<{
     <BaseIndicator color="#334155" onClick={(e) => e.stopPropagation()}>
       <Icon className="w-3.5 h-3.5" style={{ color: iconColor, flexShrink: 0 }} />
       <span
-          style={{
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            display: '-webkit-box',
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: 'vertical',
-            maxWidth: '220px',
-            whiteSpace: 'normal',
-            lineHeight: 1.4,
-            textAlign: 'left',
-          }}
-        >
-          {message}
-        </span>
+        style={{
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          display: '-webkit-box',
+          WebkitLineClamp: 2,
+          WebkitBoxOrient: 'vertical',
+          maxWidth: '180px',
+          whiteSpace: 'normal',
+          lineHeight: 1.4,
+          textAlign: 'left',
+        }}
+      >
+        {message}
+      </span>
     </BaseIndicator>
   );
 };

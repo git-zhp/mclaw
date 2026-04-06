@@ -5,7 +5,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import type { PetState, ScreenBounds } from './types';
 import { PET_CONFIG } from './constants';
-import { invokeIpc } from '@/lib/api-client';
+import { invokeIpc, sendIpc } from '@/lib/api-client';
 
 interface UsePetMovementOptions {
   state: PetState;
@@ -104,14 +104,12 @@ export function usePetMovement({
           };
 
           // 如果当前 Y 不在底部，更新窗口位置
-          if (pos.y !== bounds.maxY) {
-            invokeIpc('window:set-position', {
-              x: Math.round(pos.x),
-              y: Math.round(bounds.maxY),
-            }).catch((error) => {
-              console.warn('[Pet] Failed to set initial position:', error);
-            });
-          }
+        if (pos.y !== bounds.maxY) {
+          sendIpc('window:set-position-sync', {
+            x: Math.round(pos.x),
+            y: Math.round(bounds.maxY),
+          });
+        }
         }
       } catch (error) {
         console.warn('[Pet] Failed to get initial position:', error);
@@ -141,8 +139,11 @@ export function usePetMovement({
     prevStateRef.current = state;
   }, [state, syncPosition]);
 
-  // 移动循环（仅处理行走状态下的移动）
+  // 移动循环（仅处理行走状态下的移动，以及随机行为的计算）
   useEffect(() => {
+    let lastPauseCheckTime = performance.now();
+    let lastResumeCheckTime = performance.now();
+
     const moveLoop = (timestamp: number) => {
       if (!boundsRef.current) {
         animationFrameRef.current = requestAnimationFrame(moveLoop);
@@ -151,8 +152,33 @@ export function usePetMovement({
 
       const current = stateRef.current;
 
-      // 只有在行走状态下才移动窗口
+      // 1. 检查随机暂停（仅在行走时）
+      if (current === 'walk-left' || current === 'walk-right') {
+        if (timestamp - lastPauseCheckTime >= PET_CONFIG.pauseCheckInterval) {
+          lastPauseCheckTime = timestamp;
+          if (Math.random() < PET_CONFIG.pauseChance) {
+            onRandomPause();
+          }
+        }
+      } else {
+        lastPauseCheckTime = timestamp; // 重置，防止刚开始行走就触发
+      }
+
+      // 2. 检查随机恢复（仅在 idle 时，且用户未在交互）
+      if (current === 'idle' && !isInteractingRef?.current) {
+        if (timestamp - lastResumeCheckTime >= PET_CONFIG.resumeCheckInterval) {
+          lastResumeCheckTime = timestamp;
+          if (Math.random() < PET_CONFIG.resumeChance) {
+            onRandomResume();
+          }
+        }
+      } else {
+        lastResumeCheckTime = timestamp;
+      }
+
+      // 3. 只有在行走状态下才移动窗口
       if (current !== 'walk-left' && current !== 'walk-right') {
+        lastTimeRef.current = timestamp; // 保持最后时间更新
         animationFrameRef.current = requestAnimationFrame(moveLoop);
         return;
       }
@@ -178,29 +204,23 @@ export function usePetMovement({
         // 边界检测
         if (newX <= bounds.minX) {
           positionRef.current.x = bounds.minX;
-          invokeIpc('window:set-position', {
+          sendIpc('window:set-position-sync', {
             x: Math.round(bounds.minX),
             y: Math.round(positionRef.current.y),
-          }).catch((error) => {
-            console.warn('[Pet] Failed to set position:', error);
           });
           onHitLeftBoundary();
         } else if (newX >= bounds.maxX) {
           positionRef.current.x = bounds.maxX;
-          invokeIpc('window:set-position', {
+          sendIpc('window:set-position-sync', {
             x: Math.round(bounds.maxX),
             y: Math.round(positionRef.current.y),
-          }).catch((error) => {
-            console.warn('[Pet] Failed to set position:', error);
           });
           onHitRightBoundary();
         } else {
           positionRef.current.x = newX;
-          invokeIpc('window:set-position', {
+          sendIpc('window:set-position-sync', {
             x: Math.round(newX),
             y: Math.round(positionRef.current.y),
-          }).catch((error) => {
-            console.warn('[Pet] Failed to set position:', error);
           });
         }
       }
@@ -216,38 +236,7 @@ export function usePetMovement({
         cancelAnimationFrame(animationFrameRef.current);
       }
     };
-  }, [onHitLeftBoundary, onHitRightBoundary]);
-
-  // 随机暂停计时器（独立于帧率）
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const current = stateRef.current;
-      // 在 thinking/sending/working/dragging 状态时不触发随机行为
-      if (current === 'walk-left' || current === 'walk-right') {
-        if (Math.random() < PET_CONFIG.pauseChance) {
-          onRandomPause();
-        }
-      }
-    }, PET_CONFIG.pauseCheckInterval);
-
-    return () => clearInterval(timer);
-  }, [onRandomPause]);
-
-  // 随机恢复计时器（独立于帧率）
-  useEffect(() => {
-    const timer = setInterval(() => {
-      const current = stateRef.current;
-      // 在 thinking/sending/working/dragging 状态时不触发随机行为
-      // 用户正在交互（等待长按）时也不触发
-      if (current === 'idle' && !isInteractingRef?.current) {
-        if (Math.random() < PET_CONFIG.resumeChance) {
-          onRandomResume();
-        }
-      }
-    }, PET_CONFIG.resumeCheckInterval);
-
-    return () => clearInterval(timer);
-  }, [onRandomResume, isInteractingRef]);
+  }, [onHitLeftBoundary, onHitRightBoundary, onRandomPause, onRandomResume, isInteractingRef]);
 
   return {
     isMoving: state === 'walk-left' || state === 'walk-right',

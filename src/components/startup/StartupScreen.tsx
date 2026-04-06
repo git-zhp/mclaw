@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { AlertCircle, Loader2, RotateCcw, Check } from 'lucide-react';
 import { startupScreenConfig } from '@/config/startup-screen';
@@ -19,14 +20,14 @@ interface StartupScreenProps {
 
 // 浮动粒子组件
 function FloatingParticles() {
-  const particles = Array.from({ length: 12 }, (_, i) => ({
+  const particles = useMemo(() => Array.from({ length: 12 }, (_, i) => ({
     id: i,
     size: Math.random() * 4 + 2,
     x: Math.random() * 100,
     y: Math.random() * 100,
     duration: Math.random() * 4 + 3,
     delay: Math.random() * 2,
-  }));
+  })), []);
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">

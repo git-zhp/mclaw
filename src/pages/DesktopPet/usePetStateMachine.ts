@@ -8,7 +8,6 @@ import { ANIMATIONS } from './animations';
 
 interface UsePetStateMachineReturn {
   state: PetState;
-  previousWalkState: WalkState;
   transition: (event: PetEvent) => void;
   isAnimationLocked: boolean;
   pauseDuration: number; // 当前需要停留的时间
@@ -239,7 +238,6 @@ export function usePetStateMachine(): UsePetStateMachineReturn {
 
   return {
     state,
-    previousWalkState: previousWalkState.current,
     transition,
     isAnimationLocked,
     pauseDuration,

@@ -88,6 +88,12 @@ export interface ChatState {
   showThinking: boolean;
   thinkingLevel: string | null;
 
+  // UX Enhancements: Draft Persistence
+  sessionDrafts: Record<string, string>;
+  sessionDraftAttachments: Record<string, AttachedFileMeta[]>;
+  setSessionDraft: (sessionKey: string, text: string) => void;
+  setSessionDraftAttachments: (sessionKey: string, attachments: AttachedFileMeta[]) => void;
+
   // Actions
   loadSessions: () => Promise<void>;
   switchSession: (key: string) => void;

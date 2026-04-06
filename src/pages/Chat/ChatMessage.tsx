@@ -3,7 +3,7 @@
  * Renders user / assistant / system / toolresult messages
  * with markdown, thinking sections, images, and tool cards.
  */
-import { useState, useCallback, useEffect, memo } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Copy, Check, ChevronDown, ChevronRight, FileText, Film, Music, FileArchive, File, X, FolderOpen, ZoomIn, Loader2, CheckCircle2, AlertCircle, MessageCircle } from 'lucide-react';
 import logo from '@/assets/logo.png';
 import ReactMarkdown from 'react-markdown';
@@ -15,6 +15,7 @@ import { invokeIpc } from '@/lib/api-client';
 import type { RawMessage, AttachedFileMeta } from '@/stores/chat';
 import { extractText, extractImages, extractThinkingSteps, formatTimestamp } from './message-utils';
 import type { ThinkingStep } from './message-utils';
+import { motion, AnimatePresence } from 'framer-motion';
 
 interface ChatMessageProps {
   message: RawMessage;
@@ -39,7 +40,7 @@ function imageSrc(img: ExtractedImage): string | null {
   return null;
 }
 
-export const ChatMessage = memo(function ChatMessage({
+export const ChatMessage = React.memo(function ChatMessage({
   message,
   showThinking,
   isStreaming = false,
@@ -227,16 +228,18 @@ export const ChatMessage = memo(function ChatMessage({
       </div>
 
       {/* Image lightbox portal */}
-      {lightboxImg && (
-        <ImageLightbox
-          src={lightboxImg.src}
-          fileName={lightboxImg.fileName}
-          filePath={lightboxImg.filePath}
-          base64={lightboxImg.base64}
-          mimeType={lightboxImg.mimeType}
-          onClose={() => setLightboxImg(null)}
-        />
-      )}
+      <AnimatePresence>
+        {lightboxImg && (
+          <ImageLightbox
+            src={lightboxImg.src}
+            fileName={lightboxImg.fileName}
+            filePath={lightboxImg.filePath}
+            base64={lightboxImg.base64}
+            mimeType={lightboxImg.mimeType}
+            onClose={() => setLightboxImg(null)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 });
@@ -283,11 +286,11 @@ function MessageBubble({
   return (
     <div
       className={cn(
-        'relative rounded-2xl px-4 py-3',
+        'group relative rounded-[22px] px-5 py-3.5 max-w-[85%] md:max-w-[80%] transition-shadow duration-300',
         !isUser && 'w-full',
         isUser
-          ? 'bg-[#0a84ff] text-white shadow-sm'
-          : 'bg-black/5 dark:bg-white/5 text-foreground',
+          ? 'bg-primary text-primary-foreground shadow-[0_2px_12px_-4px_rgba(var(--primary),0.3)] hover:shadow-[0_4px_16px_-4px_rgba(var(--primary),0.4)]'
+          : 'bg-black/[0.03] dark:bg-white/[0.04] text-foreground border border-black/[0.04] dark:border-white/[0.06] hover:border-black/[0.08] dark:hover:border-white/[0.1] shadow-sm',
       )}
     >
       {isUser ? (
@@ -408,13 +411,23 @@ function ThinkingStepsBlock({
         {isComplete && <CheckCircle2 className="h-3 w-3 text-green-500" />}
         <span className="font-medium text-xs">{title}</span>
       </button>
-      {expanded && (
-        <div className="px-3 pb-2.5 space-y-1.5">
-          {allItems.map((item, i) => (
-            <StepItem key={i} item={item} />
-          ))}
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {expanded && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: 'auto', opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.2, ease: "easeInOut" }}
+            className="overflow-hidden"
+          >
+            <div className="px-3 pb-2.5 space-y-1.5">
+              {allItems.map((item, i) => (
+                <StepItem key={i} item={item} />
+              ))}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -643,12 +656,20 @@ function ImageLightbox({
   }, [filePath]);
 
   return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm"
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 backdrop-blur-sm"
       onClick={onClose}
     >
       {/* Image + buttons stacked */}
-      <div
+      <motion.div
+        initial={{ scale: 0.95, opacity: 0, y: 10 }}
+        animate={{ scale: 1, opacity: 1, y: 0 }}
+        exit={{ scale: 0.95, opacity: 0, y: 10 }}
+        transition={{ type: "spring", damping: 25, stiffness: 300 }}
         className="flex flex-col items-center gap-3"
         onClick={(e) => e.stopPropagation()}
       >
@@ -664,7 +685,7 @@ function ImageLightbox({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 bg-white/10 hover:bg-white/20 text-white"
+              className="h-8 w-8 bg-white/10 hover:bg-white/20 text-white transition-colors"
               onClick={handleShowInFolder}
               title="在文件夹中显示"
             >
@@ -674,15 +695,15 @@ function ImageLightbox({
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 bg-white/10 hover:bg-white/20 text-white"
+            className="h-8 w-8 bg-white/10 hover:bg-white/20 text-white transition-colors"
             onClick={onClose}
             title="关闭"
           >
             <X className="h-4 w-4" />
           </Button>
         </div>
-      </div>
-    </div>,
+      </motion.div>
+    </motion.div>,
     document.body,
   );
 }

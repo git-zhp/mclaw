@@ -40,7 +40,7 @@ async function readAccountIdsFromFiles(stateDir: string): Promise<string[]> {
     return entries
       .filter((entry) => entry.isFile())
       .map((entry) => entry.name)
-      .filter((name) => name.endsWith('.json') && !name.endsWith('.sync.json'))
+      .filter((name) => name.endsWith('.json') && !name.endsWith('.sync.json') && !name.endsWith('-context-tokens.json'))
       .map((name) => normalizeOpenClawAccountId(name.slice(0, -5)))
       .filter(Boolean);
   } catch {
@@ -76,7 +76,9 @@ export function resolveWeChatConfigPath(): string {
 export async function listPersistedWeChatAccountIds(): Promise<string[]> {
   const indexedAccountIds = await Promise.all(WECHAT_STATE_DIRS.map((stateDir) => readIndexedAccountIds(stateDir)));
   const fileAccountIds = await Promise.all(WECHAT_STATE_DIRS.map((stateDir) => readAccountIdsFromFiles(stateDir)));
-  return sortAccountIds([...indexedAccountIds.flat(), ...fileAccountIds.flat()]);
+  const allAccountIds = [...indexedAccountIds.flat(), ...fileAccountIds.flat()]
+    .filter((id) => !id.endsWith('-context-tokens'));
+  return sortAccountIds(allAccountIds);
 }
 
 export async function savePersistedWeChatAccountState(rawAccountId: string, payload: {

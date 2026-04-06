@@ -13,6 +13,7 @@ import {
   type ProviderConfig,
 } from '../utils/secure-storage';
 import { getOpenClawStatus, getOpenClawDir, getOpenClawConfigDir, getOpenClawSkillsDir, ensureDir } from '../utils/paths';
+import { readdir, readFile, stat } from 'fs/promises';
 import { getOpenClawCliCommand } from '../utils/openclaw-cli';
 import { getAllSettings, getSetting, resetSettings, setSetting, type AppSettings } from '../utils/store';
 import {
@@ -156,6 +157,63 @@ function registerUnifiedRequestHandlers(gatewayManager: GatewayManager): void {
       await gatewayManager.restart();
     }
   };
+
+  
+  ipcMain.handle('memory:list', async () => {
+    try {
+      const openclawConfigDir = getOpenClawConfigDir();
+      const workspaceDirs = [
+        path.join(openclawConfigDir, 'workspace'),
+        path.join(openclawConfigDir, 'workspace-agent')
+      ];
+      // Also fallback to legacy ~/...
+      try {
+        const legacyDir = path.join(require('os').homedir(), '.openclaw', 'workspace');
+        workspaceDirs.push(legacyDir);
+        workspaceDirs.push(path.join(require('os').homedir(), '.openclaw', 'workspace-agent'));
+      } catch (e) {}
+      
+      const files = [];
+      for (const wd of workspaceDirs) {
+        const memoryDir = path.join(wd, 'memory');
+        try {
+          const entries = await readdir(memoryDir);
+          for (const entry of entries) {
+            if (entry.endsWith('.md')) {
+              const fullPath = path.join(memoryDir, entry);
+              const stats = await stat(fullPath);
+              files.push({
+                path: fullPath,
+                name: entry,
+                workspace: path.basename(wd),
+                mtime: stats.mtimeMs,
+              });
+            }
+          }
+        } catch (e) {
+          // ignore if directory doesn't exist
+        }
+      }
+      return files.sort((a, b) => b.mtime - a.mtime);
+    } catch (err) {
+      console.error('Failed to list memory files:', err);
+      return [];
+    }
+  });
+
+  ipcMain.handle('memory:read', async (_, filePath: string) => {
+    try {
+      // Basic security check to ensure it's a markdown file in a memory directory
+      if (!filePath.includes('/memory/') || !filePath.endsWith('.md')) {
+        throw new Error('Invalid file path');
+      }
+      const content = await readFile(filePath, 'utf-8');
+      return content;
+    } catch (err) {
+      console.error('Failed to read memory file:', err);
+      return '';
+    }
+  });
 
   ipcMain.handle('app:request', async (_, request: AppRequest): Promise<AppResponse> => {
     if (!request || typeof request.module !== 'string' || typeof request.action !== 'string') {
@@ -2104,6 +2162,14 @@ function registerWindowHandlers(mainWindow: BrowserWindow): void {
     }
   });
 
+  ipcMain.on('window:move-by-sync', (event, args: { dx: number; dy: number }) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) {
+      const [x, y] = win.getPosition();
+      win.setPosition(x + args.dx, y + args.dy);
+    }
+  });
+
   // Window position handlers for desktop pet
   ipcMain.handle('window:get-position', (event) => {
     const win = BrowserWindow.fromWebContents(event.sender);
@@ -2115,6 +2181,13 @@ function registerWindowHandlers(mainWindow: BrowserWindow): void {
   });
 
   ipcMain.handle('window:set-position', (event, args: { x: number; y: number }) => {
+    const win = BrowserWindow.fromWebContents(event.sender);
+    if (win) {
+      win.setPosition(Math.round(args.x), Math.round(args.y));
+    }
+  });
+
+  ipcMain.on('window:set-position-sync', (event, args: { x: number; y: number }) => {
     const win = BrowserWindow.fromWebContents(event.sender);
     if (win) {
       win.setPosition(Math.round(args.x), Math.round(args.y));

@@ -86,6 +86,7 @@ export function useAnimationFrame({
     if (stateRef.current !== state) {
       stateRef.current = state;
       frameRef.current = 0;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCurrentFrame(0);
       lastFrameTimeRef.current = 0;
     }

@@ -5,7 +5,7 @@
  */
 
 import React, { useEffect, useState, useRef, useCallback } from 'react';
-import { invokeIpc } from '@/lib/api-client';
+import { invokeIpc, sendIpc } from '@/lib/api-client';
 import { usePetStateMachine } from './usePetStateMachine';
 import { useAnimationFrame } from './useAnimationFrame';
 import { usePetMovement } from './usePetMovement';
@@ -55,6 +55,11 @@ const DesktopPet: React.FC = () => {
   // 录音是否被取消的标记
   const voiceCancelledRef = useRef(false);
   const activeSpeechSessionRef = useRef<string | null>(null);
+
+  const stateRef = useRef(state);
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   const runSpeech = useCallback(async (
     text: string,
@@ -354,11 +359,12 @@ const DesktopPet: React.FC = () => {
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
       const startPoint = { x: e.screenX, y: e.screenY };
+      const currentState = stateRef.current;
 
       // 右键：拖动或取消录音/确认
       if (e.button === 2) {
         // 如果正在录音，取消录音
-        if (state === 'thinking' && isRecording) {
+        if (currentState === 'thinking' && isRecording) {
           voiceCancelledRef.current = true; // 标记取消，阻止 onRecordingEnd 继续处理
           stopRecording();
           setVoiceStatus('cancelled');
@@ -369,7 +375,7 @@ const DesktopPet: React.FC = () => {
         }
 
         // 如果正在确认中，取消确认
-        if (state === 'confirming') {
+        if (currentState === 'confirming') {
           setVoiceStatus('cancelled');
           transition('voice-cancel');
           setTimeout(() => setVoiceStatus('idle'), 1500);
@@ -397,13 +403,13 @@ const DesktopPet: React.FC = () => {
       }
 
       // 如果正在处理或确认中，忽略点击
-      if (isProcessing || state === 'confirming') {
+      if (isProcessing || currentState === 'confirming') {
         e.preventDefault();
         return;
       }
 
       // 点击时立即停止行走（无论是否动画锁定）
-      if (state === 'walk-left' || state === 'walk-right') {
+      if (currentState === 'walk-left' || currentState === 'walk-right') {
         transition('random-pause'); // 停止行走，进入 idle
       }
 
@@ -429,7 +435,7 @@ const DesktopPet: React.FC = () => {
 
       e.preventDefault();
     },
-    [clearLongPressTimer, transition, isAnimationLocked, isProcessing, state, isRecording, stopRecording, startRecording, voiceStatus]
+    [clearLongPressTimer, transition, isAnimationLocked, isProcessing, isRecording, stopRecording, startRecording, voiceStatus]
   );
 
   // 鼠标移动
@@ -445,7 +451,7 @@ const DesktopPet: React.FC = () => {
             isDraggingRef.current = true;
           }
           // 拖拽时也移动窗口，但不需要边界检测（让用户自由拖动）
-          invokeIpc('window:move-by', { dx, dy });
+          sendIpc('window:move-by-sync', { dx, dy });
           lastPointerRef.current = { x: e.screenX, y: e.screenY };
         }
         return;
@@ -455,8 +461,9 @@ const DesktopPet: React.FC = () => {
       // thinking 状态时允许一定范围的移动，不影响录音
       if (!pressStartRef.current || !lastPointerRef.current) return;
 
+      const currentState = stateRef.current;
       // 如果已经在录音中（thinking 状态），不取消长按
-      if (state === 'thinking') {
+      if (currentState === 'thinking') {
         lastPointerRef.current = { x: e.screenX, y: e.screenY };
         return;
       }
@@ -473,7 +480,7 @@ const DesktopPet: React.FC = () => {
 
       lastPointerRef.current = { x: e.screenX, y: e.screenY };
     },
-    [clearLongPressTimer, state]
+    [clearLongPressTimer]
   );
 
   // 鼠标松开
@@ -496,13 +503,14 @@ const DesktopPet: React.FC = () => {
 
       clearLongPressTimer();
 
+      const currentState = stateRef.current;
       // 如果当前是 thinking 状态（录音中），停止录音
       // 注意：stopRecording 会异步调用 onRecordingEnd，状态转换由 onRecordingEnd 处理
       // long-press-end 事件在状态机中无实际效果，仅用于清理
-      if (state === 'thinking' && isRecording) {
+      if (currentState === 'thinking' && isRecording) {
         stopRecording();
         // 不停止录音时清除等待标志，让 onRecordingEnd 回调处理后续状态
-      } else if (state === 'thinking') {
+      } else if (currentState === 'thinking') {
         // 已经停止录音，等待识别结果
         // 此时不应清除 isWaitingLongPressRef，因为语音识别还在进行中
       } else if (!wasLongPress && !isAnimationLocked && !isProcessing) {
@@ -511,14 +519,14 @@ const DesktopPet: React.FC = () => {
       }
       // 如果未达到长按时长就松开，说明用户取消了长按，需要清除等待标志
       // 注意：如果 state 已经是 'thinking'，说明长按已触发，不要清除标志
-      if (state !== 'thinking') {
+      if (currentState !== 'thinking') {
         isWaitingLongPressRef.current = false;
       }
 
       pressStartRef.current = null;
       lastPointerRef.current = null;
     },
-    [clearLongPressTimer, state, transition, isAnimationLocked, isProcessing, isRecording, stopRecording]
+    [clearLongPressTimer, transition, isAnimationLocked, isProcessing, isRecording, stopRecording]
   );
 
   // 鼠标离开
@@ -555,12 +563,13 @@ const DesktopPet: React.FC = () => {
   const handleMouseEnter = useCallback(() => {
     setIsHovered(true);
 
+    const currentState = stateRef.current;
     // 只有在行走状态时才触发打招呼，避免与录音等动作冲突
     // thinking 状态表示正在录音，confirming 表示等待确认，dragging 表示拖拽中
-    if (state === 'walk-left' || state === 'walk-right') {
+    if (currentState === 'walk-left' || currentState === 'walk-right') {
       transition('click');
     }
-  }, [state, transition]);
+  }, [transition]);
 
   // 阻止右键菜单
   const handleContextMenu = useCallback((e: React.MouseEvent) => {
@@ -715,8 +724,9 @@ const DesktopPet: React.FC = () => {
       <div style={{
         position: 'absolute',
         bottom: 0,
-        left: 0,
-        width: PET_CONFIG.width,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        width: PET_CONFIG.petImageWidth,
         height: PET_CONFIG.petImageHeight,
       }}>
         {isSpeaking ? (

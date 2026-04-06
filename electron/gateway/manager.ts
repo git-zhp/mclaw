@@ -297,6 +297,7 @@ export class GatewayManager extends EventEmitter {
       this.setStatus({ state: 'error', error: String(error) });
       throw error;
     } finally {
+      this.startLock = false;
       try {
         this.restartController.flushDeferredRestart(
           'start:finally',
@@ -314,7 +315,6 @@ export class GatewayManager extends EventEmitter {
       } catch (flushError) {
         logger.warn('Failed to flush deferred restart:', flushError);
       }
-      this.startLock = false;
     }
   }
 
@@ -457,6 +457,7 @@ export class GatewayManager extends EventEmitter {
         `suppressed=${observability.suppressed_total} executed=${observability.executed_total} circuitOpenUntil=${observability.circuit_open_until}`,
       );
     } finally {
+      this.restartInFlight = null;
       try {
         this.restartController.flushDeferredRestart(
           'restart:finally',
@@ -474,7 +475,6 @@ export class GatewayManager extends EventEmitter {
       } catch (flushError) {
         logger.warn('Failed to flush deferred restart:', flushError);
       }
-      this.restartInFlight = null;
     }
   }
 

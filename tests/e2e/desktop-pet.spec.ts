@@ -23,7 +23,7 @@ test.describe('ClawX desktop pet flows', () => {
 
     const xBeforeSpeech = await electronApp.evaluate(({ BrowserWindow }) => {
       const petWindow = BrowserWindow.getAllWindows()
-        .find((win) => !win.isDestroyed() && win.isVisible() && win.getBounds().width === 128 && win.getBounds().height === 180);
+        .find((win) => !win.isDestroyed() && win.isVisible() && win.getBounds().width === 220 && win.getBounds().height === 180);
       return petWindow?.getBounds().x ?? 0;
     });
 
@@ -50,7 +50,7 @@ test.describe('ClawX desktop pet flows', () => {
 
     const xDuringSpeech = await electronApp.evaluate(({ BrowserWindow }) => {
       const petWindow = BrowserWindow.getAllWindows()
-        .find((win) => !win.isDestroyed() && win.isVisible() && win.getBounds().width === 128 && win.getBounds().height === 180);
+        .find((win) => !win.isDestroyed() && win.isVisible() && win.getBounds().width === 220 && win.getBounds().height === 180);
       return petWindow?.getBounds().x ?? 0;
     });
 
@@ -61,7 +61,7 @@ test.describe('ClawX desktop pet flows', () => {
         .filter((win) => !win.isDestroyed() && win.isVisible())
         .map((win) => win.getBounds());
 
-      const petWindow = windows.find((win) => win.width === 128 && win.height === 180);
+      const petWindow = windows.find((win) => win.width === 220 && win.height === 180);
       const bubbleWindow = windows.find((win) => win.width === 320 && win.height === 180);
 
       return { petWindow, bubbleWindow };

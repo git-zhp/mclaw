@@ -1004,6 +1004,18 @@ export async function invokeIpc<T>(channel: string, ...args: unknown[]): Promise
   return invokeApi<T>(channel, ...args);
 }
 
+export function sendIpc(channel: string, ...args: unknown[]): void {
+  try {
+    if (window.electron && window.electron.ipcRenderer && typeof window.electron.ipcRenderer.send === 'function') {
+      window.electron.ipcRenderer.send(channel, ...args);
+    } else {
+      console.warn(`[api-client] Cannot send IPC message to ${channel}, send method not available`);
+    }
+  } catch (err) {
+    console.error(`[api-client] Error sending IPC message to ${channel}:`, err);
+  }
+}
+
 export async function invokeIpcWithRetry<T>(
   channel: string,
   args: unknown[] = [],

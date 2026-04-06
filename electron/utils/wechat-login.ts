@@ -380,7 +380,15 @@ export async function waitForWeChatLoginSession(options: {
       };
     }
 
-    const statusResponse = await pollWeChatQrStatus(current.apiBaseUrl, current.qrcode, options.accountId);
+    let statusResponse: QrStatusResponse;
+    try {
+      statusResponse = await pollWeChatQrStatus(current.apiBaseUrl, current.qrcode, options.accountId);
+    } catch (error) {
+      console.warn('[WeChat Login] Transient error polling QR status:', error);
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      continue;
+    }
+
     switch (statusResponse.status) {
       case 'wait':
       case 'scaned':
@@ -394,15 +402,20 @@ export async function waitForWeChatLoginSession(options: {
             message: 'The QR code expired too many times. Generate a new QR code and try again.',
           };
         }
-        const refreshedQr = await fetchWeChatQrCode(current.apiBaseUrl, options.accountId);
-        const refreshedQrDataUrl = await renderQrPngDataUrl(refreshedQr.qrcode_img_content);
-        activeLogins.set(options.sessionKey, {
-          ...current,
-          qrcode: refreshedQr.qrcode,
-          qrcodeUrl: refreshedQrDataUrl,
-          startedAt: Date.now(),
-        });
-        await options.onQrRefresh?.({ qrcodeUrl: refreshedQrDataUrl });
+        try {
+          const refreshedQr = await fetchWeChatQrCode(current.apiBaseUrl, options.accountId);
+          const refreshedQrDataUrl = await renderQrPngDataUrl(refreshedQr.qrcode_img_content);
+          activeLogins.set(options.sessionKey, {
+            ...current,
+            qrcode: refreshedQr.qrcode,
+            qrcodeUrl: refreshedQrDataUrl,
+            startedAt: Date.now(),
+          });
+          await options.onQrRefresh?.({ qrcodeUrl: refreshedQrDataUrl });
+        } catch (error) {
+          console.warn('[WeChat Login] Transient error refreshing QR code:', error);
+          qrRefreshCount -= 1;
+        }
         break;
       }
       case 'confirmed':

@@ -7,10 +7,13 @@
  */
 export const PET_CONFIG = {
   /** 宠物窗口宽度 */
-  width: 128,
+  width: 220,
 
   /** 宠物窗口高度（包含 UI 元素空间） */
   height: 180,
+
+  /** 宠物图片宽度 */
+  petImageWidth: 128,
 
   /** 宠物图片高度 */
   petImageHeight: 128,

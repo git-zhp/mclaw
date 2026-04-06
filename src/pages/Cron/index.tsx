@@ -260,7 +260,7 @@ function TaskDialog({ job, configuredChannels, onClose, onSave }: TaskDialogProp
   const [customSchedule, setCustomSchedule] = useState('');
   const [useCustom, setUseCustom] = useState(false);
   const [enabled, setEnabled] = useState(job?.enabled ?? true);
-  const [deliveryMode, setDeliveryMode] = useState<'none' | 'announce'>(job?.delivery?.mode === 'announce' ? 'announce' : 'none');
+  const [deliveryMode] = useState<'none' | 'announce'>(job?.delivery?.mode === 'announce' ? 'announce' : 'none');
   const [deliveryChannel, setDeliveryChannel] = useState(job?.delivery?.channel || '');
   const [deliveryTarget, setDeliveryTarget] = useState(job?.delivery?.to || '');
   const [selectedDeliveryAccountId, setSelectedDeliveryAccountId] = useState(job?.delivery?.accountId || '');
@@ -529,7 +529,7 @@ function TaskDialog({ job, configuredChannels, onClose, onSave }: TaskDialogProp
                 )}
                 {selectedChannel && (
                   <p className="text-[12px] text-muted-foreground">
-                    {t('dialog.deliveryDefaultAccountHint', { account: selectedChannel.defaultAccountId })}
+                    {t('dialog.deliveryDefaultAccountHint', { account: selectedChannel?.defaultAccountId })}
                   </p>
                 )}
               </div>

@@ -243,13 +243,13 @@ export function ChannelConfigModal({
     };
 
     const onSuccess = async (...args: unknown[]) => {
-      const data = args[0] as { accountId?: string } | undefined;
-      void data?.accountId;
-      toast.success(translateRef.current('toast.qrConnected', { name: CHANNEL_NAMES[channelType] }));
+    const data = args[0] as { accountId?: string } | undefined;
+    void data?.accountId;
+    toast.info(translateRef.current('toast.channelSavedRestart'));
+    try {
       try {
-        try {
-          await finishSaveRef.current(channelType);
-        } catch (postSaveError) {
+        await finishSaveRef.current(channelType);
+      } catch (postSaveError) {
           toast.warning(translateRef.current('toast.savedButRefreshFailed'));
           console.warn('Channel saved but post-save refresh failed:', postSaveError);
         }
@@ -412,8 +412,11 @@ export function ChannelConfigModal({
       }
 
       if (saveResult.willRestart) {
-        toast.warning(t('toast.channelSavedRestart', { name: meta.name }));
-      } else if (saveResult.willReload) {
+            // Already handled by onSuccess for QR channels
+            if (connectionType !== 'qr') {
+              toast.info(t('toast.channelSavedRestart', { name: meta.name }));
+            }
+          } else if (saveResult.willReload) {
         toast.success(t('toast.channelSavedReload', { name: meta.name }));
       }
 

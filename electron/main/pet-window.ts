@@ -8,6 +8,8 @@ import { logger } from '../utils/logger';
 
 // Pet window instance
 let petWindow: BrowserWindow | null = null;
+const PET_WINDOW_WIDTH = 220;
+const PET_WINDOW_HEIGHT = 180;
 
 // Pet window state
 interface PetWindowState {
@@ -19,8 +21,8 @@ interface PetWindowState {
 // Default position: bottom center of screen
 function getDefaultPosition(): { x: number; y: number } {
   const workArea = screen.getPrimaryDisplay().workArea;
-  const petWidth = 128;
-  const petHeight = 180; // 包含 UI 元素空间
+  const petWidth = PET_WINDOW_WIDTH;
+  const petHeight = PET_WINDOW_HEIGHT; // 包含 UI 元素空间
   const margin = 20;
 
   // 随机水平位置（在屏幕底部）
@@ -106,8 +108,8 @@ export async function createPetWindow(): Promise<BrowserWindow> {
   const state = await getPetWindowState();
   
   const win = new BrowserWindow({
-    width: 128,
-    height: 180, // UI空间(52px) + 宠物图片(128px)
+    width: PET_WINDOW_WIDTH,
+    height: PET_WINDOW_HEIGHT, // UI空间(52px) + 宠物图片(128px)
     x: state.x,
     y: state.y,
     frame: false,

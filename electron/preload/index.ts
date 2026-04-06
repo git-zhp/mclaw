@@ -180,6 +180,23 @@ const electronAPI = {
     },
 
     /**
+     * IPC send (fire-and-forget pattern)
+     */
+    send: (channel: string, ...args: unknown[]) => {
+      const validChannels = [
+        'window:set-position-sync',
+        'window:move-by-sync',
+      ];
+
+      if (validChannels.includes(channel)) {
+        ipcRenderer.send(channel, ...args);
+        return;
+      }
+
+      throw new Error(`Invalid IPC channel for send: ${channel}`);
+    },
+
+    /**
      * Listen for events from main process
      */
     on: (channel: string, callback: (...args: unknown[]) => void) => {
