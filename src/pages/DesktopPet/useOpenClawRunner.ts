@@ -137,6 +137,19 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
     };
   }, [cleanup]);
 
+  // 重置超时定时器
+  const resetTimeout = useCallback(() => {
+    if (timeoutTimerRef.current) {
+      clearTimeout(timeoutTimerRef.current);
+    }
+    timeoutTimerRef.current = setTimeout(() => {
+      console.warn('[OpenClawRunner] Timeout');
+      cleanup();
+      setIsProcessing(false);
+      onError?.('请求超时');
+    }, timeout);
+  }, [cleanup, onError, timeout]);
+
   // 处理 Gateway 消息
   const handleGatewayMessage = useCallback((_event: unknown, data: Record<string, unknown>) => {
     const eventRunId = data.runId as string | undefined;
@@ -157,16 +170,8 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
       return;
     }
 
-    // 重置超时定时器，只要有活动就说明还没死
-    if (timeoutTimerRef.current) {
-      clearTimeout(timeoutTimerRef.current);
-      timeoutTimerRef.current = setTimeout(() => {
-        console.warn('[OpenClawRunner] Timeout after activity');
-        cleanup();
-        setIsProcessing(false);
-        onError?.('请求超时');
-      }, timeout);
-    }
+    // 收到任何相关消息，重置超时定时器
+    resetTimeout();
 
     const state = data.state as string;
     const message = data.message;
@@ -214,7 +219,7 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         }
         break;
 
-      case 'final': {
+      case 'final':
         // 任务完成
         cleanup();
         setIsProcessing(false);
@@ -238,9 +243,8 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         setResponse(finalResponse || response);
         onComplete?.(finalResponse || response || undefined);
         break;
-      }
 
-      case 'error': {
+      case 'error':
         // 任务错误
         cleanup();
         setIsProcessing(false);
@@ -248,7 +252,6 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         console.error('[OpenClawRunner] Error:', errorMsg);
         onError?.(errorMsg);
         break;
-      }
 
       case 'aborted':
         // 任务被中止
@@ -256,7 +259,7 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         setIsProcessing(false);
         break;
     }
-  }, [sessionKey, response, onComplete, onError, onNodeUpdate, onStateChange, cleanup, timeout]);
+  }, [sessionKey, response, onComplete, onError, onNodeUpdate, onStateChange, cleanup, resetTimeout]);
 
   // 发送消息到 OpenClaw
   const sendMessage = useCallback(async (text: string) => {
@@ -289,13 +292,8 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         }
       }
 
-      // 设置超时
-      timeoutTimerRef.current = setTimeout(() => {
-        console.warn('[OpenClawRunner] Timeout');
-        cleanup();
-        setIsProcessing(false);
-        onError?.('请求超时');
-      }, timeout);
+      // 设置初始超时
+      resetTimeout();
 
       // 调用 Gateway RPC 发送消息
       const result = await invokeIpc('chat:sendWithMedia', {
@@ -327,7 +325,7 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
       console.error('[OpenClawRunner] Send failed:', errorMsg);
       onError?.(errorMsg);
     }
-  }, [isProcessing, sessionKey, timeout, handleGatewayMessage, cleanup, onError]);
+  }, [isProcessing, sessionKey, handleGatewayMessage, cleanup, onError, resetTimeout]);
 
   // 中止当前执行
   const abort = useCallback(() => {

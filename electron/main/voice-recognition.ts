@@ -331,15 +331,24 @@ function recognizeSpeechWs(audioBuffer: Buffer, config: AsrConfig): Promise<Voic
 
     const ws = new WebSocket(ASR_WS_URL, { headers });
 
+    // 在发送请求前设置一个较短的连接超时，确保在 WebSocket 连接建立失败时能及时抛出错误
+    const connectTimeout = setTimeout(() => {
+      if (ws.readyState !== WebSocket.OPEN) {
+        ws.terminate();
+        resolve({ success: false, error: '网络连接超时，请检查网络后重试' });
+      }
+    }, 5000);
+
     const timeout = setTimeout(() => {
       ws.close();
-      resolve({ success: false, error: 'ASR 请求超时' });
-    }, 30000);
+      resolve({ success: false, error: 'ASR 请求超时，请检查网络或缩短录音时间' });
+    }, 60000); // 增加超时时间到 60 秒，以支持更长的音频识别
 
     let resultText = '';
     let resultConfidence = 0;
 
     ws.on('open', () => {
+      clearTimeout(connectTimeout);
       logger.info('[ASR] WebSocket connected');
 
       try {
@@ -353,6 +362,7 @@ function recognizeSpeechWs(audioBuffer: Buffer, config: AsrConfig): Promise<Voic
         ws.send(audioRequest);
         logger.info(`[ASR] Sent audio data: ${audioBuffer.length} bytes`);
       } catch (error) {
+        clearTimeout(connectTimeout);
         clearTimeout(timeout);
         ws.close();
         resolve({ success: false, error: `发送请求失败: ${error}` });
@@ -366,6 +376,7 @@ function recognizeSpeechWs(audioBuffer: Buffer, config: AsrConfig): Promise<Voic
       logger.debug(`[ASR] Response: code=${response.code}, seq=${response.sequence}`);
 
       if (response.code !== 1000 && response.code !== 0) {
+        clearTimeout(connectTimeout);
         clearTimeout(timeout);
         ws.close();
         const friendlyError = mapAsrError(response.code, response.message);
@@ -384,6 +395,7 @@ function recognizeSpeechWs(audioBuffer: Buffer, config: AsrConfig): Promise<Voic
 
       // sequence 为负数表示最后一包
       if (response.sequence !== undefined && response.sequence < 0) {
+        clearTimeout(connectTimeout);
         clearTimeout(timeout);
         ws.close();
 
@@ -399,13 +411,22 @@ function recognizeSpeechWs(audioBuffer: Buffer, config: AsrConfig): Promise<Voic
     });
 
     ws.on('error', (error) => {
+      clearTimeout(connectTimeout);
       clearTimeout(timeout);
       logger.error('[ASR] WebSocket error:', error);
-      // 网络连接错误，提供用户友好的提示
+      
+      // 如果连接尚未建立就被关闭，可能是网络超时或握手失败
+      if (error.message && error.message.includes('closed before the connection was established')) {
+        resolve({ success: false, error: '网络连接超时或被拒绝，请稍后重试' });
+        return;
+      }
+      
+      // 其他网络连接错误，提供用户友好的提示
       resolve({ success: false, error: '网络连接失败，请检查网络后重试' });
     });
 
     ws.on('close', (code, reason) => {
+      clearTimeout(connectTimeout);
       clearTimeout(timeout);
       logger.info(`[ASR] WebSocket closed: ${code} ${reason}`);
     });

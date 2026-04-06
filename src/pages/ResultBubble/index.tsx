@@ -193,6 +193,8 @@ const ResultBubble: React.FC = () => {
             padding: '20px 16px 16px',
             border: '3px solid #1e293b',
             boxShadow: 'inset 0 -4px 0 rgba(0,0,0,0.05), 0 4px 0 #1e293b',
+            maxHeight: '140px',
+            overflowY: 'auto',
           }}
         >
           <p

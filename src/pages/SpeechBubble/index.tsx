@@ -89,8 +89,10 @@ const SpeechBubble: React.FC = () => {
             border: '3px solid #1e293b',
             boxShadow: 'inset 0 -4px 0 rgba(0,0,0,0.05), 0 4px 0 #1e293b',
             display: 'flex',
-            alignItems: 'center',
+            alignItems: 'flex-start',
             gap: '8px',
+            maxHeight: '130px',
+            overflowY: 'auto',
           }}
         >
           {/* 文字 */}
@@ -99,12 +101,8 @@ const SpeechBubble: React.FC = () => {
               fontSize: '15px',
               color: '#1e293b',
               fontWeight: 600,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              display: '-webkit-box',
-              WebkitLineClamp: 2,
-              WebkitBoxOrient: 'vertical',
-              whiteSpace: 'normal',
+              whiteSpace: 'pre-wrap',
+              wordBreak: 'break-word',
               lineHeight: 1.4,
               flex: 1,
             }}
@@ -127,6 +125,7 @@ const SpeechBubble: React.FC = () => {
               borderRadius: '8px',
               cursor: 'pointer',
               flexShrink: 0,
+              alignSelf: 'center',
               transition: 'transform 0.1s ease',
             }}
             onMouseDown={(e) => e.currentTarget.style.transform = 'scale(0.9)'}

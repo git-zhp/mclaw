@@ -269,10 +269,27 @@ const DesktopPet: React.FC = () => {
             if (result.success && result.text) {
               console.log(`[Pet] Voice recognized: "${result.text}"`);
 
-              // 在同一位置显示确认状态（文字+对勾）
+              // 使用独立的外部气泡窗口显示确认状态，避免文字过长挡住宠物
               transition('voice-recognized');
               setVoiceStatus('confirming');
-              setRecognizedText(result.text);
+              
+              const confirmResult = await invokeIpc('pet:showSpeechBubble', result.text) as { confirmed: boolean; text: string };
+              
+              if (confirmResult.confirmed) {
+                console.log(`[Pet] User confirmed via bubble: "${confirmResult.text}"`);
+                setVoiceStatus('success');
+                setRecognizedText(confirmResult.text);
+                pendingMessageRef.current = confirmResult.text;
+                transition('confirm-send');
+                setTimeout(() => {
+                  setRecognizedText(null);
+                  setVoiceStatus('idle');
+                }, 1500);
+              } else {
+                setVoiceStatus('cancelled');
+                transition('voice-cancel');
+                setTimeout(() => setVoiceStatus('idle'), 1500);
+              }
             } else {
               console.error('[Pet] Voice recognition failed:', result.error);
               setVoiceStatus('error');
@@ -374,8 +391,9 @@ const DesktopPet: React.FC = () => {
           return;
         }
 
-        // 如果正在确认中，取消确认
+        // 如果正在确认中，取消确认并关闭气泡窗口
         if (currentState === 'confirming') {
+          invokeIpc('pet:hideSpeechBubble');
           setVoiceStatus('cancelled');
           transition('voice-cancel');
           setTimeout(() => setVoiceStatus('idle'), 1500);
@@ -576,22 +594,6 @@ const DesktopPet: React.FC = () => {
     e.preventDefault();
   }, []);
 
-  // 确认发送
-  const handleConfirmText = useCallback(() => {
-    if (!recognizedText) return;
-
-    console.log(`[Pet] User confirmed: "${recognizedText}"`);
-    setVoiceStatus('success');
-    pendingMessageRef.current = recognizedText;
-    transition('confirm-send');
-
-    // 短暂显示后清除
-    setTimeout(() => {
-      setRecognizedText(null);
-      setVoiceStatus('idle');
-    }, 1500);
-  }, [recognizedText, transition]);
-
   // 互斥渲染指示器 - 一次只显示一个，同一位置
   const renderIndicator = () => {
     // 1. 录音中 - 最高优先级
@@ -610,15 +612,9 @@ const DesktopPet: React.FC = () => {
       return <VoiceRecognitionIndicator status="recognizing" />;
     }
 
-    // 3. 确认中 - 同一位置显示文字+对勾
-    if (voiceStatus === 'confirming' && recognizedText) {
-      return (
-        <VoiceRecognitionIndicator
-          status="confirming"
-          text={recognizedText}
-          onConfirm={handleConfirmText}
-        />
-      );
+    // 3. 确认中 - 由外部独立窗口 (SpeechBubble) 处理，不在此渲染
+    if (voiceStatus === 'confirming') {
+      return null;
     }
 
     // 4. 成功/错误状态（短暂显示）

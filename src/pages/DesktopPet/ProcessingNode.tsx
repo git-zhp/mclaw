@@ -188,7 +188,6 @@ export const StatusMessage: React.FC<{
           WebkitLineClamp: 2,
           WebkitBoxOrient: 'vertical',
           maxWidth: '180px',
-          whiteSpace: 'normal',
           lineHeight: 1.4,
           textAlign: 'left',
         }}
@@ -242,17 +241,12 @@ export const VoiceRecognitionIndicator: React.FC<{
   // 确认状态 - 文字 + 对勾按钮
   if (status === 'confirming' && text) {
     return (
-      <BaseIndicator color="#334155" onClick={(e) => e.stopPropagation()}>
+      <BaseIndicator color="#334155" alignItems="flex-start" onClick={(e) => e.stopPropagation()}>
         <span
           style={{
             color: '#334155',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            display: '-webkit-box',
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: 'vertical',
-            maxWidth: '180px',
-            whiteSpace: 'normal',
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-word',
             lineHeight: 1.4,
             flex: 1,
             textAlign: 'left',
@@ -277,6 +271,7 @@ export const VoiceRecognitionIndicator: React.FC<{
             borderRadius: '8px',
             cursor: 'pointer',
             flexShrink: 0,
+            alignSelf: 'center',
             transition: 'transform 0.1s ease',
           }}
           onMouseDown={(e) => e.currentTarget.style.transform = 'scale(0.9)'}
@@ -299,10 +294,9 @@ export const VoiceRecognitionIndicator: React.FC<{
             overflow: 'hidden',
             textOverflow: 'ellipsis',
             display: '-webkit-box',
-            WebkitLineClamp: 2,
+            WebkitLineClamp: 1,
             WebkitBoxOrient: 'vertical',
             maxWidth: '180px',
-            whiteSpace: 'normal',
             lineHeight: 1.4,
             textAlign: 'left',
           }}
