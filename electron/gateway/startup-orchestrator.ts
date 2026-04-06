@@ -17,7 +17,7 @@ type StartupHooks = {
   assertLifecycle: (phase: string) => void;
   findExistingGateway: (port: number) => Promise<ExistingGatewayInfo | null>;
   connect: (port: number, externalToken?: string) => Promise<void>;
-  onConnectedToExistingGateway: () => void;
+  onConnectedToExistingGateway: (existing: ExistingGatewayInfo) => void;
   waitForPortFree: (port: number) => Promise<void>;
   startProcess: () => Promise<void>;
   waitForReady: (port: number) => Promise<void>;
@@ -45,7 +45,7 @@ export async function runGatewayStartupSequence(hooks: StartupHooks): Promise<vo
         logger.debug(`Found existing Gateway on port ${existing.port}`);
         await hooks.connect(existing.port, existing.externalToken);
         hooks.assertLifecycle('start/connect-existing');
-        hooks.onConnectedToExistingGateway();
+        hooks.onConnectedToExistingGateway(existing);
         return;
       }
 

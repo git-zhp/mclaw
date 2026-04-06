@@ -1061,7 +1061,21 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
     _loadSessionsInFlight = (async () => {
       try {
-        const data = await useGatewayStore.getState().rpc<Record<string, unknown>>('sessions.list', {});
+        let data: Record<string, unknown> | null = null;
+        try {
+          // Check if gateway is actually connected before making RPC call
+          if (useGatewayStore.getState().status.state === 'running') {
+            data = await useGatewayStore.getState().rpc<Record<string, unknown>>('sessions.list', {});
+          }
+        } catch (err) {
+          console.warn('Gateway not connected or sessions.list failed, using empty session list', err);
+          data = { sessions: [] };
+        }
+        
+        if (!data) {
+          data = { sessions: [] };
+        }
+        
         if (data) {
           const rawSessions = Array.isArray(data.sessions) ? data.sessions : [];
           const sessions: ChatSession[] = rawSessions.map((s: Record<string, unknown>) => ({
@@ -1502,10 +1516,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
       };
 
       try {
-        const data = await useGatewayStore.getState().rpc<Record<string, unknown>>(
-          'chat.history',
-          { sessionKey: currentSessionKey, limit: 200 },
-        );
+        let data: Record<string, unknown> | null = null;
+        try {
+          if (useGatewayStore.getState().status.state === 'running') {
+            data = await useGatewayStore.getState().rpc<Record<string, unknown>>(
+              'chat.history',
+              { sessionKey: currentSessionKey, limit: 200 },
+            );
+          }
+        } catch (err) {
+          console.warn('Gateway not connected or chat.history failed, using empty history', err);
+        }
+        
         if (data) {
           let rawMessages = Array.isArray(data.messages) ? data.messages as RawMessage[] : [];
           const thinkingLevel = data.thinkingLevel ? String(data.thinkingLevel) : null;

@@ -18,12 +18,15 @@ import {
   FileCode,
   Globe,
   Copy,
+  Download,
+  Upload,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 import { Badge } from '@/components/ui/badge';
-import { Sheet, SheetContent } from '@/components/ui/sheet';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { VisuallyHidden } from '@radix-ui/react-visually-hidden';
 import { useSkillsStore } from '@/stores/skills';
 import { useGatewayStore } from '@/stores/gateway';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
@@ -95,7 +98,7 @@ function SkillDetailDialog({ skill, isOpen, onClose, onToggle, onUninstall, onOp
 
   const handleOpenClawhub = async () => {
     if (!skill?.slug) return;
-    await invokeIpc('shell:openExternal', `https://clawhub.ai/s/${skill.slug}`);
+    await invokeIpc('shell:openExternal', `https://skillhub.tencent.com/s/${skill.slug}`);
   };
 
   const handleOpenEditor = async () => {
@@ -188,6 +191,9 @@ function SkillDetailDialog({ skill, isOpen, onClose, onToggle, onUninstall, onOp
         className="w-full sm:max-w-[450px] p-0 flex flex-col border-l border-black/10 dark:border-white/10 bg-card dark:bg-card shadow-[0_0_40px_rgba(0,0,0,0.2)]"
         side="right"
       >
+        <VisuallyHidden>
+          <SheetTitle>{skill.name}</SheetTitle>
+        </VisuallyHidden>
         {/* Scrollable Content */}
         <div className="flex-1 overflow-y-auto px-8 py-10">
           <div className="flex flex-col items-center mb-8">
@@ -251,6 +257,29 @@ function SkillDetailDialog({ skill, isOpen, onClose, onToggle, onUninstall, onOp
                   title={t('detail.openActualFolder')}
                 >
                   <FolderOpen className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-[38px] w-[38px] border-black/10 dark:border-white/10"
+                  disabled={!skill.baseDir || skill.isBundled}
+                  onClick={async () => {
+                    if (!skill.id) return;
+                    try {
+                      // Pass both the unique id/slug and the baseDir fallback for better resolution
+                      const res = await invokeIpc('clawhub:exportSkill', skill.id, skill.slug, skill.baseDir);
+                      if (res.success) {
+                        toast.success(t('toast.exported'));
+                      } else if (res.error !== 'Canceled') {
+                        toast.error(t('toast.exportFailed') + ': ' + res.error);
+                      }
+                    } catch (e) {
+                      toast.error(String(e));
+                    }
+                  }}
+                  title={t('detail.export')}
+                >
+                  <Download className="h-3.5 w-3.5" />
                 </Button>
               </div>
             </div>
@@ -340,7 +369,7 @@ function SkillDetailDialog({ skill, isOpen, onClose, onToggle, onUninstall, onOp
               <div className="flex gap-2 justify-center pt-8">
                 <Button variant="outline" size="sm" className="h-[28px] text-[11px] font-medium px-3 gap-1.5 rounded-full border-black/10 dark:border-white/10 bg-transparent hover:bg-black/5 dark:hover:bg-white/5 shadow-none text-foreground/70" onClick={handleOpenClawhub}>
                   <Globe className="h-[12px] w-[12px]" />
-                  ClawHub
+                  Skillhub
                 </Button>
                 <Button variant="outline" size="sm" className="h-[28px] text-[11px] font-medium px-3 gap-1.5 rounded-full border-black/10 dark:border-white/10 bg-transparent hover:bg-black/5 dark:hover:bg-white/5 shadow-none text-foreground/70" onClick={handleOpenEditor}>
                   <FileCode className="h-[12px] w-[12px]" />
@@ -582,8 +611,10 @@ export function Skills() {
       await enableSkill(slug);
       toast.success(t('toast.installed'));
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : String(err);
-      if (['installTimeoutError', 'installRateLimitError'].includes(errorMessage)) {
+      let errorMessage = err instanceof Error ? err.message : String(err);
+      
+      // If we got the i18n key back, translate it
+      if (['unknownError', 'installTimeoutError', 'installRateLimitError'].includes(errorMessage)) {
         toast.error(t(`toast.${errorMessage}`, { path: skillsDirPath }), { duration: 10000 });
       } else {
         toast.error(t('toast.failedInstall') + ': ' + errorMessage);
@@ -710,12 +741,34 @@ export function Skills() {
             <Button
               variant="outline"
               size="sm"
+              onClick={async () => {
+                try {
+                  const res = await invokeIpc('clawhub:importSkill');
+                  if (res.success) {
+                    toast.success(t('toast.imported'));
+                    fetchSkills();
+                  } else if (res.error !== 'Canceled') {
+                    toast.error(t('toast.importFailed') + ': ' + res.error);
+                  }
+                } catch (e) {
+                  toast.error(String(e));
+                }
+              }}
+              className="h-8 text-[13px] font-medium rounded-md px-3 border-black/10 dark:border-white/10 bg-transparent hover:bg-black/5 dark:hover:bg-white/5 shadow-none"
+            >
+              <Upload className="h-3.5 w-3.5 mr-1.5" />
+              {t('actions.importSkill')}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               onClick={() => {
                 setInstallQuery('');
                 setInstallSheetOpen(true);
               }}
               className="h-8 text-[13px] font-medium rounded-md px-3 border-black/10 dark:border-white/10 bg-transparent hover:bg-black/5 dark:hover:bg-white/5 shadow-none"
             >
+              <Plus className="h-3.5 w-3.5 mr-1.5" />
               {t('actions.installSkill')}
             </Button>
             <Button
@@ -812,6 +865,9 @@ export function Skills() {
           className="w-full sm:max-w-[560px] p-0 flex flex-col border-l border-black/10 dark:border-white/10 bg-card dark:bg-card shadow-[0_0_40px_rgba(0,0,0,0.2)]"
           side="right"
         >
+          <VisuallyHidden>
+            <SheetTitle>{t('marketplace.installDialogTitle')}</SheetTitle>
+          </VisuallyHidden>
           <div className="px-7 py-6 border-b border-black/10 dark:border-white/10">
             <h2 className="text-[24px] font-serif text-foreground font-normal tracking-tight">{t('marketplace.installDialogTitle')}</h2>
             <p className="mt-1 text-[13px] text-foreground/70">{t('marketplace.installDialogSubtitle')}</p>
@@ -837,10 +893,10 @@ export function Skills() {
               <div className="flex items-center gap-2">
                 <Button
                   variant="outline"
-                  onClick={() => invokeIpc('shell:openExternal', 'https://clawhub.ai/')}
+                  onClick={() => invokeIpc('shell:openExternal', 'https://skillhub.tencent.com/')}
                   className="h-10 rounded-xl border-black/10 dark:border-white/10 bg-transparent text-muted-foreground hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
                 >
-                  {t('marketplace.sourceLabel')}: ClawHub
+                  {t('marketplace.sourceLabel')}: Skillhub
                 </Button>
               </div>
             </div>
@@ -876,7 +932,7 @@ export function Skills() {
                     <div
                       key={skill.slug}
                       className="group flex flex-row items-center justify-between py-3.5 px-3 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer border-b border-black/5 dark:border-white/5 last:border-0"
-                      onClick={() => invokeIpc('shell:openExternal', `https://clawhub.ai/s/${skill.slug}`)}
+                      onClick={() => invokeIpc('shell:openExternal', `https://skillhub.tencent.com/s/${skill.slug}`)}
                     >
                       <div className="flex items-start gap-4 flex-1 overflow-hidden pr-4">
                         <div className="h-10 w-10 shrink-0 flex items-center justify-center text-xl bg-black/5 dark:bg-white/5 border border-black/5 dark:border-white/10 rounded-xl overflow-hidden">
@@ -894,8 +950,8 @@ export function Skills() {
                           </p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-4 shrink-0" onClick={e => e.stopPropagation()}>
-                        {skill.downloads !== undefined && skill.downloads > 0 && (
+                      <div className="flex items-center gap-4 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        {skill.downloads !== undefined && (
                           <span className="text-[12px] text-muted-foreground/70 flex items-center gap-1">
                             <span>↓</span>
                             {skill.downloads >= 1000 ? `${(skill.downloads / 1000).toFixed(1)}k` : skill.downloads}

@@ -63,7 +63,7 @@ AI エージェントとコミュニケーションできるモダンなチャ�
 - 検索：`find-skills`、`tavily-search`、`brave-web-search`
 - 自己改善：`self-improving-agent`
 
-**ClawHub 統合**：[ClawHub](https://clawhub.ai) と統合し、スキルの発見とインストールを高速化。
+**Skillhub 統合**：[Skillhub](https://skillhub.tencent.com/) と統合し、スキルの発見とインストールを高速化。
 
 ### ⏰ Cron 自動化
 AI タスクを自動的に実行するようスケジュール設定。トリガーを定義し、間隔を設定することで、24時間体制で AI エージェントを稼働させる。

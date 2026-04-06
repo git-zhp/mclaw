@@ -1949,6 +1949,57 @@ function registerClawHubHandlers(clawHubService: ClawHubService): void {
     }
   });
 
+  // Export skill
+  ipcMain.handle('clawhub:exportSkill', async (e, skillId: string, fallbackSlug?: string, preferredBaseDir?: string) => {
+    try {
+      const window = BrowserWindow.fromWebContents(e.sender);
+      const displaySlug = fallbackSlug || skillId || 'skill';
+      const { canceled, filePath } = await dialog.showSaveDialog(window!, {
+        title: 'Export Skill',
+        defaultPath: `${displaySlug}.zip`,
+        filters: [{ name: 'Zip Archive', extensions: ['zip'] }]
+      });
+
+      if (canceled || !filePath) return { success: false, error: 'Canceled' };
+
+      await clawHubService.exportSkill(skillId, filePath, fallbackSlug, preferredBaseDir);
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  });
+
+  // Import skill
+  ipcMain.handle('clawhub:importSkill', async (e) => {
+    try {
+      const window = BrowserWindow.fromWebContents(e.sender);
+      const { canceled, filePaths } = await dialog.showOpenDialog(window!, {
+        title: 'Import Skill',
+        properties: ['openFile'],
+        filters: [{ name: 'Zip Archive', extensions: ['zip'] }]
+      });
+
+      if (canceled || filePaths.length === 0) return { success: false, error: 'Canceled' };
+
+      await clawHubService.importSkill(filePaths[0]);
+      
+      // Reload gateway
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const { gatewayManager } = require('../main/index');
+        if (gatewayManager && gatewayManager.getStatus().state !== 'stopped') {
+          gatewayManager.debouncedReload(1000);
+        }
+      } catch (err) {
+        logger.warn('Failed to schedule gateway reload after import', err);
+      }
+
+      return { success: true };
+    } catch (error) {
+      return { success: false, error: String(error) };
+    }
+  });
+
   // List installed skills
   ipcMain.handle('clawhub:list', async () => {
     try {

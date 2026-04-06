@@ -17,9 +17,10 @@
     "searchMarketplace": "マーケットプレイスを検索...",
     "searchButton": "検索",
     "actions": {
-        "enableVisible": "表示中を一括有効化",
-        "disableVisible": "表示中を一括無効化",
-        "installSkill": "スキルをインストール"
+        "enableVisible": "表示中の項目を有効化",
+        "disableVisible": "表示中の項目を無効化",
+        "installSkill": "スキルをインストール",
+        "importSkill": "スキルをインポート"
     },
     "noSkills": "スキルが見つかりません",
     "noSkillsSearch": "別の検索語をお試しください",
@@ -55,7 +56,8 @@
         "configurable": "設定可能",
         "uninstall": "アンインストール",
         "enable": "有効化",
-        "disable": "無効化"
+        "disable": "無効化",
+        "export": "スキルをエクスポート"
     },
     "source": {
         "badge": {
@@ -78,15 +80,19 @@
         "failedSave": "設定の保存に失敗しました",
         "failedOpenFolder": "スキルフォルダを開けませんでした",
         "failedInstall": "インストールに失敗しました",
+        "imported": "スキルをインポートしました",
+        "importFailed": "スキルのインポートに失敗しました",
+        "exported": "スキルをエクスポートしました",
+        "exportFailed": "スキルのエクスポートに失敗しました",
         "failedUninstall": "アンインストールに失敗しました",
         "failedFolderNotFound": "スキルフォルダがまだ存在しません。先にスキルをインストールしてください。",
         "copiedPath": "パスをコピーしました",
         "failedCopyPath": "パスのコピーに失敗しました",
         "failedOpenActualFolder": "スキルの実際のフォルダを開けませんでした",
-        "searchTimeoutError": "検索がタイムアウトしました。ClawHubで検索してZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
-        "installTimeoutError": "インストールがタイムアウトしました。ClawHubでZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
-        "searchRateLimitError": "検索リクエストの制限を超過しました。ClawHubで検索してZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
-        "installRateLimitError": "インストールリクエストの制限を超過しました。ClawHubからZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
+        "searchTimeoutError": "検索がタイムアウトしました。Skillhubで検索してZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
+        "installTimeoutError": "インストールがタイムアウトしました。SkillhubでZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
+        "searchRateLimitError": "検索リクエストの制限を超過しました。Skillhubで検索してZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
+        "installRateLimitError": "インストールリクエストの制限を超過しました。SkillhubからZIPをダウンロードし、\"{{path}}\" に展開することも可能です",
         "unknownError": "リクエストに失敗しました。ネットワークを確認して、しばらくしてから再試行してください。",
         "fetchTimeoutError": "スキルリストの取得がタイムアウトしました。ネットワークを確認してください。",
         "fetchRateLimitError": "スキルリスト取得のリクエスト制限を超過しました。後でお試しください。",
@@ -103,15 +109,15 @@
         "installDialogTitle": "スキルをインストール",
         "installDialogSubtitle": "初期表示は Explore、キーワード入力時は検索します。",
         "sourceLabel": "ソース",
-        "sourceClawHub": "ClawHub",
+        "sourceClawHub": "Skillhub",
         "installCli": "CLIをインストール",
         "installingCli": "CLIをインストール中...",
         "cliNotInstalled": "CLIがインストールされていません。クリックしてインストール",
-        "securityNote": "インストール前にスキルカードをクリックして、ClawHubでドキュメントとセキュリティ情報を確認してください。",
-        "manualInstallHint": "ネットワークに問題がありますか？いつでもClawHubからスキルのZIPをダウンロードし、手動で \"{{path}}\" に展開してインストールできます。",
-        "searching": "ClawHubを検索中...",
+        "securityNote": "インストール前にスキルカードをクリックして、Skillhubでドキュメントとセキュリティ情報を確認してください。",
+        "manualInstallHint": "ネットワークに問題がありますか？いつでもSkillhubからスキルのZIPをダウンロードし、手動で \"{{path}}\" に展開してインストールできます。",
+        "searching": "Skillhubを検索中...",
         "noResults": "検索に一致するスキルが見つかりません。",
         "emptyPrompt": "新しいスキルを検索して機能を拡張しましょう。",
-        "searchError": "ClawHub検索に失敗しました。接続を確認してください。"
+        "searchError": "Skillhub検索に失敗しました。接続を確認してください。"
     }
 }

@@ -81,6 +81,13 @@ const UNIFIED_CHANNELS = new Set<string>([
   'cron:toggle',
   'cron:trigger',
   'usage:recentTokenHistory',
+  'clawhub:list',
+  'clawhub:install',
+  'clawhub:uninstall',
+  'clawhub:search',
+  'clawhub:openSkillReadme',
+  'clawhub:exportSkill',
+  'clawhub:importSkill',
 ]);
 
 const customInvokers = new Map<Exclude<TransportKind, 'ipc'>, TransportInvoker>();

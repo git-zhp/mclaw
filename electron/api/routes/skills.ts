@@ -50,7 +50,7 @@ export async function handleSkillRoutes(
       await ctx.clawHubService.install(body);
       sendJson(res, 200, { success: true });
     } catch (error) {
-      sendJson(res, 500, { success: false, error: String(error) });
+      sendJson(res, 500, { success: false, error: error instanceof Error ? error.message : String(error) });
     }
     return true;
   }

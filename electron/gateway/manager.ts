@@ -248,7 +248,7 @@ export class GatewayManager extends EventEmitter {
         connect: async (port, externalToken) => {
           await this.connect(port, externalToken);
         },
-        onConnectedToExistingGateway: () => {
+        onConnectedToExistingGateway: (existing) => {
 
           // If the existing gateway is actually our own spawned UtilityProcess
           // (e.g. after a self-restart code=1012), keep ownership so that
@@ -256,7 +256,8 @@ export class GatewayManager extends EventEmitter {
           const isOwnProcess = this.process?.pid != null && this.ownsProcess;
           if (!isOwnProcess) {
             this.ownsProcess = false;
-            this.setStatus({ pid: undefined });
+            // Update pid if we found an existing process
+            this.setStatus({ pid: existing?.pids?.[0] });
           }
 
           this.startHealthCheck();
@@ -364,6 +365,31 @@ export class GatewayManager extends EventEmitter {
 
       if (this.process === child) {
         this.process = null;
+      }
+    } else if (this.status.port) {
+      // Even if we don't "own" the process (e.g. attached to an existing one),
+      // we should still try to kill it by port to ensure a clean slate,
+      // especially when restarting to fix port conflicts.
+      try {
+        const existing = await findExistingGatewayProcess({ port: this.status.port });
+        if (existing && existing.pids && existing.pids.length > 0) {
+          logger.info(`Force killing orphaned Gateway processes on port ${this.status.port}: ${existing.pids.join(', ')}`);
+          for (const pid of existing.pids) {
+            try {
+              if (process.platform === 'win32') {
+                const { exec } = await import('child_process');
+                const { promisify } = await import('util');
+                await promisify(exec)(`taskkill /F /PID ${pid} /T`);
+              } else {
+                process.kill(pid, 'SIGKILL');
+              }
+            } catch (killErr) {
+              logger.debug(`Failed to kill orphaned pid ${pid}:`, killErr);
+            }
+          }
+        }
+      } catch (err) {
+        logger.debug('Failed to check/kill orphaned processes during stop:', err);
       }
     }
     this.ownsProcess = false;
@@ -869,7 +895,13 @@ export class GatewayManager extends EventEmitter {
           // restart (e.g. config reload).  The UtilityProcess stays alive, so
           // `onExit` will never fire — we MUST reconnect from the WS close path.
           if (process.platform !== 'win32' || closeCode === 1012) {
-            this.scheduleReconnect();
+            // Also skip reconnect if the restart controller has a pending restart 
+            // to avoid racing a disconnect-reconnect against a scheduled full restart
+            if (!this.restartController.isRestartDeferred({ state: this.status.state, startLock: this.startLock })) {
+              this.scheduleReconnect();
+            } else {
+              logger.debug('Skipping reconnect from WS close because a restart is pending');
+            }
           }
         }
       },
@@ -976,6 +1008,17 @@ export class GatewayManager extends EventEmitter {
    * Schedule reconnection attempt with exponential backoff
    */
   private scheduleReconnect(): void {
+    if (!this.shouldReconnect) {
+      logger.debug('Gateway reconnect skipped (auto-reconnect disabled)');
+      return;
+    }
+
+    // Prevent reconnect if a manual restart or reload is already pending.
+    if (this.restartController.isRestartDeferred({ state: this.status.state, startLock: this.startLock })) {
+      logger.debug('Gateway reconnect skipped because a restart is pending');
+      return;
+    }
+
     const decision = getReconnectScheduleDecision({
       shouldReconnect: this.shouldReconnect,
       hasReconnectTimer: this.reconnectTimer !== null,

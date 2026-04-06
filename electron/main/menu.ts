@@ -53,7 +53,7 @@ export function createMenu(): void {
           },
         },
         { type: 'separator' },
-        isMac ? { role: 'close' } : { role: 'quit' },
+        isMac ? { role: 'close' as const } : { role: 'quit' as const },
       ],
     },
     
@@ -61,12 +61,12 @@ export function createMenu(): void {
     {
       label: 'Edit',
       submenu: [
-        { role: 'undo' },
-        { role: 'redo' },
+        { role: 'undo' as const },
+        { role: 'redo' as const },
         { type: 'separator' },
-        { role: 'cut' },
-        { role: 'copy' },
-        { role: 'paste' },
+        { role: 'cut' as const },
+        { role: 'copy' as const },
+        { role: 'paste' as const },
         ...(isMac
           ? [
               { role: 'pasteAndMatchStyle' as const },
@@ -85,15 +85,15 @@ export function createMenu(): void {
     {
       label: 'View',
       submenu: [
-        { role: 'reload' },
-        { role: 'forceReload' },
-        { role: 'toggleDevTools' },
+        { role: 'reload' as const },
+        { role: 'forceReload' as const },
+        { role: 'toggleDevTools' as const },
         { type: 'separator' },
-        { role: 'resetZoom' },
-        { role: 'zoomIn' },
-        { role: 'zoomOut' },
+        { role: 'resetZoom' as const },
+        { role: 'zoomIn' as const },
+        { role: 'zoomOut' as const },
         { type: 'separator' },
-        { role: 'togglefullscreen' },
+        { role: 'togglefullscreen' as const },
       ],
     },
     
@@ -156,8 +156,8 @@ export function createMenu(): void {
     {
       label: 'Window',
       submenu: [
-        { role: 'minimize' },
-        { role: 'zoom' },
+        { role: 'minimize' as const },
+        { role: 'zoom' as const },
         ...(isMac
           ? [
               { type: 'separator' as const },
@@ -171,7 +171,7 @@ export function createMenu(): void {
     
     // Help menu
     {
-      role: 'help',
+      role: 'help' as const,
       submenu: [
         {
           label: 'Documentation',

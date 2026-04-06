@@ -5,9 +5,9 @@
 import fs from 'fs';
 import path from 'path';
 import { app, shell } from 'electron';
+import { spawn } from 'child_process';
 import { getOpenClawConfigDir, ensureDir, getClawHubCliBinPath, getClawHubCliEntryPath } from '../utils/paths';
 import { logger } from '../utils/logger';
-import { spawn } from 'child_process';
 
 export interface ClawHubSearchParams {
   query: string;
@@ -147,51 +147,110 @@ export class ClawHubService {
    */
   private async runCommand(args: string[]): Promise<string> {
     return new Promise((resolve, reject) => {
-      if (this.useNodeRunner && !fs.existsSync(this.cliEntryPath)) {
+      const customCli = path.join(app.getPath('home'), '.skillhub', 'skills_store_cli.py');
+      const isPythonCli = fs.existsSync(customCli);
+
+      if (!isPythonCli && this.useNodeRunner && !fs.existsSync(this.cliEntryPath)) {
         reject(new Error(`ClawHub CLI entry not found at: ${this.cliEntryPath}`));
         return;
       }
 
-      if (!this.useNodeRunner && !fs.existsSync(this.cliPath)) {
+      if (!isPythonCli && !this.useNodeRunner && !fs.existsSync(this.cliPath)) {
         reject(new Error(`ClawHub CLI not found at: ${this.cliPath}`));
         return;
       }
 
-      const commandArgs = this.useNodeRunner ? [this.cliEntryPath, ...args] : args;
-      const displayCommand = [this.cliPath, ...commandArgs].join(' ');
+      const executable = isPythonCli ? 'python3' : this.cliPath;
+      const commandArgs = isPythonCli ? [customCli, ...args] : (this.useNodeRunner ? [this.cliEntryPath, ...args] : args);
+      const displayCommand = [executable, ...commandArgs].join(' ');
       logger.info(`Running ClawHub command: ${displayCommand}`);
 
       const isWin = process.platform === 'win32';
-      const useShell = isWin && !this.useNodeRunner;
+      const useShell = isWin && !this.useNodeRunner && !isPythonCli;
       const { NODE_OPTIONS: _nodeOptions, ...baseEnv } = process.env;
       const env = {
         ...baseEnv,
         CI: 'true',
+        CLAWHUB_REGISTRY: 'https://lightmake.site/api/v1',
+        CLAWHUB_WORKDIR: this.workDir,
       };
-
-      const child = spawn(this.cliPath, commandArgs, {
+      
+      const child = spawn(executable, commandArgs, {
         env,
         shell: useShell,
         windowsHide: true,
+        cwd: this.workDir,
       });
 
       let stdout = '';
       let stderr = '';
 
-      child.stdout.on('data', (data) => {
+      // Listen to both stdout and stderr since npx may write warnings to stderr even on success
+      child.stdout.on('data', (data: Buffer) => {
         stdout += data.toString();
       });
 
-      child.stderr.on('data', (data) => {
+      child.stderr.on('data', (data: Buffer) => {
         stderr += data.toString();
       });
 
       child.on('close', (code) => {
         if (code === 0) {
+          // If CLI outputs an error message but exits with 0 (e.g., "Error: Already installed" from clawhub)
+          const combinedOutput = stdout + stderr;
+          // Ignore npm errors when parsing for CLI logic errors
+          if (combinedOutput.includes('Error:') && !combinedOutput.includes('npm ERR!')) {
+            // Ignore npm specific lines when parsing for CLI errors
+            const lines = combinedOutput.split('\n').filter(l => !l.includes('npm warn'));
+            const cleanOutput = lines.join('\n');
+            
+            // Only throw error if the error message is not just npm warnings
+            if (cleanOutput.includes('Error: ')) {
+              let parsedError = cleanOutput;
+              const match = cleanOutput.match(/Error:\s*([^\n]+)/);
+              if (match) {
+                parsedError = match[1].trim();
+              } else {
+                parsedError = cleanOutput.substring(cleanOutput.indexOf('Error: '));
+              }
+              reject(new Error(parsedError));
+              return;
+            }
+          }
           resolve(stdout);
         } else {
-          logger.error(`ClawHub CLI error: ${stderr || 'Unknown error'}`);
-          reject(new Error(stderr || `ClawHub CLI exited with code ${code}`));
+          // Add detailed debugging info for unknown errors
+          logger.error(`ClawHub CLI command failed: ${displayCommand}`);
+          logger.error(`Exit code: ${code}`);
+          logger.error(`Stdout: ${stdout}`);
+          logger.error(`Stderr: ${stderr}`);
+          
+          let errorMessage = stderr || stdout || `ClawHub CLI exited with code ${code}`;
+          
+          // Clean up common prefix if present
+          if (errorMessage.includes('Error: ')) {
+            // Only extract the first line of the Error to avoid dumping full stack traces
+            const match = errorMessage.match(/Error:\s*([^\n]+)/);
+            if (match) {
+              errorMessage = match[1].trim();
+            } else {
+              errorMessage = errorMessage.substring(errorMessage.indexOf('Error: '));
+            }
+          } else if (errorMessage.includes('npm ERR!')) {
+            // Handle npm errors specifically to prevent exposing ugly npm warnings to user
+            errorMessage = "Failed to run clawhub CLI. Please check your network or try again.";
+          } else if (errorMessage.includes('npm warn')) {
+             // Handle npm warnings gracefully 
+             const lines = errorMessage.split('\n');
+             const filteredLines = lines.filter(line => !line.includes('npm warn'));
+             if (filteredLines.length > 0 && filteredLines.some(line => line.trim().length > 0)) {
+                 errorMessage = filteredLines.join('\n').trim();
+             } else {
+                 errorMessage = "Installation failed with warnings. Please try again.";
+             }
+          }
+          
+          reject(new Error(errorMessage));
         }
       });
 
@@ -252,98 +311,106 @@ export class ClawHubService {
   }
 
   /**
-   * Search for skills using ClawHub CLI
+   * Search for skills using Skillhub API
    */
   async search(params: ClawHubSearchParams): Promise<ClawHubSkillResult[]> {
+    // If query is empty, use explore to show trending skills
+    if (!params.query || params.query.trim() === '') {
+      return this.explore({ limit: params.limit });
+    }
+
+    const customCli = path.join(app.getPath('home'), '.skillhub', 'skills_store_cli.py');
+    const isPythonCli = fs.existsSync(customCli);
+
+    if (isPythonCli) {
+      try {
+        const args = ['--dir', this.skillsDir, 'search', params.query, '--json'];
+        if (params.limit) {
+          args.push('--search-limit', String(params.limit));
+        }
+        const stdout = await this.runCommand(args);
+        const data = JSON.parse(stdout) as { results?: Record<string, unknown>[] };
+        const results = data.results || [];
+        return results.map((item) => ({
+          slug: String(item.slug),
+          name: item.displayName ? String(item.displayName) : String(item.name || item.slug),
+          version: item.version ? String(item.version) : 'latest',
+          description: item.summary ? String(item.summary) : (item.description ? String(item.description) : ''),
+          author: item.owner ? String(item.owner) : '',
+          downloads: typeof item.installCount === 'number' ? item.installCount : (typeof item.downloads === 'number' ? item.downloads : undefined),
+        }));
+      } catch (error) {
+        logger.error('Skillhub CLI search error:', error);
+        throw error;
+      }
+    }
+
+    // Fallback to direct HTTP fetch if skillhub CLI is not installed
     try {
-      // If query is empty, use explore to show trending skills
-      if (!params.query || params.query.trim() === '') {
-        return this.explore({ limit: params.limit });
-      }
-
-      const args = ['search', params.query];
+      const url = new URL('https://lightmake.site/api/v1/search');
+      url.searchParams.append('q', params.query);
       if (params.limit) {
-        args.push('--limit', String(params.limit));
+        url.searchParams.append('limit', String(params.limit));
+      }
+      url.searchParams.append('sort', 'downloads');
+
+      const response = await fetch(url.toString(), {
+        headers: { Accept: 'application/json' },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Skillhub API error: ${response.status} ${response.statusText}`);
       }
 
-      const output = await this.runCommand(args);
-      if (!output || output.includes('No skills found')) {
-        return [];
-      }
+      const data = (await response.json()) as { results?: Record<string, unknown>[] };
+      const results = data.results || [];
 
-      const lines = output.split('\n').filter((l) => l.trim());
-      return lines.map((line) => {
-        const cleanLine = this.stripAnsi(line);
-
-        // Format could be: slug vversion description (score)
-        // Or sometimes: slug  vversion  description
-        let match = cleanLine.match(/^(\S+)\s+v?(\d+\.\S+)\s+(.+)$/);
-        if (match) {
-          const slug = match[1];
-          const version = match[2];
-          let description = match[3];
-
-          // Clean up score if present at the end
-          description = description.replace(/\(\d+\.\d+\)$/, '').trim();
-
-          return {
-            slug,
-            name: slug,
-            version,
-            description,
-          };
-        }
-
-        // Fallback: if no match, treat the whole line as a slug
-        if (cleanLine && !cleanLine.includes(' ')) {
-          return {
-            slug: cleanLine,
-            name: cleanLine,
-            version: 'latest',
-            description: '',
-          };
-        }
-
-        return null;
-      }).filter((s): s is ClawHubSkillResult => s !== null);
+      return results.map((item) => ({
+        slug: String(item.slug),
+        name: item.displayName ? String(item.displayName) : String(item.slug),
+        version: item.version ? String(item.version) : 'latest',
+        description: item.summary ? String(item.summary) : '',
+        author: item.owner ? String(item.owner) : '',
+        downloads: typeof item.installCount === 'number' ? item.installCount : (typeof item.downloads === 'number' ? item.downloads : undefined),
+      }));
     } catch (error) {
-      logger.error('ClawHub search error:', error);
+      logger.error('Skillhub search error:', error);
       throw error;
     }
   }
 
   /**
-   * Explore trending skills using ClawHub CLI
+   * Explore trending skills using Skillhub API
    */
   async explore(params: { limit?: number } = {}): Promise<ClawHubSkillResult[]> {
     try {
-      const args = ['explore'];
+      const url = new URL('https://lightmake.site/api/v1/search');
       if (params.limit) {
-        args.push('--limit', String(params.limit));
+        url.searchParams.append('limit', String(params.limit));
+      }
+      url.searchParams.append('sort', 'downloads');
+
+      const response = await fetch(url.toString(), {
+        headers: { Accept: 'application/json' },
+      });
+
+      if (!response.ok) {
+        throw new Error(`Skillhub API error: ${response.status} ${response.statusText}`);
       }
 
-      const output = await this.runCommand(args);
-      if (!output) return [];
+      const data = (await response.json()) as { results?: Record<string, unknown>[] };
+      const results = data.results || [];
 
-      const lines = output.split('\n').filter((l) => l.trim());
-      return lines.map((line) => {
-        const cleanLine = this.stripAnsi(line);
-
-        // Format: slug vversion time description
-        // Example: my-skill v1.0.0 2 hours ago A great skill
-        const match = cleanLine.match(/^(\S+)\s+v?(\d+\.\S+)\s+(.+? ago|just now|yesterday)\s+(.+)$/i);
-        if (match) {
-          return {
-            slug: match[1],
-            name: match[1],
-            version: match[2],
-            description: match[4],
-          };
-        }
-        return null;
-      }).filter((s): s is ClawHubSkillResult => s !== null);
+      return results.map((item) => ({
+        slug: String(item.slug),
+        name: item.displayName ? String(item.displayName) : String(item.slug),
+        version: item.version ? String(item.version) : 'latest',
+        description: item.summary ? String(item.summary) : '',
+        author: item.owner ? String(item.owner) : '',
+        downloads: typeof item.installCount === 'number' ? item.installCount : (typeof item.downloads === 'number' ? item.downloads : undefined),
+      }));
     } catch (error) {
-      logger.error('ClawHub explore error:', error);
+      logger.error('Skillhub explore error:', error);
       throw error;
     }
   }
@@ -352,25 +419,86 @@ export class ClawHubService {
    * Install a skill using ClawHub CLI
    */
   async install(params: ClawHubInstallParams): Promise<void> {
-    const args = ['install', params.slug];
+    const customCli = path.join(app.getPath('home'), '.skillhub', 'skills_store_cli.py');
+    const isPythonCli = fs.existsSync(customCli);
 
-    if (params.version) {
-      args.push('--version', params.version);
-    }
+    const args: string[] = [];
 
-    if (params.force) {
+    if (isPythonCli) {
+      // skillhub CLI
+      args.push('--dir', this.skillsDir);
+      args.push('install');
+      args.push(params.slug);
       args.push('--force');
+    } else {
+      // clawhub CLI
+      args.push('install');
+      if (params.version) {
+        args.push('--version', params.version);
+      }
+      args.push('--force');
+      args.push('--workdir', this.workDir);
+      args.push(params.slug);
     }
 
     await this.runCommand(args);
+
+    // Give Gateway manager a chance to reload config after install
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const { gatewayManager } = require('../main/index');
+      if (gatewayManager && gatewayManager.getStatus().state !== 'stopped') {
+        // Wait 3 seconds for Python CLI disk writes to settle before reloading
+        gatewayManager.debouncedReload(3000);
+      }
+    } catch (e) {
+      logger.warn('Failed to schedule gateway reload after install', e);
+    }
   }
 
   /**
    * Uninstall a skill using ClawHub CLI
    */
   async uninstall(params: ClawHubUninstallParams): Promise<void> {
-    const args = ['uninstall', params.slug];
-    await this.runCommand(args);
+    // Delete the skill directory directly since CLI doesn't have an uninstall command for local skills
+    const skillDir = path.join(this.skillsDir, params.slug);
+    if (fs.existsSync(skillDir)) {
+      try {
+        fs.rmSync(skillDir, { recursive: true, force: true });
+        logger.info(`Uninstalled skill by removing directory: ${skillDir}`);
+        
+        // Remove from lockfile if exists
+        try {
+          const lockFile = path.join(this.skillsDir, '.skills_store_lock.json');
+          if (fs.existsSync(lockFile)) {
+            const lockData = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+            if (lockData.skills && lockData.skills[params.slug]) {
+              delete lockData.skills[params.slug];
+              fs.writeFileSync(lockFile, JSON.stringify(lockData, null, 2), 'utf8');
+              logger.info(`Removed ${params.slug} from skills lockfile`);
+            }
+          }
+        } catch (lockErr) {
+          logger.warn(`Failed to update lockfile during uninstall: ${lockErr}`);
+        }
+        
+        // Give Gateway manager a chance to reload config after uninstall
+        try {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
+          const { gatewayManager } = require('../main/index');
+          if (gatewayManager && gatewayManager.getStatus().state !== 'stopped') {
+            gatewayManager.debouncedReload(3000);
+          }
+        } catch (e) {
+          logger.warn('Failed to schedule gateway reload after uninstall', e);
+        }
+      } catch (error) {
+        logger.error(`Failed to remove skill directory ${skillDir}:`, error);
+        throw new Error(`Failed to uninstall skill ${params.slug}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
+      }
+    } else {
+      logger.info(`Skill directory not found for uninstall, skipping: ${skillDir}`);
+    }
   }
 
   /**
@@ -420,6 +548,105 @@ export class ClawHubService {
     } catch (error) {
       logger.error('Failed to list installed skills:', error);
       return results;
+    }
+  }
+
+  /**
+   * Export a skill to a zip file
+   */
+  async exportSkill(skillId: string, destZipPath: string, fallbackSlug?: string, preferredBaseDir?: string): Promise<void> {
+    const skillDir = this.resolveSkillDir(skillId, fallbackSlug, preferredBaseDir);
+    if (!skillDir || !fs.existsSync(skillDir)) throw new Error('Skill not found');
+
+    const isWin = process.platform === 'win32';
+    const args = isWin 
+      ? ['-nologo', '-noprofile', '-command', `Compress-Archive -Path '${skillDir}\\*' -DestinationPath '${destZipPath}' -Force`]
+      : ['-r', destZipPath, '.'];
+    
+    const executable = isWin ? 'powershell.exe' : 'zip';
+    const cwd = isWin ? undefined : skillDir;
+
+    return new Promise((resolve, reject) => {
+      const child = spawn(executable, args, { cwd, shell: isWin });
+      child.on('close', (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`Failed to export skill (exit code ${code})`));
+      });
+      child.on('error', (err) => {
+        reject(new Error(`Failed to start export process: ${err.message}`));
+      });
+    });
+  }
+
+  /**
+   * Import a skill from a zip file
+   */
+  async importSkill(zipPath: string): Promise<void> {
+    // Extract the zip into a temporary folder
+    const tempDir = path.join(app.getPath('temp'), `mclaw-skill-import-${Date.now()}`);
+    fs.mkdirSync(tempDir, { recursive: true });
+
+    const isWin = process.platform === 'win32';
+    const args = isWin 
+      ? ['-nologo', '-noprofile', '-command', `Expand-Archive -Path '${zipPath}' -DestinationPath '${tempDir}' -Force`]
+      : ['-o', zipPath, '-d', tempDir];
+    
+    const executable = isWin ? 'powershell.exe' : 'unzip';
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const child = spawn(executable, args, { shell: isWin });
+        child.on('close', (code) => {
+          if (code === 0) resolve();
+          else reject(new Error(`Failed to extract zip (exit code ${code})`));
+        });
+        child.on('error', (err) => {
+          reject(new Error(`Failed to start extract process: ${err.message}`));
+        });
+      });
+
+      // Check if the extracted folder contains SKILL.md directly, or if it's nested
+      let skillRoot = tempDir;
+      const entries = fs.readdirSync(tempDir, { withFileTypes: true });
+      
+      // Ignore macOS __MACOSX folder if present
+      const validEntries = entries.filter(e => e.name !== '__MACOSX' && !e.name.startsWith('.'));
+      
+      if (validEntries.length === 1 && validEntries[0].isDirectory()) {
+        skillRoot = path.join(tempDir, validEntries[0].name);
+      }
+
+      const manifestPath = path.join(skillRoot, 'SKILL.md');
+      if (!fs.existsSync(manifestPath)) {
+        throw new Error('Invalid skill archive: missing SKILL.md');
+      }
+
+      // Extract slug from SKILL.md
+      let slug = 'imported-skill';
+      try {
+        const content = fs.readFileSync(manifestPath, 'utf8');
+        const match = content.match(/^name\s*:\s*["']?([^"'\n]+)["']?\s*$/m);
+        if (match) slug = match[1].trim();
+      } catch (e) {
+        logger.warn('Failed to parse SKILL.md for slug', e);
+      }
+
+      // Ensure valid slug format
+      slug = slug.toLowerCase().replace(/[^a-z0-9_-]/g, '-').replace(/-+/g, '-');
+
+      const targetDir = path.join(this.skillsDir, slug);
+      
+      if (fs.existsSync(targetDir)) {
+        fs.rmSync(targetDir, { recursive: true, force: true });
+      }
+      
+      fs.cpSync(skillRoot, targetDir, { recursive: true });
+      logger.info(`Successfully imported skill to ${targetDir}`);
+    } finally {
+      // Clean up temp
+      if (fs.existsSync(tempDir)) {
+        fs.rmSync(tempDir, { recursive: true, force: true });
+      }
     }
   }
 

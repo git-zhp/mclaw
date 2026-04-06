@@ -63,7 +63,7 @@
 - 搜索：`find-skills`、`tavily-search`、`brave-web-search`
 - 自我提升：`self-improving-agent`
 
-**ClawHub 集成**：集成 [ClawHub](https://clawhub.ai)，提供快速的技能发现和安装。
+**Skillhub 集成**：集成 [Skillhub](https://skillhub.tencent.com/)，提供快速的技能发现和安装。
 
 ### ⏰ 定时任务
 调度 AI 任务自动执行。定义触发器、设置时间间隔，让智能体 7×24 小时不间断工作。

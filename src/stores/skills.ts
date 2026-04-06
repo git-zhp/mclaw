@@ -108,8 +108,15 @@ export const useSkillsStore = create<SkillsState>((set, get) => ({
       set({ loading: true, error: null });
     }
     try {
-      // 1. Fetch from Gateway (running skills)
-      const gatewayData = await useGatewayStore.getState().rpc<GatewaySkillsStatusResult>('skills.status');
+      // 1. Fetch from Gateway (running skills) - only if Gateway is connected
+      let gatewayData: GatewaySkillsStatusResult = { skills: [] };
+      try {
+        if (useGatewayStore.getState().status.state === 'running') {
+          gatewayData = await useGatewayStore.getState().rpc<GatewaySkillsStatusResult>('skills.status');
+        }
+      } catch (err) {
+        console.warn('Gateway not connected or rpc failed, continuing with ClawHub skills only', err);
+      }
 
       // 2. Fetch from ClawHub (installed on disk)
       const clawhubResult = await hostApiFetch<{ success: boolean; results?: ClawHubListResult[]; error?: string }>('/api/clawhub/list');
@@ -232,11 +239,23 @@ export const useSkillsStore = create<SkillsState>((set, get) => ({
         body: JSON.stringify({ slug, version, force }),
       });
       if (!result.success) {
+        // If it's a specific CLI error (like Already installed), throw it directly
+        if (result.error && (result.error.includes('Already installed') || result.error.includes('Failed to run') || result.error.includes('Installation failed') || result.error.includes('No skills found'))) {
+          throw new Error(result.error);
+        }
+        
+        // Handle generic fallback map mapping
         const appError = normalizeAppError(new Error(result.error || 'Install failed'), {
           module: 'skills',
           operation: 'install',
         });
-        throw new Error(mapErrorCodeToSkillErrorKey(appError.code, 'install'));
+        
+        // If normalization falls back to unknownError but we have a custom error text, use the text
+        const errorKey = mapErrorCodeToSkillErrorKey(appError.code, 'install');
+        if (errorKey === 'unknownError' && result.error) {
+          throw new Error(result.error);
+        }
+        throw new Error(errorKey);
       }
       // Refresh skills after install
       await get().fetchSkills();

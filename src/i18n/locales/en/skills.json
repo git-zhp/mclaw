@@ -19,7 +19,8 @@
     "actions": {
         "enableVisible": "Enable Visible",
         "disableVisible": "Disable Visible",
-        "installSkill": "Install Skills"
+        "installSkill": "Install Skills",
+        "importSkill": "Import Skill"
     },
     "noSkills": "No skills found",
     "noSkillsSearch": "Try a different search term",
@@ -55,7 +56,8 @@
         "configurable": "Configurable",
         "uninstall": "Uninstall",
         "enable": "Enable",
-        "disable": "Disable"
+        "disable": "Disable",
+        "export": "Export Skill"
     },
     "source": {
         "badge": {
@@ -79,14 +81,18 @@
         "failedOpenFolder": "Failed to open skills folder",
         "failedInstall": "Failed to install",
         "failedUninstall": "Failed to uninstall",
+        "imported": "Skill imported successfully",
+        "importFailed": "Failed to import skill",
+        "exported": "Skill exported successfully",
+        "exportFailed": "Failed to export skill",
         "failedFolderNotFound": "Skills folder does not exist yet. Install a skill first.",
         "copiedPath": "Path copied",
         "failedCopyPath": "Failed to copy path",
         "failedOpenActualFolder": "Failed to open actual skill folder",
-        "searchTimeoutError": "Search timed out, check network. You can also search on ClawHub, download the ZIP, and extract it to \"{{path}}\"",
-        "installTimeoutError": "Installation timed out, check network. You can also download the ZIP from ClawHub and extract it to \"{{path}}\"",
-        "searchRateLimitError": "Search rate limit exceeded. You can also search on ClawHub, download the ZIP, and extract it to \"{{path}}\"",
-        "installRateLimitError": "Installation rate limit exceeded. You can also download the ZIP from ClawHub and extract it to \"{{path}}\"",
+        "searchTimeoutError": "Search timed out, check network. You can also search on Skillhub, download the ZIP, and extract it to \"{{path}}\"",
+        "installTimeoutError": "Installation timed out, check network. You can also download the ZIP from Skillhub and extract it to \"{{path}}\"",
+        "searchRateLimitError": "Search rate limit exceeded. You can also search on Skillhub, download the ZIP, and extract it to \"{{path}}\"",
+        "installRateLimitError": "Installation rate limit exceeded. You can also download the ZIP from Skillhub and extract it to \"{{path}}\"",
         "unknownError": "Request failed. Please check your network and try again later.",
         "fetchTimeoutError": "Fetching skills timed out, please check your network connection.",
         "fetchRateLimitError": "Fetching skills rate limit exceeded, please try again later.",
@@ -103,15 +109,15 @@
         "installDialogTitle": "Install Skills",
         "installDialogSubtitle": "Browse Explore by default, or enter keywords to search.",
         "sourceLabel": "Source",
-        "sourceClawHub": "ClawHub",
+        "sourceClawHub": "Skillhub",
         "installCli": "Install CLI",
         "installingCli": "Installing CLI...",
         "cliNotInstalled": "CLI not installed, click to install",
-        "securityNote": "Click skill card to view its documentation and security information on ClawHub before installation.",
-        "manualInstallHint": "Network issues? You can always download skill ZIP archives from ClawHub.ai and extract them manually into \"{{path}}\".",
-        "searching": "Searching ClawHub...",
+        "securityNote": "Click skill card to view its documentation and security information on Skillhub before installation.",
+        "manualInstallHint": "Network issues? You can always download skill ZIP archives from Skillhub and extract them manually into \"{{path}}\".",
+        "searching": "Searching Skillhub...",
         "noResults": "No skills found matching your search.",
         "emptyPrompt": "Search for new skills to expand your capabilities.",
-        "searchError": "ClawHub search failed. Check your connection."
+        "searchError": "Skillhub search failed. Check your connection."
     }
 }

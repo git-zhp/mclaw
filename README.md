@@ -63,7 +63,7 @@ Extend agents with skills. Browse, install, and manage skills through the integr
 - Search: `find-skills`, `tavily-search`, `brave-web-search`
 - Self-improvement: `self-improving-agent`
 
-**ClawHub Integration**: Integrated with [ClawHub](https://clawhub.ai) for fast skill discovery and installation.
+**Skillhub Integration**: Integrated with [Skillhub](https://skillhub.tencent.com/) for fast skill discovery and installation.
 
 ### ⏰ Cron Automation
 Schedule AI tasks to run automatically. Define triggers, set intervals, and let your AI agents work around the clock.

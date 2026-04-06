@@ -128,6 +128,8 @@ const electronAPI = {
         'clawhub:uninstall',
         'clawhub:list',
         'clawhub:openSkillReadme',
+        'clawhub:exportSkill',
+        'clawhub:importSkill',
         // UV
         'uv:check',
         'uv:install-all',
