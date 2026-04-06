@@ -114,14 +114,19 @@ export function useAnimationFrame({
       const elapsed = timestamp - lastFrameTimeRef.current;
 
       if (elapsed >= currentDuration) {
-        // 修复时间累积：使用 += duration 而不是 = timestamp
-        lastFrameTimeRef.current += currentDuration;
+        // 修复时间累积：防止严重卡顿时连续播放过多帧（防跳帧快进）
+        if (elapsed >= currentDuration * 3) {
+          lastFrameTimeRef.current = timestamp; // 直接重置，放弃追赶过期时间
+        } else {
+          lastFrameTimeRef.current += currentDuration;
+        }
 
         const nextFrame = currentFrameIndex + 1;
 
         if (nextFrame >= frames.length) {
           // 非循环动画播放完成
           if (!config.loop) {
+            console.log(`[AnimationFrame] Single-play animation finished: state=${stateRef.current}`);
             onAnimationCompleteRef.current?.();
             // 保持在最后一帧，不再继续动画
             return;

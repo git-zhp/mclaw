@@ -331,13 +331,13 @@ function recognizeSpeechWs(audioBuffer: Buffer, config: AsrConfig): Promise<Voic
 
     const ws = new WebSocket(ASR_WS_URL, { headers });
 
-    // 在发送请求前设置一个较长的连接超时，确保在网络不佳时有足够时间建立 WebSocket 连接
+    // 在发送请求前设置一个更长（30 秒）的连接超时，确保即使在极弱网环境下也有足够时间建立 WebSocket 连接
     const connectTimeout = setTimeout(() => {
       if (ws.readyState !== WebSocket.OPEN) {
         ws.terminate();
         resolve({ success: false, error: '网络连接超时，请检查网络后重试' });
       }
-    }, 15000); // 增加到 15 秒，避免在弱网环境下频繁触发连接超时
+    }, 30000);
 
     const timeout = setTimeout(() => {
       ws.close();
@@ -415,9 +415,9 @@ function recognizeSpeechWs(audioBuffer: Buffer, config: AsrConfig): Promise<Voic
       clearTimeout(timeout);
       logger.error('[ASR] WebSocket error:', error);
       
-      // 如果连接尚未建立就被关闭，可能是网络超时或握手失败
+      // 如果连接尚未建立就被关闭，提供明确的重试提示
       if (error.message && error.message.includes('closed before the connection was established')) {
-        resolve({ success: false, error: '网络连接超时或被拒绝，请稍后重试' });
+        resolve({ success: false, error: '连接服务器失败，可能是网络环境问题，请检查代理设置或稍后再试' });
         return;
       }
       

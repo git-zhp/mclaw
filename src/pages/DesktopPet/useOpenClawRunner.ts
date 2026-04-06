@@ -5,7 +5,8 @@
 
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { invokeIpc } from '@/lib/api-client';
-import { PET_CONFIG } from './constants';
+import { subscribeHostEvent } from '@/lib/host-events';
+import { hostApiFetch } from '@/lib/host-api';
 
 export interface ProcessingNode {
   id: string;
@@ -101,13 +102,13 @@ export function truncateResponseText(text: string, maxLength: number = PET_CONFI
  */
 export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOpenClawRunnerReturn {
   const {
-    // 使用 PET_CONFIG 中的 sessionKey 作为默认值，确保与配置一致
-    sessionKey = PET_CONFIG.openclaw.sessionKey,
+    // 桌面宠物独立会话，避免与主窗口冲突
+    sessionKey = 'agent:main:pet',
     onComplete,
     onError,
     onNodeUpdate,
     onStateChange,
-    timeout = PET_CONFIG.openclaw.timeout,
+    timeout = 120000,
   } = options;
 
   const [isProcessing, setIsProcessing] = useState(false);
@@ -150,36 +151,86 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
     }, timeout);
   }, [cleanup, onError, timeout]);
 
+  // 使用 ref 保持最新的回调
+  const callbacksRef = useRef({ onComplete, onError, onStateChange, onNodeUpdate });
+  useEffect(() => {
+    callbacksRef.current = { onComplete, onError, onStateChange, onNodeUpdate };
+  }, [onComplete, onError, onStateChange, onNodeUpdate]);
+
   // 处理 Gateway 消息
   const handleGatewayMessage = useCallback((_event: unknown, data: Record<string, unknown>) => {
-    const eventRunId = data.runId as string | undefined;
-    const eventSessionKey = data.sessionKey as string | undefined;
+    console.log('[OpenClawRunner] Received gateway message:', { 
+      hasError: !!data.error, 
+      state: data.state, 
+      phase: data.phase,
+      runId: data.runId || (data.message as any)?.runId
+    });
 
-    // 如果消息有 runId，检查是否匹配（使用 ref 避免闭包问题）
-    if (eventRunId && runIdRef.current && eventRunId !== runIdRef.current) {
+    // 检查是否有错误
+    if (data.error) {
+      console.error('[OpenClawRunner] Received error from gateway:', data.error);
+      cleanup();
+      setIsProcessing(false);
+      setNodes([]);
+      callbacksRef.current.onError?.(String(data.error));
       return;
     }
 
+    // 如果消息有 runId，检查是否匹配（使用 ref 避免闭包问题）
+    // 注意：从 Gateway 接收到的事件可能包装在不同的结构中
+    const eventRunId = (data.runId || (data.message && typeof data.message === 'object' && (data.message as Record<string, unknown>).runId)) as string | undefined;
+    const eventSessionKey = (data.sessionKey || (data.message && typeof data.message === 'object' && (data.message as Record<string, unknown>).sessionKey)) as string | undefined;
+
     // 如果消息有 sessionKey，检查是否匹配
     if (eventSessionKey && eventSessionKey !== sessionKey) {
+      console.log(`[OpenClawRunner] Ignored event (sessionKey mismatch): eventSessionKey=${eventSessionKey}, expected=${sessionKey}`);
+      return;
+    }
+
+    // 如果消息有 runId，检查是否匹配（使用 ref 避免闭包问题）
+    if (eventRunId && runIdRef.current && eventRunId !== runIdRef.current) {
+      console.log(`[OpenClawRunner] Ignored event (runId mismatch): eventRunId=${eventRunId}, expected=${runIdRef.current}`);
       return;
     }
 
     // 检查是否正在处理（通过 runIdRef 判断，避免闭包问题）
     if (!runIdRef.current && !eventRunId) {
+      console.log('[OpenClawRunner] Ignored event: Not processing and no eventRunId found');
       return;
     }
 
     // 收到任何相关消息，重置超时定时器
     resetTimeout();
 
-    const state = data.state as string;
-    const message = data.message;
+    // 提取消息和状态，与 gateway store 的归一化逻辑保持一致
+    // 注意：Gateway 发来的事件结构可能是：
+    // 1. { runId: "...", sessionKey: "...", state: "started" }
+    // 2. { message: { role: "...", content: "...", toolCalls: [...] }, runId: "..." } (缺少 state 的 delta)
+    // 3. { state: "final", message: ... }
+    let state = data.state as string;
+    let message = data.message;
 
-    console.log('[OpenClawRunner] Event:', state, data);
+    // 如果原生事件没有 state，但有 message 或者是对象
+    if (!state) {
+      const payload = ('message' in data && typeof data.message === 'object')
+        ? data.message as Record<string, unknown>
+        : data;
+      
+      if (payload.state) {
+        state = payload.state as string;
+        message = payload;
+      } else if (data.phase === 'completed' || data.phase === 'done' || data.phase === 'finished') {
+        state = 'final';
+        message = payload;
+      } else {
+        // 如果没有明确的状态，但包含了 message 数据，我们需要根据场景推断
+        // 对于正在流式输出的情况，通常是 delta
+        state = 'delta';
+        message = payload;
+      }
+    }
 
-    // 更新状态
-    onStateChange?.(state as UseOpenClawRunnerOptions['onStateChange'] extends (s: infer S) => void ? S : never);
+    console.log(`[OpenClawRunner] Processed state: ${state}`);
 
     // 提取并更新工具调用节点
     const toolCalls = extractToolCalls(message);
@@ -190,42 +241,50 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         status: tc.status,
       }));
       setNodes(newNodes);
-      onNodeUpdate?.(newNodes);
+      callbacksRef.current.onNodeUpdate?.(newNodes);
     }
 
-    // 处理不同状态
     switch (state) {
       case 'started':
-        // 任务开始
         runIdRef.current = data.runId as string;
         break;
 
       case 'delta':
-        // 正在流式输出
         if (message && typeof message === 'object') {
           const msg = message as Record<string, unknown>;
           const content = msg.content;
+          
           if (typeof content === 'string') {
             setResponse(prev => (prev || '') + content);
           } else if (Array.isArray(content)) {
-            const textContent = content
-              .filter((b: { type?: string; text?: string }) => b.type === 'text' && b.text)
-              .map((b: { text?: string }) => b.text)
-              .join('');
-            if (textContent) {
-              setResponse(prev => (prev || '') + textContent);
+            // 处理复杂内容块...
+            const textBlocks = content.filter((b: { type?: string }) => b.type === 'text');
+            if (textBlocks.length > 0) {
+              const textContent = textBlocks.map((b: { text?: string }) => b.text || '').join('');
+              if (textContent) {
+                setResponse(prev => (prev || '') + textContent);
+              }
             }
           }
         }
+        
+        // 如果我们还没收到 started，但收到了 delta，自动转换状态
+        setIsProcessing(prev => {
+          if (!prev) {
+            console.log('[OpenClawRunner] Auto-transitioning to working on delta');
+            callbacksRef.current.onStateChange?.('started' as any);
+            return true;
+          }
+          return prev;
+        });
         break;
 
       case 'final': {
-        // 任务完成
+        console.log('[OpenClawRunner] Processing final state');
         cleanup();
         setIsProcessing(false);
-        setNodes([]); // 清空节点
+        setNodes([]);
 
-        // 提取最终响应文本
         let finalResponse = '';
         if (message && typeof message === 'object') {
           const msg = message as Record<string, unknown>;
@@ -240,28 +299,30 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
           }
         }
 
-        setResponse(finalResponse || response);
-        onComplete?.(finalResponse || response || undefined);
+        setResponse(prev => {
+          const res = finalResponse || prev;
+          console.log('[OpenClawRunner] Calling onComplete with:', res?.substring(0, 30));
+          callbacksRef.current.onComplete?.(res || undefined);
+          return res;
+        });
+        callbacksRef.current.onStateChange?.('final');
         break;
       }
 
-      case 'error': {
-        // 任务错误
-        cleanup();
-        setIsProcessing(false);
-        const errorMsg = String(data.errorMessage || data.error || '处理失败');
-        console.error('[OpenClawRunner] Error:', errorMsg);
-        onError?.(errorMsg);
-        break;
-      }
-
+      case 'error':
       case 'aborted':
-        // 任务被中止
+      case 'cancelled': {
         cleanup();
         setIsProcessing(false);
+        setNodes([]);
+        callbacksRef.current.onStateChange?.(state as any);
+        if (state === 'error') {
+          callbacksRef.current.onError?.(String(data.errorMessage || data.error || '处理失败'));
+        }
         break;
+      }
     }
-  }, [sessionKey, response, onComplete, onError, onNodeUpdate, onStateChange, cleanup, resetTimeout]);
+  }, [sessionKey, cleanup, resetTimeout]);
 
   // 发送消息到 OpenClaw
   const sendMessage = useCallback(async (text: string) => {
@@ -284,40 +345,73 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
       console.log('[OpenClawRunner] Sending message:', text.substring(0, 100));
 
       // 订阅 Gateway 消息事件
-      if (window.electron?.ipcRenderer?.on) {
-        const unsub = window.electron.ipcRenderer.on(
-          'gateway:message',
-          handleGatewayMessage as (...args: unknown[]) => void
-        );
-        if (unsub) {
-          unsubscribeRef.current = unsub;
+      // 使用统一的 subscribeHostEvent 替代原生的 ipcRenderer.on，
+      // 这不仅与主界面的实现（gateway.ts）保持一致，还能自动处理生命周期清理。
+      const unsubChat = subscribeHostEvent<{ method?: string; params?: Record<string, unknown> } | Record<string, unknown>>(
+        'gateway:chat-message',
+        (payload) => {
+          handleGatewayMessage(null, payload as Record<string, unknown>);
         }
+      );
+      
+      const unsubNotif = subscribeHostEvent<{ method?: string; params?: Record<string, unknown> }>(
+        'gateway:notification',
+        (payload) => {
+          if (payload && payload.method === 'agent' && payload.params) {
+            handleGatewayMessage(null, payload.params);
+          }
+        }
+      );
+
+      if (unsubChat && unsubNotif) {
+        console.log('[OpenClawRunner] Gateway event listeners registered via subscribeHostEvent');
+        unsubscribeRef.current = () => {
+          console.log('[OpenClawRunner] Unsubscribing gateway events');
+          unsubChat();
+          unsubNotif();
+        };
+      } else {
+        console.warn('[OpenClawRunner] Failed to register gateway event listeners');
       }
 
       // 设置初始超时
       resetTimeout();
 
       // 调用 Gateway RPC 发送消息
-      const result = await invokeIpc('chat:sendWithMedia', {
-        sessionKey,
-        message: text,
-        deliver: false,
-        idempotencyKey: crypto.randomUUID(),
-      }) as {
-        success: boolean;
-        error?: string;
-        result?: { runId?: string };
-      };
+      // 使用最原生的 IPC 通道，与主聊天界面的文本发送逻辑完全对齐
+      let runId = undefined;
+      
+      try {
+        const rpcResult = await invokeIpc<{ success?: boolean; result?: { runId?: string }; runId?: string; error?: string }>('gateway:rpc', 'chat.send', {
+          sessionKey,
+          message: text,
+          deliver: false,
+          idempotencyKey: crypto.randomUUID(),
+        }, 120000);
+        
+        if (rpcResult && rpcResult.success === false) {
+          throw new Error(rpcResult.error || '请求失败');
+        }
 
-      if (!result.success) {
-        throw new Error(result.error || '发送失败');
+        if (rpcResult) {
+          if (rpcResult.result?.runId) {
+            runId = rpcResult.result.runId;
+          } else if (rpcResult.runId) {
+            runId = rpcResult.runId;
+          }
+        }
+      } catch (err) {
+        console.error('[OpenClawRunner] Failed to send message via gateway:rpc', err);
+        throw err;
       }
 
-      console.log('[OpenClawRunner] Message sent:', result);
+      console.log(`[OpenClawRunner] Message sent, extracted runId: ${runId || 'none'}`);
 
       // 保存 runId 用于后续事件匹配
-      if (result.result?.runId) {
-        runIdRef.current = result.result.runId;
+      if (runId) {
+        runIdRef.current = runId;
+      } else {
+        console.warn('[OpenClawRunner] Failed to extract runId from result');
       }
 
     } catch (error) {

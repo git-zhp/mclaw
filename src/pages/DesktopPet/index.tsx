@@ -42,6 +42,8 @@ const DesktopPet: React.FC = () => {
   const dragStartRef = useRef<{ x: number; y: number } | null>(null);
   const lastPointerRef = useRef<{ x: number; y: number } | null>(null);
   const isDraggingRef = useRef(false);
+  const [dragTiltAngle, setDragTiltAngle] = useState(0);
+  const [isLanding, setIsLanding] = useState(false);
 
   // 左键长按相关
   const pressStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -111,6 +113,7 @@ const DesktopPet: React.FC = () => {
 
   // 动画播放完成回调
   const handleAnimationComplete = useCallback(() => {
+    console.log(`[DesktopPet] handleAnimationComplete triggered for state: ${stateRef.current}`);
     transition('animation-complete');
   }, [transition]);
 
@@ -199,11 +202,18 @@ const DesktopPet: React.FC = () => {
     sessionKey: PET_CONFIG.openclaw.sessionKey,
     timeout: PET_CONFIG.openclaw.timeout,
     onComplete: (response) => {
+      console.log('[DesktopPet] OpenClaw onComplete triggered', { response: response?.substring(0, 30) });
       transition('openclaw-completed');
       const context = recordPetTaskCompletion();
       const resultText = truncateResponseText(response || '', 72);
       const speechText = selectPetGreeting('task-complete', context, { resultText });
-      void runSpeech(speechText, 'success', { holdDurationMs: 4500, typingSpeedMs: 50 });
+      
+      // 延迟触发说话，等待 complete 动画播放完毕（约 0.9 秒）
+      setTimeout(() => {
+        console.log('[DesktopPet] Triggering runSpeech after complete animation delay');
+        void runSpeech(speechText, 'success', { holdDurationMs: 4500, typingSpeedMs: 50 });
+      }, 900);
+      
       setStatusMessage({ type: 'success', message: '任务完成' });
       setTimeout(() => setStatusMessage(null), 3000);
     },
@@ -468,6 +478,9 @@ const DesktopPet: React.FC = () => {
           if (!isDraggingRef.current) {
             isDraggingRef.current = true;
           }
+          // 拖拽倾斜物理效果（最大倾斜 15 度）
+          setDragTiltAngle(Math.max(-15, Math.min(15, dx * 1.5)));
+
           // 拖拽时也移动窗口，但不需要边界检测（让用户自由拖动）
           sendIpc('window:move-by-sync', { dx, dy });
           lastPointerRef.current = { x: e.screenX, y: e.screenY };
@@ -509,6 +522,12 @@ const DesktopPet: React.FC = () => {
         isDraggingRef.current = false;
         dragStartRef.current = null;
         lastPointerRef.current = null;
+        
+        // 恢复倾斜角度并触发落地挤压动画
+        setDragTiltAngle(0);
+        setIsLanding(true);
+        setTimeout(() => setIsLanding(false), 400);
+
         transition('drag-end');
         return;
       }
@@ -568,6 +587,9 @@ const DesktopPet: React.FC = () => {
     // 如果正在拖拽，结束拖拽
     if (isDraggingRef.current) {
       isDraggingRef.current = false;
+      setDragTiltAngle(0);
+      setIsLanding(true);
+      setTimeout(() => setIsLanding(false), 400);
       transition('drag-end');
     }
 
@@ -713,6 +735,16 @@ const DesktopPet: React.FC = () => {
             50% { transform: scale(1.08); opacity: 0.58; }
             100% { transform: scale(0.95); opacity: 0.32; }
           }
+          @keyframes petBreathing {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-2px); }
+          }
+          @keyframes petLandingSquash {
+            0% { transform: scale(1, 1); }
+            30% { transform: scale(1.15, 0.85) translateY(5px); }
+            70% { transform: scale(0.95, 1.05) translateY(-2px); }
+            100% { transform: scale(1, 1) translateY(0); }
+          }
         `}
       </style>
 
@@ -813,10 +845,18 @@ const DesktopPet: React.FC = () => {
             objectFit: 'contain',
             pointerEvents: 'none',
             imageRendering: 'auto',
-            transition: isHovered ? 'transform 0.2s ease' : 'none',
-            transform: isHovered ? 'scale(1.05)' : 'scale(1)',
+            transition: 'transform 0.15s ease-out',
+            transform: isHovered 
+              ? 'scale(1.05)' 
+              : `rotate(${dragTiltAngle}deg)`,
             transformOrigin: 'center bottom',
-            animation: isSpeaking ? 'petTalkingSway 1s ease-in-out infinite' : 'none',
+            animation: isLanding 
+              ? 'petLandingSquash 0.4s cubic-bezier(0.28, 0.84, 0.42, 1) forwards' 
+              : isSpeaking 
+                ? 'petTalkingSway 1s ease-in-out infinite' 
+                : state === 'idle' && !isDraggingRef.current 
+                  ? 'petBreathing 3s ease-in-out infinite'
+                  : 'none',
           }}
           draggable={false}
         />

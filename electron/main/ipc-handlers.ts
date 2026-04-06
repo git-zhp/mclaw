@@ -1289,8 +1289,14 @@ function registerGatewayHandlers(
   });
 
   gatewayManager.on('notification', (notification) => {
+    // 发送给主窗口
     if (!mainWindow.isDestroyed()) {
       mainWindow.webContents.send('gateway:notification', notification);
+    }
+    // 也发送给宠物窗口（如果存在）
+    const petWin = getPetWindow();
+    if (petWin && !petWin.isDestroyed()) {
+      petWin.webContents.send('gateway:notification', notification);
     }
   });
 
@@ -1303,6 +1309,10 @@ function registerGatewayHandlers(
   gatewayManager.on('chat:message', (data) => {
     if (!mainWindow.isDestroyed()) {
       mainWindow.webContents.send('gateway:chat-message', data);
+    }
+    const petWin = getPetWindow();
+    if (petWin && !petWin.isDestroyed()) {
+      petWin.webContents.send('gateway:chat-message', data);
     }
   });
 

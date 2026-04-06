@@ -52,9 +52,9 @@ export const ANIMATIONS: Record<PetState, AnimationConfig> = {
 
   greet: {
     frames: [
-      { file: 'hello_frames/1.png', duration: 150 },
-      { file: 'hello_frames/2.png', duration: 150 },
-      { file: 'hello_frames/3.png', duration: 150 },
+      { file: 'hello_frames/1.png', duration: 250 },
+      { file: 'hello_frames/2.png', duration: 250 },
+      { file: 'hello_frames/3.png', duration: 250 },
     ],
     loop: false, // 播放一次
     interruptible: false, // 不可中断
@@ -63,10 +63,10 @@ export const ANIMATIONS: Record<PetState, AnimationConfig> = {
 
   speaking: {
     frames: [
-      { file: 'hello_frames/1.png', duration: 120 },
-      { file: 'hello_frames/2.png', duration: 120 },
-      { file: 'hello_frames/3.png', duration: 120 },
-      { file: 'hello_frames/2.png', duration: 120 },
+      { file: 'hello_frames/1.png', duration: 180 },
+      { file: 'hello_frames/2.png', duration: 180 },
+      { file: 'hello_frames/3.png', duration: 180 },
+      { file: 'hello_frames/2.png', duration: 180 },
     ],
     loop: true,
     interruptible: false,

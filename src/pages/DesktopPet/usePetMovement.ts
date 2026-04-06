@@ -82,6 +82,7 @@ export function usePetMovement({
   const lastTimeRef = useRef<number>(0);
   const stateRef = useRef<PetState>(state);
   const prevStateRef = useRef<PetState>(state);
+  const currentVelocityRef = useRef<number>(0); // 当前物理速度
 
   // 保持 stateRef 同步
   useEffect(() => {
@@ -176,8 +177,32 @@ export function usePetMovement({
         lastResumeCheckTime = timestamp;
       }
 
-      // 3. 只有在行走状态下才移动窗口
-      if (current !== 'walk-left' && current !== 'walk-right') {
+      // 3. 计算目标速度
+      let targetVelocity = 0;
+      if (current === 'walk-left') {
+        targetVelocity = -PET_CONFIG.moveSpeed;
+      } else if (current === 'walk-right') {
+        targetVelocity = PET_CONFIG.moveSpeed;
+      }
+
+      // 4. 应用物理缓动 (Physics-based Easing)
+      // 如果目标速度为 0 (如进入 idle 状态)，则应用摩擦力减速
+      // 如果目标速度不为 0 (如正在 walk)，则应用加速度
+      const acceleration = 0.08; // 起步加速度，值越小起步越平滑
+      const friction = 0.12;     // 刹车摩擦力，值越小刹车越平滑
+
+      if (targetVelocity !== 0) {
+        currentVelocityRef.current += (targetVelocity - currentVelocityRef.current) * acceleration;
+      } else {
+        currentVelocityRef.current *= (1 - friction);
+        // 当速度非常小时，彻底停止
+        if (Math.abs(currentVelocityRef.current) < 0.05) {
+          currentVelocityRef.current = 0;
+        }
+      }
+
+      // 如果当前完全没有移动且不需要移动，跳过位置更新
+      if (currentVelocityRef.current === 0 && targetVelocity === 0) {
         lastTimeRef.current = timestamp; // 保持最后时间更新
         animationFrameRef.current = requestAnimationFrame(moveLoop);
         return;
@@ -186,15 +211,15 @@ export function usePetMovement({
       // 根据 deltaTime 计算移动距离
       const deltaTime = timestamp - lastTimeRef.current;
       lastTimeRef.current = timestamp;
-      const frameMultiplier = deltaTime / 16.67;
-
-      // 根据状态设置移动方向
-      let dx = 0;
-      if (current === 'walk-left') {
-        dx = -PET_CONFIG.moveSpeed * frameMultiplier;
-      } else if (current === 'walk-right') {
-        dx = PET_CONFIG.moveSpeed * frameMultiplier;
+      
+      // 防止 deltaTime 过大导致飞出去（比如电脑休眠唤醒后）
+      if (deltaTime > 100) {
+        animationFrameRef.current = requestAnimationFrame(moveLoop);
+        return;
       }
+
+      const frameMultiplier = deltaTime / 16.67;
+      const dx = currentVelocityRef.current * frameMultiplier;
 
       // 移动窗口
       if (dx !== 0) {
@@ -204,6 +229,7 @@ export function usePetMovement({
         // 边界检测
         if (newX <= bounds.minX) {
           positionRef.current.x = bounds.minX;
+          currentVelocityRef.current = 0; // 撞墙瞬间停下
           sendIpc('window:set-position-sync', {
             x: Math.round(bounds.minX),
             y: Math.round(positionRef.current.y),
@@ -211,6 +237,7 @@ export function usePetMovement({
           onHitLeftBoundary();
         } else if (newX >= bounds.maxX) {
           positionRef.current.x = bounds.maxX;
+          currentVelocityRef.current = 0; // 撞墙瞬间停下
           sendIpc('window:set-position-sync', {
             x: Math.round(bounds.maxX),
             y: Math.round(positionRef.current.y),
