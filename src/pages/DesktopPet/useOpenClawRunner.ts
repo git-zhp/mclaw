@@ -157,6 +157,17 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
       return;
     }
 
+    // 重置超时定时器，只要有活动就说明还没死
+    if (timeoutTimerRef.current) {
+      clearTimeout(timeoutTimerRef.current);
+      timeoutTimerRef.current = setTimeout(() => {
+        console.warn('[OpenClawRunner] Timeout after activity');
+        cleanup();
+        setIsProcessing(false);
+        onError?.('请求超时');
+      }, timeout);
+    }
+
     const state = data.state as string;
     const message = data.message;
 
@@ -203,7 +214,7 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         }
         break;
 
-      case 'final':
+      case 'final': {
         // 任务完成
         cleanup();
         setIsProcessing(false);
@@ -227,8 +238,9 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         setResponse(finalResponse || response);
         onComplete?.(finalResponse || response || undefined);
         break;
+      }
 
-      case 'error':
+      case 'error': {
         // 任务错误
         cleanup();
         setIsProcessing(false);
@@ -236,6 +248,7 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         console.error('[OpenClawRunner] Error:', errorMsg);
         onError?.(errorMsg);
         break;
+      }
 
       case 'aborted':
         // 任务被中止
@@ -243,7 +256,7 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
         setIsProcessing(false);
         break;
     }
-  }, [sessionKey, response, onComplete, onError, onNodeUpdate, onStateChange, cleanup]);
+  }, [sessionKey, response, onComplete, onError, onNodeUpdate, onStateChange, cleanup, timeout]);
 
   // 发送消息到 OpenClaw
   const sendMessage = useCallback(async (text: string) => {

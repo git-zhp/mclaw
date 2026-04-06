@@ -267,7 +267,7 @@ function SkillDetailDialog({ skill, isOpen, onClose, onToggle, onUninstall, onOp
                     if (!skill.id) return;
                     try {
                       // Pass both the unique id/slug and the baseDir fallback for better resolution
-                      const res = await invokeIpc('clawhub:exportSkill', skill.id, skill.slug, skill.baseDir);
+                      const res = await invokeIpc<{ success: boolean; error?: string }>('clawhub:exportSkill', skill.id, skill.slug, skill.baseDir);
                       if (res.success) {
                         toast.success(t('toast.exported'));
                       } else if (res.error !== 'Canceled') {
@@ -743,7 +743,7 @@ export function Skills() {
               size="sm"
               onClick={async () => {
                 try {
-                  const res = await invokeIpc('clawhub:importSkill');
+                  const res = await invokeIpc<{ success: boolean; error?: string }>('clawhub:importSkill');
                   if (res.success) {
                     toast.success(t('toast.imported'));
                     fetchSkills();
