@@ -140,12 +140,12 @@ export const ANIMATIONS: Record<PetState, AnimationConfig> = {
 
   complete: {
     frames: [
-      { file: 'finished_frames/1.png', duration: 150 },
-      { file: 'finished_frames/2.png', duration: 150 },
-      { file: 'finished_frames/3.png', duration: 150 },
-      { file: 'finished_frames/4.png', duration: 150 },
-      { file: 'finished_frames/5.png', duration: 150 },
-      { file: 'finished_frames/6.png', duration: 150 },
+      { file: 'finished_frames/1.png', duration: 300 },
+      { file: 'finished_frames/2.png', duration: 300 },
+      { file: 'finished_frames/3.png', duration: 300 },
+      { file: 'finished_frames/4.png', duration: 300 },
+      { file: 'finished_frames/5.png', duration: 300 },
+      { file: 'finished_frames/6.png', duration: 300 },
     ],
     loop: false,
     interruptible: false,

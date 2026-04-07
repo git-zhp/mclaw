@@ -101,17 +101,29 @@ export function getOpenClawCliCommand(): string {
 // ── Packaged CLI wrapper path ────────────────────────────────────────────────
 
 function getPackagedCliWrapperPath(): string | null {
-  if (!app.isPackaged) return null;
   const platform = process.platform;
 
+  if (app.isPackaged) {
+    if (platform === 'darwin' || platform === 'linux') {
+      const wrapper = join(process.resourcesPath, 'cli', 'openclaw');
+      if (existsSync(wrapper)) return wrapper;
+    }
+    if (platform === 'win32') {
+      const wrapper = join(process.resourcesPath, 'cli', 'openclaw.cmd');
+      if (existsSync(wrapper)) return wrapper;
+    }
+  }
+
+  // Fallback to development resources
   if (platform === 'darwin' || platform === 'linux') {
-    const wrapper = join(process.resourcesPath, 'cli', 'openclaw');
-    return existsSync(wrapper) ? wrapper : null;
+    const wrapper = join(process.cwd(), 'resources', 'cli', 'openclaw');
+    if (existsSync(wrapper)) return wrapper;
   }
   if (platform === 'win32') {
-    const wrapper = join(process.resourcesPath, 'cli', 'openclaw.cmd');
-    return existsSync(wrapper) ? wrapper : null;
+    const wrapper = join(process.cwd(), 'resources', 'cli', 'openclaw.cmd');
+    if (existsSync(wrapper)) return wrapper;
   }
+
   return null;
 }
 

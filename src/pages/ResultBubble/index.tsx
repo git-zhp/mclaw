@@ -117,16 +117,16 @@ const ResultBubble: React.FC = () => {
 
     typingTimer = window.setInterval(() => {
       setVisibleLength((prev) => {
-        const next = Math.min(prev + 1, text.length);
-        if (next !== prev && next % 2 === 1) {
-          playTick();
-        }
-        if (next >= text.length) {
+        if (prev >= text.length) {
           if (typingTimer !== null) {
             window.clearInterval(typingTimer);
             typingTimer = null;
           }
-          holdTimer = window.setTimeout(finishSpeech, Math.max(holdDurationMs, 500));
+          return prev;
+        }
+        const next = Math.min(prev + 1, text.length);
+        if (next !== prev && next % 2 === 1) {
+          playTick();
         }
         return next;
       });
@@ -138,9 +138,26 @@ const ResultBubble: React.FC = () => {
     };
   }, [holdDurationMs, sessionId, text, typingSpeedMs]);
 
+  // 单独的 effect 处理完成状态
+  useEffect(() => {
+    if (text && visibleLength >= text.length) {
+      const holdTimer = window.setTimeout(() => {
+        if (finishedRef.current) return;
+        finishedRef.current = true;
+        invokeIpc('result-bubble:finished', { sessionId }).catch(() => {});
+      }, Math.max(holdDurationMs, 500));
+      return () => window.clearTimeout(holdTimer);
+    }
+  }, [visibleLength, text, holdDurationMs, sessionId]);
+
   return (
     <div
       data-testid="result-bubble-page"
+      onClick={() => {
+        if (finishedRef.current) return;
+        finishedRef.current = true;
+        invokeIpc('result-bubble:finished', { sessionId }).catch(() => {});
+      }}
       style={{
         width: '100vw',
         height: '100vh',
@@ -148,6 +165,7 @@ const ResultBubble: React.FC = () => {
         alignItems: 'flex-end',
         justifyContent: 'center',
         paddingBottom: '20px', // leave room for arrow
+        cursor: 'pointer', // 允许用户点击关闭
       }}
     >
       <div

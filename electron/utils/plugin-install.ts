@@ -478,17 +478,20 @@ export function ensurePluginInstalled(
 // ── Candidate source path builder ────────────────────────────────────────────
 
 export function buildCandidateSources(pluginDirName: string): string[] {
-  return app.isPackaged
-    ? [
+  const dirs: string[] = [];
+  if (app.isPackaged) {
+    dirs.push(
       join(process.resourcesPath, 'openclaw-plugins', pluginDirName),
       join(process.resourcesPath, 'app.asar.unpacked', 'build', 'openclaw-plugins', pluginDirName),
-      join(process.resourcesPath, 'app.asar.unpacked', 'openclaw-plugins', pluginDirName),
-    ]
-    : [
-      join(app.getAppPath(), 'build', 'openclaw-plugins', pluginDirName),
-      join(process.cwd(), 'build', 'openclaw-plugins', pluginDirName),
-      join(__dirname, '../../build/openclaw-plugins', pluginDirName),
-    ];
+      join(process.resourcesPath, 'app.asar.unpacked', 'openclaw-plugins', pluginDirName)
+    );
+  }
+  dirs.push(
+    join(app.getAppPath(), 'build', 'openclaw-plugins', pluginDirName),
+    join(process.cwd(), 'build', 'openclaw-plugins', pluginDirName),
+    join(__dirname, '../../build/openclaw-plugins', pluginDirName)
+  );
+  return dirs;
 }
 
 // ── Per-channel plugin helpers ───────────────────────────────────────────────

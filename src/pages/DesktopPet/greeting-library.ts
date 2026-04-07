@@ -193,15 +193,18 @@ export function selectPetGreeting(
   }
 
   if (reason === 'task-complete') {
+    // 用户建议：直接显示任务输出的结果，而不是固定的提示语
+    if (options?.resultText) {
+      return options.resultText;
+    }
+
     const taskLead = pickOne([
       '这件事已经处理好啦',
       '收到，任务顺利完成',
       '搞定一项进度啦',
       `今天已经拿下第 ${context.completedTasks} 件任务了`,
     ]);
-    const resultTail = options?.resultText
-      ? `结果是：${options.resultText}`
-      : pickOne(['要不要继续乘胜追击', '要不要我继续帮你盯下一个', '现在可以稍微放松一下']);
+    const resultTail = pickOne(['要不要继续乘胜追击', '要不要我继续帮你盯下一个', '现在可以稍微放松一下']);
 
     return composeGreeting([taskLead, resultTail]);
   }

@@ -341,9 +341,13 @@ export async function prepareGatewayLaunchContext(port: number): Promise<Gateway
   const platform = process.platform;
   const arch = process.arch;
   const target = `${platform}-${arch}`;
-  const binPath = app.isPackaged
-    ? path.join(process.resourcesPath, 'bin')
-    : path.join(process.cwd(), 'resources', 'bin', target);
+  let binPath = path.join(process.cwd(), 'resources', 'bin', target);
+  if (app.isPackaged) {
+    const packagedDir = path.join(process.resourcesPath, 'bin');
+    if (existsSync(packagedDir)) {
+      binPath = packagedDir;
+    }
+  }
   const binPathExists = existsSync(binPath);
 
   const { providerEnv, loadedProviderKeyCount } = await loadProviderEnv();

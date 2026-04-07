@@ -60,9 +60,13 @@ function appendDoctorOutput(
 
 function getBundledBinPath(): string {
   const target = `${process.platform}-${process.arch}`;
-  return app.isPackaged
-    ? path.join(process.resourcesPath, 'bin')
-    : path.join(process.cwd(), 'resources', 'bin', target);
+  if (app.isPackaged) {
+    const packagedDir = path.join(process.resourcesPath, 'bin');
+    if (existsSync(packagedDir)) {
+      return packagedDir;
+    }
+  }
+  return path.join(process.cwd(), 'resources', 'bin', target);
 }
 
 async function runDoctorCommandWithArgs(

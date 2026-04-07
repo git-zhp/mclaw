@@ -10,6 +10,7 @@ config({ path: join(__dirname, '../../.env') });
 
 import { app, BrowserWindow, nativeImage, session, shell } from 'electron';
 import type { Server } from 'node:http';
+
 import { GatewayManager } from '../gateway/manager';
 import { registerIpcHandlers } from './ipc-handlers';
 import { createTray } from './tray';
@@ -131,12 +132,7 @@ const quitLifecycleState = createQuitLifecycleState();
  * Resolve the icons directory path (works in both dev and packaged mode)
  */
 function getIconsDir(): string {
-  if (app.isPackaged) {
-    // Packaged: icons are in extraResources → process.resourcesPath/resources/icons
-    return join(process.resourcesPath, 'resources', 'icons');
-  }
-  // Development: relative to dist-electron/main/
-  return join(__dirname, '../../resources/icons');
+  return join(getResourcesDir(), 'icons');
 }
 
 /**

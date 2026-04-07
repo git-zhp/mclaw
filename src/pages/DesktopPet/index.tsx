@@ -52,6 +52,8 @@ const DesktopPet: React.FC = () => {
   const pressStartTimeRef = useRef<number>(0);
   const isWaitingLongPressRef = useRef(false); // 用户正在等待长按触发
 
+  const [isStreamingResponse, setIsStreamingResponse] = useState(false);
+
   // 待发送的消息
   const pendingMessageRef = useRef<string | null>(null);
   // 录音是否被取消的标记
@@ -203,23 +205,32 @@ const DesktopPet: React.FC = () => {
     timeout: PET_CONFIG.openclaw.timeout,
     onComplete: (response) => {
       console.log('[DesktopPet] OpenClaw onComplete triggered', { response: response?.substring(0, 30) });
+      setIsStreamingResponse(false);
       transition('openclaw-completed');
       const context = recordPetTaskCompletion();
-      const resultText = truncateResponseText(response || '', 72);
+      const resultText = truncateResponseText(response || '', PET_CONFIG.resultDisplay.maxTextLength);
       const speechText = selectPetGreeting('task-complete', context, { resultText });
       
       // 延迟触发说话，等待 complete 动画播放完毕（约 0.9 秒）
       setTimeout(() => {
         console.log('[DesktopPet] Triggering runSpeech after complete animation delay');
-        void runSpeech(speechText, 'success', { holdDurationMs: 4500, typingSpeedMs: 50 });
+        void runSpeech(speechText, 'success', { holdDurationMs: 3500, typingSpeedMs: 30 });
       }, 900);
       
       setStatusMessage({ type: 'success', message: '任务完成' });
       setTimeout(() => setStatusMessage(null), 3000);
     },
     onError: (error) => {
+      setIsStreamingResponse(false);
       setStatusMessage({ type: 'error', message: error });
       transition('openclaw-error');
+    },
+    onStateChange: (runnerState) => {
+      if (runnerState === 'delta') {
+        setIsStreamingResponse(true);
+      } else if (runnerState === 'started') {
+        setIsStreamingResponse(false);
+      }
     },
   });
 
@@ -691,7 +702,7 @@ const DesktopPet: React.FC = () => {
     return baseStyle;
   };
 
-  const isSpeaking = state === 'speaking' || Boolean(activeSpeech);
+  const isSpeaking = state === 'speaking' || Boolean(activeSpeech) || isStreamingResponse;
   const expressionColor = activeSpeech?.tone === 'success'
     ? '#22c55e'
     : activeSpeech?.tone === 'error'
@@ -854,9 +865,11 @@ const DesktopPet: React.FC = () => {
               ? 'petLandingSquash 0.4s cubic-bezier(0.28, 0.84, 0.42, 1) forwards' 
               : isSpeaking 
                 ? 'petTalkingSway 1s ease-in-out infinite' 
-                : state === 'idle' && !isDraggingRef.current 
-                  ? 'petBreathing 3s ease-in-out infinite'
-                  : 'none',
+                : state === 'working' || state === 'sending'
+                  ? 'petTalkingSway 2s ease-in-out infinite' // 执行工具时的动画，使用一个较慢的摇摆
+                  : state === 'idle' && !isDraggingRef.current 
+                    ? 'petBreathing 3s ease-in-out infinite'
+                    : 'none',
           }}
           draggable={false}
         />

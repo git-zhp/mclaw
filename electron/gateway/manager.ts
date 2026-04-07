@@ -875,8 +875,13 @@ export class GatewayManager extends EventEmitter {
       onMessage: (message) => {
         this.handleMessage(message);
       },
-      onCloseAfterHandshake: (closeCode) => {
+      onCloseAfterHandshake: (closeCode, closedWs) => {
         this.connectionMonitor.clear();
+        // Ignore close events from old WebSockets
+        if (closedWs && closedWs !== this.ws) {
+          logger.debug('Ignoring WebSocket close from an old connection');
+          return;
+        }
         // Skip reconnect if this close is part of an ongoing reload operation.
         // The reload() method will handle reconnection after the Gateway becomes ready.
         if (this.reloadInProgress) {

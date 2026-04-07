@@ -63,7 +63,7 @@ export class ClawHubService {
     const entryPath = getClawHubCliEntryPath();
 
     this.cliEntryPath = entryPath;
-    if (!app.isPackaged && fs.existsSync(binPath)) {
+    if (fs.existsSync(binPath)) {
       this.cliPath = binPath;
       this.useNodeRunner = false;
     } else {

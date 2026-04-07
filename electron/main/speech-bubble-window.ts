@@ -48,6 +48,10 @@ export async function showSpeechBubble(
     bubbleWindow.close();
     bubbleWindow = null;
   }
+  if (confirmCallback) {
+    confirmCallback({ confirmed: false, text: '' });
+    confirmCallback = null;
+  }
 
   return new Promise((resolve) => {
     confirmCallback = resolve;
@@ -90,11 +94,14 @@ export async function showSpeechBubble(
     }
 
     // Handle window close (user clicked outside or pressed escape)
-    bubbleWindow.on('closed', () => {
-      bubbleWindow = null;
-      if (confirmCallback) {
-        confirmCallback({ confirmed: false, text: '' });
-        confirmCallback = null;
+    const currentBubbleWindow = bubbleWindow;
+    currentBubbleWindow.on('closed', () => {
+      if (bubbleWindow === currentBubbleWindow) {
+        bubbleWindow = null;
+        if (confirmCallback) {
+          confirmCallback({ confirmed: false, text: '' });
+          confirmCallback = null;
+        }
       }
     });
 
@@ -149,7 +156,7 @@ export async function showResultBubble(
     skipTaskbar: true,
     resizable: false,
     hasShadow: false,
-    focusable: false, // Result bubble is not focusable
+    focusable: true, // Allow clicking to close
     backgroundColor: '#00000000',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -191,18 +198,21 @@ export async function showResultBubble(
     handleResultBubbleFinished(resultBubbleSessionId);
   }, duration);
 
-  resultWindow.on('closed', () => {
-    if (resultBubbleCloseTimer) {
-      clearTimeout(resultBubbleCloseTimer);
-      resultBubbleCloseTimer = null;
+  const currentResultWindow = resultWindow;
+  currentResultWindow.on('closed', () => {
+    if (resultWindow === currentResultWindow) {
+      if (resultBubbleCloseTimer) {
+        clearTimeout(resultBubbleCloseTimer);
+        resultBubbleCloseTimer = null;
+      }
+      if (resultBubbleAnchorWindow && resultBubbleAnchorMoveListener) {
+        resultBubbleAnchorWindow.removeListener('moved', resultBubbleAnchorMoveListener);
+        resultBubbleAnchorMoveListener = null;
+      }
+      resultWindow = null;
+      resultBubbleSessionId = null;
+      resultBubbleAnchorWindow = null;
     }
-    if (resultBubbleAnchorWindow && resultBubbleAnchorMoveListener) {
-      resultBubbleAnchorWindow.removeListener('moved', resultBubbleAnchorMoveListener);
-      resultBubbleAnchorMoveListener = null;
-    }
-    resultWindow = null;
-    resultBubbleSessionId = null;
-    resultBubbleAnchorWindow = null;
   });
 
   logger.info(`[ResultBubble] Showing result: "${text.substring(0, 50)}..." (${type})`);
@@ -280,8 +290,14 @@ export function getSpeechBubbleWindow(): BrowserWindow | null {
 
 function handleResultBubbleFinished(sessionId?: string | null): void {
   const completedSessionId = sessionId || resultBubbleSessionId;
-  if (resultBubbleAnchorWindow && !resultBubbleAnchorWindow.isDestroyed() && completedSessionId) {
-    resultBubbleAnchorWindow.webContents.send('pet:speech-finished', { sessionId: completedSessionId });
+  try {
+    if (resultBubbleAnchorWindow && !resultBubbleAnchorWindow.isDestroyed() && completedSessionId) {
+      if (!resultBubbleAnchorWindow.webContents.isDestroyed()) {
+        resultBubbleAnchorWindow.webContents.send('pet:speech-finished', { sessionId: completedSessionId });
+      }
+    }
+  } catch (e) {
+    logger.error(`[SpeechBubble] Error sending speech-finished event: ${e}`);
   }
   hideResultBubble();
 }
@@ -317,8 +333,14 @@ export function registerSpeechBubbleHandlers(): void {
     return isResultBubbleVisible();
   });
 
+  // 结果弹窗播放完毕
+  ipcMain.removeHandler('result-bubble:finished');
   ipcMain.handle('result-bubble:finished', (_, payload?: { sessionId?: string }) => {
     handleResultBubbleFinished(payload?.sessionId || null);
+    if (resultWindow && !resultWindow.isDestroyed()) {
+      resultWindow.close(); // 关闭并销毁窗口
+      resultWindow = null;
+    }
     return { success: true };
   });
 }

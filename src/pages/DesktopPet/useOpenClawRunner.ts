@@ -6,7 +6,7 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
 import { invokeIpc } from '@/lib/api-client';
 import { subscribeHostEvent } from '@/lib/host-events';
-import { hostApiFetch } from '@/lib/host-api';
+import { PET_CONFIG } from './constants';
 
 export interface ProcessingNode {
   id: string;
@@ -247,6 +247,7 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
     switch (state) {
       case 'started':
         runIdRef.current = data.runId as string;
+        callbacksRef.current.onStateChange?.('started' as any);
         break;
 
       case 'delta':
@@ -277,6 +278,7 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
           }
           return prev;
         });
+        callbacksRef.current.onStateChange?.('delta' as any);
         break;
 
       case 'final': {
@@ -299,10 +301,11 @@ export function useOpenClawRunner(options: UseOpenClawRunnerOptions = {}): UseOp
           }
         }
 
+        // 即使没有新的 finalResponse，只要 state 是 final 就表示完成了
         setResponse(prev => {
-          const res = finalResponse || prev;
-          console.log('[OpenClawRunner] Calling onComplete with:', res?.substring(0, 30));
-          callbacksRef.current.onComplete?.(res || undefined);
+          const res = finalResponse || prev || '';
+          console.log('[OpenClawRunner] Calling onComplete with:', res.substring(0, 30));
+          callbacksRef.current.onComplete?.(res);
           return res;
         });
         callbacksRef.current.onStateChange?.('final');

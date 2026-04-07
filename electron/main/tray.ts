@@ -4,6 +4,7 @@
  */
 import { Tray, Menu, BrowserWindow, app, nativeImage } from 'electron';
 import { join } from 'path';
+import { getResourcesDir } from '../utils/paths';
 
 let tray: Tray | null = null;
 
@@ -11,10 +12,7 @@ let tray: Tray | null = null;
  * Resolve the icons directory path (works in both dev and packaged mode)
  */
 function getIconsDir(): string {
-  if (app.isPackaged) {
-    return join(process.resourcesPath, 'resources', 'icons');
-  }
-  return join(__dirname, '../../resources/icons');
+  return join(getResourcesDir(), 'icons');
 }
 
 /**

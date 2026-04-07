@@ -75,7 +75,10 @@ export function ensureDir(dir: string): void {
  */
 export function getResourcesDir(): string {
   if (app.isPackaged) {
-    return join(process.resourcesPath, 'resources');
+    const packagedDir = join(process.resourcesPath, 'resources');
+    if (existsSync(packagedDir)) {
+      return packagedDir;
+    }
   }
   return join(__dirname, '../../resources');
 }
@@ -94,7 +97,10 @@ export function getPreloadPath(): string {
  */
 export function getOpenClawDir(): string {
   if (app.isPackaged) {
-    return join(process.resourcesPath, 'openclaw');
+    const packagedDir = join(process.resourcesPath, 'openclaw');
+    if (existsSync(packagedDir)) {
+      return packagedDir;
+    }
   }
   // Development: use node_modules/openclaw
   return join(__dirname, '../../node_modules/openclaw');

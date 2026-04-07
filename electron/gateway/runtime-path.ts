@@ -17,19 +17,23 @@ export function getRuntimeExecutableCandidates(): string[] {
   const target = `${process.platform}-${process.arch}`;
   const names = runtimeNames();
 
+  const candidates: string[] = [];
+
   if (app.isPackaged) {
-    return names.flatMap((name) => [
+    candidates.push(...names.flatMap((name) => [
       path.join(process.resourcesPath, 'bin', target, name),
       path.join(process.resourcesPath, 'bin', name),
-    ]);
+    ]));
   }
 
-  return names.flatMap((name) => [
+  candidates.push(...names.flatMap((name) => [
     path.join(process.cwd(), 'resources', 'bin', target, name),
     path.join(process.cwd(), 'resources', 'bin', name),
     path.join(__dirname, '../../resources/bin', target, name),
     path.join(__dirname, '../../resources/bin', name),
-  ]);
+  ]));
+
+  return candidates;
 }
 
 export function resolveRuntimeExecutablePath(): string {
@@ -45,26 +49,30 @@ export function getNodeExecutableCandidates(): string[] {
   const target = `${process.platform}-${process.arch}`;
   const name = nodeName();
 
+  const candidates: string[] = [];
+
   if (app.isPackaged) {
-    return [
+    candidates.push(
       path.join(process.resourcesPath, 'bin', target, name),
       path.join(process.resourcesPath, 'bin', name),
-    ];
+    );
   }
 
-  return [
+  candidates.push(
     path.join(process.cwd(), 'resources', 'bin', target, name),
     path.join(process.cwd(), 'resources', 'bin', name),
     path.join(__dirname, '../../resources/bin', target, name),
     path.join(__dirname, '../../resources/bin', name),
     name,
-  ];
+  );
+
+  return candidates;
 }
 
 export function resolveNodeExecutablePath(): string {
   const candidates = getNodeExecutableCandidates();
   const found = candidates.find((candidate) => {
-    if (candidate === 'node') return true;
+    if (candidate === 'node' || candidate === 'node.exe') return true;
     return existsSync(candidate);
   });
   if (found) {
