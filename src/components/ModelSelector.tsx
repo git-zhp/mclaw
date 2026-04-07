@@ -144,7 +144,7 @@ export function ModelSelector({ className }: ModelSelectorProps) {
         onChange={(event) => {
           void handleSelectModel(event);
         }}
-        className="h-10 w-auto min-w-[140px] max-w-[220px] rounded-full border-black/10 bg-transparent px-4 text-xs font-medium dark:border-white/10"
+        className="h-10 w-auto min-w-[140px] max-w-[220px] rounded-full border-black/10 bg-transparent pl-4 pr-10 text-xs font-medium dark:border-white/10"
         title={selectedModel || oneApiModels[0]}
         disabled={busy || !oneApiUser}
       >

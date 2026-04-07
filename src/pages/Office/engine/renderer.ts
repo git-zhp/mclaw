@@ -502,14 +502,14 @@ function renderBubbles(
     // 设置字体
     const mainFontSize = BUBBLE_FONT_SIZE;
     const subFontSize = BUBBLE_SUB_FONT_SIZE;
-    ctx.font = `bold ${mainFontSize}px "Courier New", monospace`;
+    ctx.font = `bold ${mainFontSize}px system-ui, -apple-system, sans-serif`;
 
     // 计算文字宽度
     const mainMetrics = ctx.measureText(ch.bubbleText);
     let bubbleWidth = mainMetrics.width + BUBBLE_PADDING_H * 2;
     
     if (ch.bubbleSubText) {
-      ctx.font = `${subFontSize}px "Courier New", monospace`;
+      ctx.font = `${subFontSize}px system-ui, -apple-system, sans-serif`;
       const subTextWidth = ctx.measureText(ch.bubbleSubText).width;
       bubbleWidth = Math.max(bubbleWidth, subTextWidth + BUBBLE_PADDING_H * 2);
     }
@@ -532,41 +532,74 @@ function renderBubbles(
     const actualArrowY = safeBubbleY + bubbleHeight;
 
     // 选择颜色
-    const bgColor = ch.bubbleType === 'complete' ? BUBBLE_COMPLETE_BG : BUBBLE_TASK_BG;
-    const borderColor = ch.bubbleType === 'complete' ? BUBBLE_COMPLETE_BORDER : BUBBLE_TASK_BORDER;
+    const bgColor = BUBBLE_TASK_BG; // desktop pet style is always white bg
+    const borderColor = BUBBLE_TASK_BORDER; // desktop pet style is always dark slate border
 
     // 绘制气泡背景
     ctx.fillStyle = bgColor;
     ctx.strokeStyle = borderColor;
     ctx.lineWidth = BUBBLE_BORDER_WIDTH;
     
-    // 添加气泡阴影效果
-    ctx.shadowColor = 'rgba(0, 0, 0, 0.2)';
-    ctx.shadowBlur = 4;
-    ctx.shadowOffsetY = 2;
-    
+    // 添加气泡阴影效果 (Desktop Pet Style: inset 0 -4px 0 rgba(0,0,0,0.05), 0 4px 0 #1e293b)
+    // 为了在 canvas 实现多重阴影，我们先画实体下阴影，再画背景
+    ctx.fillStyle = borderColor; // 下阴影的颜色
+    const shadowOffset = 4;
     ctx.beginPath();
     if (typeof ctx.roundRect === 'function') {
-      ctx.roundRect(bubbleX, safeBubbleY, bubbleWidth, bubbleHeight, 4);
+      ctx.roundRect(bubbleX, safeBubbleY + shadowOffset, bubbleWidth, bubbleHeight, 12);
     } else {
-      // 兼容不支持 roundRect 的环境
+      ctx.rect(bubbleX, safeBubbleY + shadowOffset, bubbleWidth, bubbleHeight);
+    }
+    ctx.fill();
+
+    // 再画真正的背景
+    ctx.fillStyle = bgColor;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(bubbleX, safeBubbleY, bubbleWidth, bubbleHeight, 12);
+    } else {
       ctx.rect(bubbleX, safeBubbleY, bubbleWidth, bubbleHeight);
     }
     ctx.fill();
     
-    // 移除阴影以绘制边框和文字
-    ctx.shadowColor = 'transparent';
-    ctx.shadowBlur = 0;
-    ctx.shadowOffsetY = 0;
+    // 内阴影通过画一个半透明的底边矩形模拟
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.05)';
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      // 裁剪区域为气泡底部
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(bubbleX, safeBubbleY, bubbleWidth, bubbleHeight, 12);
+      ctx.clip();
+      ctx.fillRect(bubbleX, safeBubbleY + bubbleHeight - 4, bubbleWidth, 4);
+      ctx.restore();
+    }
     
+    // 描边
+    ctx.beginPath();
+    if (typeof ctx.roundRect === 'function') {
+      ctx.roundRect(bubbleX, safeBubbleY, bubbleWidth, bubbleHeight, 12);
+    } else {
+      ctx.rect(bubbleX, safeBubbleY, bubbleWidth, bubbleHeight);
+    }
     ctx.stroke();
 
-    // 绘制底部小三角指针
+    // 绘制底部小三角指针 (Desktop Pet Style: rotated square)
     const arrowX = charScreenX;
+    // 先画指针的阴影
+    ctx.fillStyle = borderColor;
+    ctx.beginPath();
+    ctx.moveTo(arrowX - BUBBLE_ARROW_SIZE - 2, actualArrowY);
+    ctx.lineTo(arrowX + BUBBLE_ARROW_SIZE + 2, actualArrowY);
+    ctx.lineTo(arrowX, actualArrowY + BUBBLE_ARROW_SIZE + 4);
+    ctx.closePath();
+    ctx.fill();
+
+    // 画指针本体
     ctx.fillStyle = bgColor;
     ctx.beginPath();
-    ctx.moveTo(arrowX - BUBBLE_ARROW_SIZE, actualArrowY - 1); // 减1以盖住边框
-    ctx.lineTo(arrowX + BUBBLE_ARROW_SIZE, actualArrowY - 1);
+    ctx.moveTo(arrowX - BUBBLE_ARROW_SIZE, actualArrowY - BUBBLE_BORDER_WIDTH); // 盖住边框
+    ctx.lineTo(arrowX + BUBBLE_ARROW_SIZE, actualArrowY - BUBBLE_BORDER_WIDTH);
     ctx.lineTo(arrowX, actualArrowY + BUBBLE_ARROW_SIZE);
     ctx.closePath();
     ctx.fill();
@@ -579,24 +612,28 @@ function renderBubbles(
     ctx.lineTo(arrowX + BUBBLE_ARROW_SIZE, actualArrowY);
     ctx.stroke();
 
+    // 悬浮动画模拟：这里由于是根据 Timer 计算出来的，实际效果取决于上一级的 Y 偏移
+    // 为了简单模拟上下浮动，基于当前的时间戳给 Y 加一个小偏移
+    const floatOffset = Math.sin(Date.now() / 300) * 2;
+    const textY = safeBubbleY + BUBBLE_PADDING_V + floatOffset;
+
     // 绘制主文字
-    ctx.fillStyle = '#000000'; // 加深颜色确保可见
-    ctx.font = `bold ${mainFontSize}px "Courier New", monospace`;
+    ctx.fillStyle = ch.bubbleType === 'complete' ? '#22c55e' : '#334155'; // 成功绿色，任务深灰
+    ctx.font = `bold ${mainFontSize}px system-ui, -apple-system, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText(ch.bubbleText, charScreenX, safeBubbleY + BUBBLE_PADDING_V);
+    ctx.fillText(ch.bubbleText, charScreenX, textY);
 
     // 绘制子文字
     if (ch.bubbleSubText) {
-      ctx.fillStyle = '#444444';
-      ctx.font = `${subFontSize}px "Courier New", monospace`;
+      ctx.fillStyle = '#64748b'; // slate-500
+      ctx.font = `${subFontSize}px system-ui, -apple-system, sans-serif`;
       // 截断过长的副文字
       let subText = ch.bubbleSubText;
       if (ctx.measureText(subText).width > bubbleWidth - BUBBLE_PADDING_H * 2) {
-        // 简单截断
-        subText = subText.substring(0, 15) + '...';
+        subText = subText.substring(0, 20) + '...';
       }
-      ctx.fillText(subText, charScreenX, safeBubbleY + BUBBLE_PADDING_V + mainFontSize + 2);
+      ctx.fillText(subText, charScreenX, textY + mainFontSize + 4);
     }
 
     ctx.restore();

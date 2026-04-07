@@ -84,7 +84,6 @@ export function createCharacter(
     path: [],
     moveProgress: 0,
     currentTool: null,
-    currentAction: null,
     currentFilePath: null,
     palette,
     hueShift: 0,

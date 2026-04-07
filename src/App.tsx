@@ -16,6 +16,7 @@ import { Channels } from './pages/Channels';
 import { Skills } from './pages/Skills';
 import { Cron } from './pages/Cron';
 import { Settings } from './pages/Settings';
+import { Assistants } from './pages/Assistants';
 import { Setup } from './pages/Setup';
 import { Login } from './pages/Login';
 import DesktopPet from './pages/DesktopPet';
@@ -198,6 +199,7 @@ function App() {
             <Route element={<MainLayout />}>
               <Route path="/" element={<Chat />} />
               <Route path="/models" element={<Navigate to="/" replace />} />
+              <Route path="/assistants" element={<Assistants />} />
               <Route path="/agents" element={<Agents />} />
               <Route path="/channels" element={<Channels />} />
               <Route path="/skills" element={<Skills />} />

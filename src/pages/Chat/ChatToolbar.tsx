@@ -4,11 +4,12 @@
  * Rendered in the Header when on the Chat page.
  */
 import { useMemo } from 'react';
-import { RefreshCw, Brain, Bot } from 'lucide-react';
+import { RefreshCw, Brain, Bot, MonitorPlay } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useChatStore } from '@/stores/chat';
 import { useAgentsStore } from '@/stores/agents';
+import { useSettingsStore } from '@/stores/settings';
 import { cn } from '@/lib/utils';
 import { useTranslation } from 'react-i18next';
 
@@ -19,6 +20,8 @@ export function ChatToolbar() {
   const toggleThinking = useChatStore((s) => s.toggleThinking);
   const currentAgentId = useChatStore((s) => s.currentAgentId);
   const agents = useAgentsStore((s) => s.agents);
+  const officePanelOpen = useSettingsStore((state) => state.officePanelOpen);
+  const toggleOfficePanel = useSettingsStore((state) => state.toggleOfficePanel);
   const { t } = useTranslation('chat');
 
   const currentAgentName = useMemo(
@@ -64,6 +67,24 @@ export function ChatToolbar() {
         </TooltipTrigger>
         <TooltipContent>
           <p>{showThinking ? t('toolbar.hideThinking') : t('toolbar.showThinking')}</p>
+        </TooltipContent>
+      </Tooltip>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(
+              'h-8 w-8',
+              officePanelOpen && 'bg-primary/10 text-primary',
+            )}
+            onClick={toggleOfficePanel}
+          >
+            <MonitorPlay className="h-4 w-4" />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>
+          <p>{t('toolbar.pixelOffice')}</p>
         </TooltipContent>
       </Tooltip>
     </div>

@@ -99,20 +99,20 @@ export const BUBBLE_VERTICAL_OFFSET_PX = 24;
 export const WAITING_BUBBLE_DURATION_SEC = 2.0;
 export const DISMISS_BUBBLE_FAST_FADE_SEC = 0.3;
 
-// 像素风格气泡样式
-export const BUBBLE_TASK_BG = '#EEEEFF';
-export const BUBBLE_TASK_BORDER = '#555566';
-export const BUBBLE_COMPLETE_BG = '#E0FFE0';
-export const BUBBLE_COMPLETE_BORDER = '#336633';
-export const BUBBLE_FONT_SIZE = 9;
-export const BUBBLE_SUB_FONT_SIZE = 7;
-export const BUBBLE_PADDING_H = 6;
-export const BUBBLE_PADDING_V = 4;
-export const BUBBLE_MIN_WIDTH = 50;
-export const BUBBLE_MAX_WIDTH = 140;
-export const BUBBLE_BORDER_WIDTH = 1;
-export const BUBBLE_ARROW_SIZE = 5;
-export const BUBBLE_GAP_ABOVE_HEAD = 4;
+// 像素风格气泡样式 (Desktop Pet Style)
+export const BUBBLE_TASK_BG = '#ffffff';
+export const BUBBLE_TASK_BORDER = '#1e293b';
+export const BUBBLE_COMPLETE_BG = '#ffffff';
+export const BUBBLE_COMPLETE_BORDER = '#1e293b';
+export const BUBBLE_FONT_SIZE = 12;
+export const BUBBLE_SUB_FONT_SIZE = 10;
+export const BUBBLE_PADDING_H = 12;
+export const BUBBLE_PADDING_V = 10;
+export const BUBBLE_MIN_WIDTH = 80;
+export const BUBBLE_MAX_WIDTH = 200;
+export const BUBBLE_BORDER_WIDTH = 3;
+export const BUBBLE_ARROW_SIZE = 6;
+export const BUBBLE_GAP_ABOVE_HEAD = 16;
 export const BUBBLE_TASK_DURATION_SEC = 5.0;
 export const BUBBLE_COMPLETE_DURATION_SEC = 3.0;
 

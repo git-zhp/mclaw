@@ -15,6 +15,7 @@
         "refresh": "Refresh chat",
         "showThinking": "Show thinking",
         "hideThinking": "Hide thinking",
+        "pixelOffice": "Pixel Office",
         "currentAgent": "Talking to {{agent}}"
     },
     "composer": {

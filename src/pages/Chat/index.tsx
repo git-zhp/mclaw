@@ -14,6 +14,7 @@ import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { ChatMessage } from './ChatMessage';
 import { ChatInput } from './ChatInput';
 import { ChatToolbar } from './ChatToolbar';
+import { ModelSelector } from '@/components/ModelSelector';
 import { extractImages, extractText, extractThinking, extractToolUse } from './message-utils';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
@@ -21,7 +22,11 @@ import { useStickToBottomInstant } from '@/hooks/use-stick-to-bottom-instant';
 import { useMinLoading } from '@/hooks/use-min-loading';
 import { motion, AnimatePresence } from 'framer-motion';
 
-export function Chat() {
+interface ChatProps {
+  hideAgentPicker?: boolean;
+}
+
+export function Chat({ hideAgentPicker = false }: ChatProps = {}) {
   const { t } = useTranslation('chat');
   const gatewayStatus = useGatewayStore((s) => s.status);
   const isGatewayRunning = gatewayStatus.state === 'running';
@@ -95,7 +100,8 @@ export function Chat() {
   return (
     <div className={cn("relative flex flex-col -m-6 transition-colors duration-500 dark:bg-background")} style={{ height: 'calc(100vh - 2.5rem)' }}>
       {/* Toolbar */}
-      <div className="flex shrink-0 items-center justify-end px-4 py-2">
+      <div className="flex shrink-0 items-center justify-between px-4 py-2">
+        <ModelSelector className="shrink-0 self-center" />
         <ChatToolbar />
       </div>
 
@@ -212,6 +218,7 @@ export function Chat() {
         disabled={!isGatewayRunning}
         sending={sending}
         isEmpty={isEmpty}
+        hideAgentPicker={hideAgentPicker}
       />
 
       {/* Transparent loading overlay */}

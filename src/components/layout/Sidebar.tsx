@@ -7,13 +7,14 @@ import { useEffect, useMemo, useState, useRef } from 'react';
 import { NavLink, useLocation, useNavigate } from 'react-router-dom';
 import {
   Network,
-  Bot,
+  // Bot,
+  MessageSquare,
   Puzzle,
   Clock,
   Settings as SettingsIcon,
   PanelLeftClose,
   PanelLeft,
-  Plus,
+  // Plus,
   Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -124,7 +125,7 @@ export function Sidebar() {
   const sessionLabels = useChatStore((s) => s.sessionLabels);
   const sessionLastActivity = useChatStore((s) => s.sessionLastActivity);
   const switchSession = useChatStore((s) => s.switchSession);
-  const newSession = useChatStore((s) => s.newSession);
+  // const newSession = useChatStore((s) => s.newSession);
   const deleteSession = useChatStore((s) => s.deleteSession);
   const loadSessions = useChatStore((s) => s.loadSessions);
   const loadHistory = useChatStore((s) => s.loadHistory);
@@ -259,7 +260,8 @@ export function Sidebar() {
   }
 
   const navItems = [
-    { to: '/agents', icon: <Bot className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.agents') },
+    { to: '/assistants', icon: <MessageSquare className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.assistants') },
+    // { to: '/agents', icon: <Bot className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.agents') },
     { to: '/channels', icon: <Network className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.channels') },
     { to: '/skills', icon: <Puzzle className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.skills') },
     { to: '/cron', icon: <Clock className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.cronTasks') },
@@ -270,7 +272,7 @@ export function Sidebar() {
     <aside
       className={cn(
         'flex shrink-0 flex-col bg-white dark:bg-background border-r border-black/5 dark:border-white/5 transition-all duration-300',
-        sidebarCollapsed ? 'w-16' : 'w-64'
+        sidebarCollapsed ? 'w-16' : 'w-44'
       )}
     >
       {/* Top Header */}
@@ -313,6 +315,7 @@ export function Sidebar() {
           </Button>
         )}
 
+        {/* 
         <button
           onClick={() => {
             const { messages } = useChatStore.getState();
@@ -330,6 +333,7 @@ export function Sidebar() {
           <Plus className="h-[18px] w-[18px]" strokeWidth={2.5} />
           {!sidebarCollapsed && <span className="flex-1 text-left">{t('sidebar.newChat')}</span>}
         </button>
+        */}
 
         {navItems.map((item) => (
           <NavItem

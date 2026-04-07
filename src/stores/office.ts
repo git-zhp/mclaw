@@ -43,8 +43,8 @@ interface OfficeState {
   // 工作区根目录（按代理 ID）
   workspaceRoots: Record<string, string>;
 
-  // 已处理工具 ID（去重）
-  processedToolIds: Set<string>;
+  // 已处理工具 ID（去重，按 agentId 分组）
+  processedToolIds: Record<string, Set<string>>;
 
   // 是否已初始化
   isInitialized: boolean;
@@ -57,9 +57,6 @@ interface OfficeState {
   /** 清理 */
   cleanup: () => void;
 
-  /** 处理流式消息（提取 tool_use） */
-  processStreamingMessage: (message: unknown, agentId: string, isSending: boolean) => void;
-
   /** 同步代理列表 */
   syncAgents: (agents: Array<{ id: string; name: string; workspace?: string }>) => void;
 
@@ -67,7 +64,10 @@ interface OfficeState {
   updateAgentActivity: (agentId: string, isActive: boolean, tool?: string, filePath?: string) => void;
 
   /** 添加活动日志 */
-  addActivityLog: (entry: Omit<ActivityLogEntry, 'id'>) => void;
+  addActivityLog: (entry: Omit<ActivityLogEntry, 'id'> & { id?: string }) => void;
+
+  /** 更新活动日志状态 */
+  updateActivityLog: (id: string, updates: Partial<ActivityLogEntry>) => void;
 
   /** 设置工作区根目录 */
   setWorkspaceRoot: (agentId: string, workspace: string) => void;
@@ -75,8 +75,8 @@ interface OfficeState {
   /** 清除日志 */
   clearLogs: () => void;
 
-  /** 重置已处理工具 */
-  resetProcessedTools: () => void;
+  /** 重置已处理工具（按 agentId） */
+  resetProcessedTools: (agentId: string) => void;
 
   /** 更新统计信息 */
   updateStats: () => void;
@@ -90,8 +90,6 @@ interface OfficeState {
 let chatUnsubscribe: (() => void) | null = null;
 let backgroundUnsubscribers: Array<() => void> = [];
 let agentsUnsubscribe: (() => void) | null = null;
-let prevSendingState = false;
-let prevStreamingMessage: unknown = null;
 
 function getAgentIdFromSessionKey(sessionKey: string | undefined | null): string {
   if (!sessionKey || typeof sessionKey !== 'string') return 'main';
@@ -115,7 +113,7 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
     lastUpdated: Date.now(),
   },
   workspaceRoots: {},
-  processedToolIds: new Set(),
+  processedToolIds: {},
   isInitialized: false,
 
   // ── initialize ─────────────────────────────────────────────────────
@@ -142,24 +140,112 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
           if (!sessionKey) return;
           
           const agentId = getAgentIdFromSessionKey(sessionKey);
-          import('./chat').then(({ useChatStore }) => {
-            if (agentId === useChatStore.getState().currentAgentId) return; // 交给 chatStore 处理
-            
-            const phase = data.phase ?? p.phase;
-            const officeStore = get();
-            
-            if (!gameState.getCharacter(agentId)) {
-              gameState.addCharacter(agentId, agentId);
+          const officeStore = get();
+          
+          if (!gameState.getCharacter(agentId)) {
+            gameState.addCharacter(agentId, agentId);
+          }
+          
+          const ch = gameState.getCharacter(agentId);
+          if (!ch) return;
+
+          // Handle AgentEventPayload
+          const stream = data.stream as string;
+          const eventData = (data.data && typeof data.data === 'object') ? (data.data as Record<string, unknown>) : {};
+          
+          if (stream === 'lifecycle') {
+            const phase = eventData.phase;
+            if (phase === 'start') {
+              ch.isActive = true;
+              gameState.showBubble(agentId, 'task', '🚀 收到任务', '思考中...', 3);
+            } else if (phase === 'end' || phase === 'error' || phase === 'fallback') {
+              officeStore.updateAgentActivity(agentId, false);
+              
+              set((s) => ({
+                activityLog: s.activityLog.map(log => 
+                  (log.agentId === agentId && log.status === 'running')
+                    ? { ...log, status: phase === 'error' || phase === 'fallback' ? 'error' : 'completed' }
+                    : log
+                )
+              }));
+
+              officeStore.resetProcessedTools(agentId);
             }
+          } else if (stream === 'item') {
+            const phase = eventData.phase;
+            const kind = eventData.kind as string;
+            const title = (eventData.title as string) || '';
+            const name = (eventData.name as string) || '';
             
+            if (phase === 'start') {
+              // start working on a tool/command
+              ch.isActive = true;
+              const toolName = name || kind;
+              startWorking(ch, toolName, gameState.seats);
+              ch.currentTool = toolName;
+              
+              const toolInfo = getToolLabel(toolName);
+              gameState.showBubble(agentId, 'task', `${toolInfo.icon} ${toolInfo.label}`, title, 5);
+
+              // 避免重复记录日志
+              const toolId = eventData.toolCallId as string || eventData.itemId as string;
+              const processedTools = get().processedToolIds[agentId] || new Set();
+              if (toolId && !processedTools.has(toolId)) {
+                set(s => ({
+                  processedToolIds: {
+                    ...s.processedToolIds,
+                    [agentId]: new Set(s.processedToolIds[agentId] || new Set()).add(toolId)
+                  }
+                }));
+                get().addActivityLog({
+                  id: toolId,
+                  timestamp: Date.now(),
+                  agentId,
+                  agentName: ch.name,
+                  action: toolName,
+                  actionLabel: `${toolInfo.icon} ${toolInfo.label}`,
+                  filePath: title,
+                  directory: title ? extractDirectory(title) : null,
+                  room: ch.area,
+                  status: 'running',
+                });
+              }
+            } else if (phase === 'end') {
+              // finish working on a tool/command
+              if (eventData.status === 'completed') {
+                gameState.showBubble(agentId, 'complete', '✅ 步骤完成', title, 3);
+              } else if (eventData.status === 'failed') {
+                gameState.showBubble(agentId, 'complete', '❌ 步骤失败', title, 3);
+              }
+              
+              // 更新日志状态
+              const toolId = eventData.toolCallId as string || eventData.itemId as string;
+              if (toolId) {
+                get().updateActivityLog(toolId, {
+                  status: eventData.status === 'failed' ? 'error' : 'completed'
+                });
+              }
+            }
+          } else {
+            // Fallback for old gateway format or other notifications
+            const phase = data.phase ?? p.phase;
             if (phase === 'completed' || phase === 'done' || phase === 'error' || phase === 'failed') {
               officeStore.updateAgentActivity(agentId, false);
-              officeStore.resetProcessedTools();
+              
+              set((s) => ({
+                activityLog: s.activityLog.map(log => 
+                  (log.agentId === agentId && log.status === 'running')
+                    ? { ...log, status: phase === 'error' || phase === 'failed' ? 'error' : 'completed' }
+                    : log
+                )
+              }));
+
+              officeStore.resetProcessedTools(agentId);
             } else if (phase === 'started') {
-              const ch = gameState.getCharacter(agentId);
-              if (ch) ch.isActive = true;
+              ch.isActive = true;
+              gameState.showBubble(agentId, 'task', '🚀 收到任务', '思考中...', 3);
             }
-          });
+          }
         }
       )
     );
@@ -176,98 +262,91 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   
         const agentId = getAgentIdFromSessionKey(sessionKey);
         
-        import('./chat').then(({ useChatStore }) => {
-          if (agentId === useChatStore.getState().currentAgentId) return; // 交给 chatStore 处理
+        const state = payload.state || chatData.state;
+        const officeStore = get();
+        
+        if (!gameState.getCharacter(agentId)) {
+          gameState.addCharacter(agentId, agentId);
+        }
+        
+        if (state === 'final' || state === 'error' || state === 'aborted' || payload.stopReason || payload.stop_reason) {
+          officeStore.updateAgentActivity(agentId, false);
           
-          const state = payload.state || chatData.state;
-          const officeStore = get();
-          
-          if (!gameState.getCharacter(agentId)) {
-            gameState.addCharacter(agentId, agentId);
+          // 将所有仍在 running 的日志设为 completed/error
+          set((s) => ({
+            activityLog: s.activityLog.map(log => 
+              (log.agentId === agentId && log.status === 'running')
+                ? { ...log, status: state === 'error' || state === 'aborted' ? 'error' : 'completed' }
+                : log
+            )
+          }));
+
+          officeStore.resetProcessedTools(agentId);
+          return;
+        }
+
+        // 处理增量状态，如果还没有标记活跃，则将其置为活跃
+        if (state === 'started' || state === 'delta') {
+          const ch = gameState.getCharacter(agentId);
+          if (ch && !ch.isActive) {
+            ch.isActive = true;
+            gameState.showBubble(agentId, 'task', '🚀 收到任务', '思考中...', 3);
           }
-          
-          if (state === 'final' || state === 'error' || state === 'aborted' || payload.stopReason || payload.stop_reason) {
-            officeStore.updateAgentActivity(agentId, false);
-            officeStore.resetProcessedTools();
-            return;
-          }
-  
-          // 从原始 delta 提取 toolName (针对后台渠道消息)
-          let toolName = '';
-          if (Array.isArray(payload.tool_calls)) {
-            for (const tc of payload.tool_calls) {
-              if (tc.function && tc.function.name) {
-                toolName = tc.function.name;
-                break;
-              }
+        }
+
+        // 从原始 delta 提取 toolName (针对后台渠道消息)
+        let toolName = '';
+        let filePath: string | null = null;
+        
+        // 提取 tool calls
+        const toolUses = parseToolUseFromMessage(payload);
+        if (toolUses.length > 0) {
+          const firstTool = toolUses[0];
+          toolName = firstTool.toolName;
+          filePath = firstTool.filePath;
+        }
+
+        if (toolName) {
+          const ch = gameState.getCharacter(agentId);
+          if (ch) {
+            startWorking(ch, toolName, gameState.seats);
+            ch.currentTool = toolName;
+            if (filePath) {
+              ch.currentFilePath = filePath;
+              const workspace = get().workspaceRoots[agentId] || '';
+              ch.area = extractRoomFromPath(filePath, workspace);
             }
-          } else if (Array.isArray(payload.content)) {
-            for (const block of payload.content) {
-              if ((block.type === 'tool_use' || block.type === 'toolCall') && block.name) {
-                toolName = block.name;
-                break;
-              }
+            const toolInfo = getToolLabel(toolName);
+            gameState.showBubble(agentId, 'task', `${toolInfo.icon} ${toolInfo.label}`, extractFileName(filePath) || undefined, 5);
+            
+            // 避免重复记录日志
+            const toolId = toolUses[0]?.toolId;
+            const processedTools = get().processedToolIds[agentId] || new Set();
+            if (toolId && !processedTools.has(toolId)) {
+              set(s => ({
+                processedToolIds: {
+                  ...s.processedToolIds,
+                  [agentId]: new Set(s.processedToolIds[agentId] || new Set()).add(toolId)
+                }
+              }));
+              get().addActivityLog({
+                id: toolId,
+                timestamp: Date.now(),
+                agentId,
+                agentName: ch.name,
+                action: toolName,
+                actionLabel: `${toolInfo.icon} ${toolInfo.label}`,
+                filePath,
+                directory: filePath ? extractDirectory(filePath) : null,
+                room: ch.area,
+                status: 'running',
+              });
             }
           }
-  
-          if (toolName) {
-            const ch = gameState.getCharacter(agentId);
-            if (ch && ch.currentTool !== toolName) {
-              startWorking(ch, toolName, gameState.seats);
-              const toolInfo = getToolLabel(toolName);
-              gameState.showBubble(agentId, 'task', `${toolInfo.icon} ${toolInfo.label}`);
-            }
-          }
-        });
+        }
       })
     );
     // --------------------------------
-
-    // 动态导入 Chat Store 避免循环依赖
-    import('./chat').then(({ useChatStore }) => {
-      console.log('[Office Store] Chat Store subscription setup...');
-      chatUnsubscribe = useChatStore.subscribe((state) => {
-        const officeStore = get();
-        const agentId = state.currentAgentId || 'main';
-
-        // 调试日志：监控 Chat Store 状态变化
-        console.log(`[Office Store] Chat state changed: sending=${state.sending}, hasStreamingMessage=${!!state.streamingMessage}, agentId=${agentId}`);
-
-        // 确保角色存在
-        if (!gameState.getCharacter(agentId)) {
-          // addCharacter 内部已经调用 initMatrixEffect
-          gameState.addCharacter(agentId, agentId);
-        }
-
-        // 获取角色
-        const ch = gameState.getCharacter(agentId);
-
-        // 监听 sending 状态变化
-        if (ch) {
-          if (state.sending && !prevSendingState) {
-            // 开始发送 → 代理开始工作
-            ch.isActive = true;
-          } else if (!state.sending && prevSendingState) {
-            // 停止发送 → 代理停止工作
-            officeStore.updateAgentActivity(agentId, false);
-            officeStore.resetProcessedTools();
-          }
-        }
-        prevSendingState = state.sending;
-
-        // 处理流式消息中的 tool_use
-        if (state.streamingMessage && state.streamingMessage !== prevStreamingMessage) {
-          console.log('[Office Store] Processing streaming message...', {
-            messageType: typeof state.streamingMessage,
-            hasContent: !!(state.streamingMessage as Record<string, unknown>)?.content,
-          });
-          officeStore.processStreamingMessage(state.streamingMessage, agentId, state.sending);
-        }
-        prevStreamingMessage = state.streamingMessage;
-      });
-    }).catch((err) => {
-      console.error('Failed to subscribe to chat store:', err);
-    });
 
     // 订阅 Agents Store 同步代理列表
     import('./agents').then(({ useAgentsStore }) => {
@@ -282,6 +361,24 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
       console.error('Failed to subscribe to agents store:', err);
     });
 
+    // 订阅 Chat Store 以实现用户发送消息时的“零延迟”乐观 UI 反馈
+    import('./chat').then(({ useChatStore }) => {
+      chatUnsubscribe = useChatStore.subscribe((state, prevState) => {
+        // 当用户点击发送，Chat Store 的 sending 状态由 false 变为 true 时
+        if (state.sending && !prevState.sending) {
+          const agentId = state.currentAgentId || 'main';
+          const ch = gameState.getCharacter(agentId);
+          // 如果角色存在且当前未处于活跃状态，立即显示收到任务气泡
+          if (ch && !ch.isActive) {
+            ch.isActive = true;
+            gameState.showBubble(agentId, 'task', '🚀 收到任务', '思考中...', 3);
+          }
+        }
+      });
+    }).catch((err) => {
+      console.error('Failed to subscribe to chat store:', err);
+    });
+
     set({ isInitialized: true });
   },
 
@@ -290,89 +387,15 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   cleanup: () => {
     backgroundUnsubscribers.forEach(unsub => unsub());
     backgroundUnsubscribers = [];
-    if (chatUnsubscribe) {
-      chatUnsubscribe();
-      chatUnsubscribe = null;
-    }
     if (agentsUnsubscribe) {
       agentsUnsubscribe();
       agentsUnsubscribe = null;
     }
-    prevSendingState = false;
-    prevStreamingMessage = null;
+    if (chatUnsubscribe) {
+      chatUnsubscribe();
+      chatUnsubscribe = null;
+    }
     set({ isInitialized: false });
-  },
-
-  // ── processStreamingMessage ────────────────────────────────────────
-
-  processStreamingMessage: (message, agentId, isSending) => {
-    console.log(`[Office Store] processStreamingMessage called: agentId=${agentId}, isSending=${isSending}`);
-    if (!isSending) {
-      console.log('[Office Store] Skipping: not sending');
-      return;
-    }
-
-    const toolUses = parseToolUseFromMessage(message);
-    console.log(`[Office Store] Parsed ${toolUses.length} tool uses from message`);
-    const { processedToolIds, workspaceRoots } = get();
-
-    for (const { toolId, toolName, filePath } of toolUses) {
-      const ch = gameState.getCharacter(agentId);
-      if (!ch) continue;
-
-      if (processedToolIds.has(toolId)) {
-        // 如果已经处理过，但现在有了新的 filePath，更新气泡和状态
-        if (filePath && ch.currentFilePath !== filePath && ch.currentTool === toolName) {
-          ch.currentFilePath = filePath;
-          const workspace = workspaceRoots[agentId] || '';
-          ch.area = extractRoomFromPath(filePath, workspace);
-          
-          const toolInfo = getToolLabel(toolName);
-          const bubbleText = `${toolInfo.icon} ${toolInfo.label}`;
-          const bubbleSubText = extractFileName(filePath);
-          gameState.showBubble(agentId, 'task', bubbleText, bubbleSubText ?? undefined);
-        }
-        continue;
-      }
-
-      console.log(`[Office Store] Processing tool: ${toolName} (${toolId}), filePath=${filePath}`);
-      // 标记已处理
-      processedToolIds.add(toolId);
-
-      // 设置当前工具，触发工作动画
-      startWorking(ch, toolName, gameState.seats);
-
-      // 设置文件路径
-      ch.currentFilePath = filePath;
-
-      // 从文件路径提取区域
-      const workspace = workspaceRoots[agentId] || '';
-      const room = filePath ? extractRoomFromPath(filePath, workspace) : 'root';
-      ch.area = room;
-
-      // 获取工具标签
-      const toolInfo = getToolLabel(toolName);
-
-      // 显示 task 气泡
-      const bubbleText = `${toolInfo.icon} ${toolInfo.label}`;
-      const bubbleSubText = extractFileName(filePath);
-      gameState.showBubble(agentId, 'task', bubbleText, bubbleSubText ?? undefined);
-
-      // 添加活动日志
-      get().addActivityLog({
-        timestamp: Date.now(),
-        agentId,
-        agentName: ch.name,
-        action: toolName,
-        actionLabel: `${toolInfo.icon} ${toolInfo.label}`,
-        filePath,
-        directory: filePath ? extractDirectory(filePath) : null,
-        room,
-        status: 'running',
-      });
-    }
-
-    get().updateStats();
   },
 
   // ── syncAgents ─────────────────────────────────────────────────────
@@ -436,22 +459,21 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
         const toolInfo = getToolLabel(tool);
         const bubbleText = `${toolInfo.icon} ${toolInfo.label}`;
         const bubbleSubText = extractFileName(filePath ?? null);
-        gameState.showBubble(agentId, 'task', bubbleText, bubbleSubText ?? undefined);
+        gameState.showBubble(agentId, 'task', bubbleText, bubbleSubText ?? undefined, 5);
       }
     } else {
-      // 显示 complete 气泡（如果之前有工具在执行）
+      // 显示 complete 气泡
       if (ch.currentTool) {
         const bubbleSubText = extractFileName(ch.currentFilePath);
-        gameState.showBubble(agentId, 'complete', '✅ 完成', bubbleSubText ?? undefined);
+        gameState.showBubble(agentId, 'complete', '✅ 完成任务', bubbleSubText ?? undefined, 5);
       } else {
-        // 没有工具执行，直接消除气泡
-        gameState.dismissBubble(agentId);
+        // 没有工具执行，也显示完成任务
+        gameState.showBubble(agentId, 'complete', '✅ 完成任务', undefined, 5);
       }
 
       ch.isActive = false;
       stopWorking(ch);
       ch.currentTool = null;
-      ch.currentAction = null;
       ch.currentFilePath = null;
     }
 
@@ -463,23 +485,46 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
   addActivityLog: (entry) => {
     const newEntry: ActivityLogEntry = {
       ...entry,
-      id: `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`,
+      id: entry.id || `${Date.now()}-${Math.random().toString(36).substring(2, 11)}`,
     };
 
     set((state) => {
-      const logs = [newEntry, ...state.activityLog].slice(0, MAX_LOG_ENTRIES);
+      // 检查是否已存在同 id 日志
+      const existingIdx = state.activityLog.findIndex(log => log.id === newEntry.id);
+      let newLogs;
+      if (existingIdx >= 0) {
+        newLogs = [...state.activityLog];
+        newLogs[existingIdx] = newEntry;
+      } else {
+        newLogs = [newEntry, ...state.activityLog].slice(0, MAX_LOG_ENTRIES);
+      }
 
       const stats = { ...state.stats };
-      stats.totalActions++;
-      stats.lastUpdated = Date.now();
-      if (entry.room) {
-        stats.actionsByRoom = stats.actionsByRoom || {};
-        stats.actionsByRoom[entry.room] = (stats.actionsByRoom[entry.room] || 0) + 1;
+      if (existingIdx < 0) { // 只在新增时增加统计
+        stats.totalActions++;
+        stats.lastUpdated = Date.now();
+        if (entry.room) {
+          stats.actionsByRoom = stats.actionsByRoom || {};
+          stats.actionsByRoom[entry.room] = (stats.actionsByRoom[entry.room] || 0) + 1;
+        }
+        stats.actionsByAgent = stats.actionsByAgent || {};
+        stats.actionsByAgent[entry.agentId] = (stats.actionsByAgent[entry.agentId] || 0) + 1;
       }
-      stats.actionsByAgent = stats.actionsByAgent || {};
-      stats.actionsByAgent[entry.agentId] = (stats.actionsByAgent[entry.agentId] || 0) + 1;
 
-      return { activityLog: logs, stats };
+      return { activityLog: newLogs, stats };
+    });
+  },
+
+  // ── updateActivityLog ──────────────────────────────────────────────
+
+  updateActivityLog: (id, updates) => {
+    set((state) => {
+      const idx = state.activityLog.findIndex(log => log.id === id);
+      if (idx < 0) return state;
+
+      const newLogs = [...state.activityLog];
+      newLogs[idx] = { ...newLogs[idx], ...updates };
+      return { activityLog: newLogs };
     });
   },
 
@@ -510,8 +555,12 @@ export const useOfficeStore = create<OfficeState>((set, get) => ({
 
   // ── resetProcessedTools ────────────────────────────────────────────
 
-  resetProcessedTools: () => {
-    set({ processedToolIds: new Set() });
+  resetProcessedTools: (agentId) => {
+    set((state) => {
+      const newProcessedToolIds = { ...state.processedToolIds };
+      delete newProcessedToolIds[agentId];
+      return { processedToolIds: newProcessedToolIds };
+    });
   },
 
   // ── updateStats ────────────────────────────────────────────────────

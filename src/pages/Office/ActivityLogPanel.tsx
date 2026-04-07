@@ -67,7 +67,8 @@ export function ActivityLogPanel({
           entry.action.toLowerCase().includes(lower) ||
           entry.actionLabel.toLowerCase().includes(lower) ||
           (entry.filePath && entry.filePath.toLowerCase().includes(lower)) ||
-          (entry.room && entry.room.toLowerCase().includes(lower))
+          (entry.room && entry.room.toLowerCase().includes(lower)) ||
+          entry.status.toLowerCase().includes(lower)
       );
     }
 

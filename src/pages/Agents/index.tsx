@@ -346,7 +346,7 @@ function ChannelLogo({ type }: { type: ChannelType }) {
   }
 }
 
-function AddAgentDialog({
+export function AddAgentDialog({
   onClose,
   onCreate,
 }: {
@@ -433,7 +433,7 @@ function AddAgentDialog({
   );
 }
 
-function AgentSettingsModal({
+export function AgentSettingsModal({
   agent,
   channelGroups,
   onClose,

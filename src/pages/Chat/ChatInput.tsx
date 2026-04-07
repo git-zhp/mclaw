@@ -10,7 +10,6 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { SendHorizontal, Square, X, Paperclip, FileText, Film, Music, FileArchive, File, Loader2, AtSign } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { ModelSelector } from '@/components/ModelSelector';
 import { hostApiFetch } from '@/lib/host-api';
 import { invokeIpc } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -42,6 +41,7 @@ interface ChatInputProps {
   disabled?: boolean;
   sending?: boolean;
   isEmpty?: boolean;
+  hideAgentPicker?: boolean;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────
@@ -88,7 +88,7 @@ function readFileAsBase64(file: globalThis.File): Promise<string> {
 
 // ── Component ────────────────────────────────────────────────────
 
-export function ChatInput({ onSend, onStop, disabled = false, sending = false, isEmpty = false }: ChatInputProps) {
+export function ChatInput({ onSend, onStop, disabled = false, sending = false, isEmpty = false, hideAgentPicker = false }: ChatInputProps) {
   const { t } = useTranslation('chat');
   const [input, setInput] = useState('');
   const [attachments, setAttachments] = useState<FileAttachment[]>([]);
@@ -160,7 +160,7 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
     () => (agents ?? []).find((agent) => agent.id === targetAgentId) ?? null,
     [agents, targetAgentId],
   );
-  const showAgentPicker = mentionableAgents.length > 0;
+  const showAgentPicker = !hideAgentPicker && mentionableAgents.length > 0;
 
   // Auto-resize textarea
   useEffect(() => {
@@ -516,7 +516,6 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
           )}
 
           <div className="flex items-end gap-1">
-            <ModelSelector className="shrink-0 self-center" />
             <Button
               variant="ghost"
               size="icon"

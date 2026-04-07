@@ -140,7 +140,6 @@ export interface Character {
   moveProgress: number; // 0-1 插值
 
   currentTool: string | null; // 当前工具名
-  currentAction: string | null; // UI 显示的操作文本
   currentFilePath: string | null; // 当前处理文件
 
   palette: number; // 0-5 角色调色板
