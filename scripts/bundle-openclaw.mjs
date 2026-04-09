@@ -147,7 +147,8 @@ const FORCE_INCLUDE_PACKAGES = [
   '@whiskeysockets/baileys',
   'qrcode-terminal',
   'pino',
-  '@buape/carbon'
+  '@buape/carbon',
+  '@larksuiteoapi/node-sdk'
 ];
 
 for (const pkgName of FORCE_INCLUDE_PACKAGES) {
@@ -286,6 +287,45 @@ for (const [realPath, pkgName] of collected) {
     copiedCount++;
   } catch (err) {
     echo`   ⚠️  Skipped ${pkgName}: ${err.message}`;
+  }
+}
+
+// 5b. Hoist extension dependencies to root node_modules so shared chunks in dist/ can find them
+const extensionsDir = path.join(OUTPUT, 'dist', 'extensions');
+if (fs.existsSync(extensionsDir)) {
+  const extDirs = fs.readdirSync(extensionsDir, { withFileTypes: true });
+  for (const ext of extDirs) {
+    if (!ext.isDirectory()) continue;
+    const extNm = path.join(extensionsDir, ext.name, 'node_modules');
+    if (!fs.existsSync(extNm)) continue;
+
+    const deps = fs.readdirSync(extNm, { withFileTypes: true });
+    for (const dep of deps) {
+      if (dep.name === '.bin' || dep.name.startsWith('.')) continue;
+      
+      if (dep.isDirectory() && dep.name.startsWith('@')) {
+        const subDeps = fs.readdirSync(path.join(extNm, dep.name), { withFileTypes: true });
+        for (const subDep of subDeps) {
+          const pkgName = `${dep.name}/${subDep.name}`;
+          if (!copiedNames.has(pkgName)) {
+            copiedNames.add(pkgName);
+            const dest = path.join(outputNodeModules, dep.name, subDep.name);
+            fs.mkdirSync(path.dirname(dest), { recursive: true });
+            fs.cpSync(path.join(extNm, dep.name, subDep.name), dest, { recursive: true, dereference: true });
+            copiedCount++;
+          }
+        }
+      } else {
+        const pkgName = dep.name;
+        if (!copiedNames.has(pkgName)) {
+          copiedNames.add(pkgName);
+          const dest = path.join(outputNodeModules, dep.name);
+          fs.mkdirSync(path.dirname(dest), { recursive: true });
+          fs.cpSync(path.join(extNm, dep.name), dest, { recursive: true, dereference: true });
+          copiedCount++;
+        }
+      }
+    }
   }
 }
 
@@ -435,6 +475,7 @@ function cleanupBundle(outputDir) {
     'node_modules/koffi/vendor',
     'node_modules/koffi/doc',
     'extensions/feishu', // Removed in favor of official @larksuite/openclaw-lark plugin
+    'dist/extensions/feishu', // Removed compiled version as well
   ];
   for (const rel of LARGE_REMOVALS) {
     if (rmSafe(path.join(outputDir, rel))) removedCount++;

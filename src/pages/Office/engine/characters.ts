@@ -555,7 +555,6 @@ export function startWorking(ch: Character, toolName: string, seats: Map<string,
 export function stopWorking(ch: Character): void {
   ch.isActive = false;
   ch.currentTool = null;
-  ch.currentAction = null;
   ch.currentFilePath = null;
   // seatTimer = -1 是信号，表示刚结束任务，跳过下次座位休息
   ch.seatTimer = -1;
