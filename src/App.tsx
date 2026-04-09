@@ -135,7 +135,7 @@ function App() {
 
     // User logged in but on login page → go to home
     if (location.pathname === '/login') {
-      navigate('/', { replace: true });
+      navigate('/assistants', { replace: true });
       return;
     }
 
@@ -147,7 +147,7 @@ function App() {
 
     // Setup complete but on setup page → go to home
     if (setupComplete && location.pathname.startsWith('/setup')) {
-      navigate('/', { replace: true });
+      navigate('/assistants', { replace: true });
     }
   }, [location.pathname, navigate, setupComplete, shouldBypassStartup, startupPhase, oneApiUser]);
 
@@ -197,8 +197,9 @@ function App() {
             <Route path="/login" element={<Login />} />
             <Route path="/setup/*" element={<Setup />} />
             <Route element={<MainLayout />}>
-              <Route path="/" element={<Chat />} />
-              <Route path="/models" element={<Navigate to="/" replace />} />
+              <Route path="/" element={<Navigate to="/assistants" replace />} />
+              <Route path="/chat" element={<Chat />} />
+              <Route path="/models" element={<Navigate to="/chat" replace />} />
               <Route path="/assistants" element={<Assistants />} />
               <Route path="/agents" element={<Agents />} />
               <Route path="/channels" element={<Channels />} />

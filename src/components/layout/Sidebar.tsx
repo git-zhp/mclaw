@@ -3,19 +3,19 @@
  * Navigation sidebar with menu items.
  * No longer fixed - sits inside the flex layout below the title bar.
  */
-import { useEffect, useMemo, useState, useRef } from 'react';
-import { NavLink, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState, useRef } from 'react';
+import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Network,
   // Bot,
   MessageSquare,
   Puzzle,
   Clock,
-  Settings as SettingsIcon,
+  // Settings as SettingsIcon,
   PanelLeftClose,
   PanelLeft,
   // Plus,
-  Trash2,
+  // Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/stores/settings';
@@ -106,13 +106,13 @@ function getSessionBucket(activityMs: number, nowMs: number): SessionBucketKey {
 }
 
 const INITIAL_NOW_MS = Date.now();
-const LEGACY_MAIN_AGENT_NAMES = new Set(['Main Agent']);
+// const LEGACY_MAIN_AGENT_NAMES = new Set(['Main Agent']);
 
-function getAgentIdFromSessionKey(sessionKey: string): string {
-  if (!sessionKey.startsWith('agent:')) return 'main';
-  const [, agentId] = sessionKey.split(':');
-  return agentId || 'main';
-}
+// function getAgentIdFromSessionKey(sessionKey: string): string {
+//   if (!sessionKey.startsWith('agent:')) return 'main';
+//   const [, agentId] = sessionKey.split(':');
+//   return agentId || 'main';
+// }
 
 export function Sidebar() {
   const sidebarCollapsed = useSettingsStore((state) => state.sidebarCollapsed);
@@ -122,9 +122,9 @@ export function Sidebar() {
 
   const sessions = useChatStore((s) => s.sessions);
   const currentSessionKey = useChatStore((s) => s.currentSessionKey);
-  const sessionLabels = useChatStore((s) => s.sessionLabels);
+  // const sessionLabels = useChatStore((s) => s.sessionLabels);
   const sessionLastActivity = useChatStore((s) => s.sessionLastActivity);
-  const switchSession = useChatStore((s) => s.switchSession);
+  // const switchSession = useChatStore((s) => s.switchSession);
   // const newSession = useChatStore((s) => s.newSession);
   const deleteSession = useChatStore((s) => s.deleteSession);
   const loadSessions = useChatStore((s) => s.loadSessions);
@@ -164,11 +164,11 @@ export function Sidebar() {
       cancelled = true;
     };
   }, [isGatewayRunning, loadHistory, loadSessions]);
-  const agents = useAgentsStore((s) => s.agents);
+  // const agents = useAgentsStore((s) => s.agents);
   const fetchAgents = useAgentsStore((s) => s.fetchAgents);
 
   const navigate = useNavigate();
-  const isOnChat = useLocation().pathname === '/';
+  // const isOnChat = useLocation().pathname === '/';
 
   const { t } = useTranslation(['common', 'chat']);
   const [sessionToDelete, setSessionToDelete] = useState<{ key: string; label: string } | null>(null);
@@ -226,19 +226,19 @@ export function Sidebar() {
     return value.toLocaleString(undefined, { maximumFractionDigits: 1 });
   };
 
-  const agentNameById = useMemo(
-    () => Object.fromEntries((agents ?? []).map((agent) => [agent.id, agent.name])),
-    [agents],
-  );
-  const getSessionLabel = (key: string, displayName?: string, label?: string) => {
-    const persistedLabel = sessionLabels[key] ?? label ?? displayName;
-    const agentId = getAgentIdFromSessionKey(key);
-    const agentName = agentNameById[agentId];
-    if (agentId === 'main' && agentName && persistedLabel && LEGACY_MAIN_AGENT_NAMES.has(persistedLabel.trim())) {
-      return agentName;
-    }
-    return persistedLabel ?? key;
-  };
+  // const agentNameById = useMemo(
+  //   () => Object.fromEntries((agents ?? []).map((agent) => [agent.id, agent.name])),
+  //   [agents],
+  // );
+  // const getSessionLabel = (key: string, displayName?: string, label?: string) => {
+  //   const persistedLabel = sessionLabels[key] ?? label ?? displayName;
+  //   const agentId = getAgentIdFromSessionKey(key);
+  //   const agentName = agentNameById[agentId];
+  //   if (agentId === 'main' && agentName && persistedLabel && LEGACY_MAIN_AGENT_NAMES.has(persistedLabel.trim())) {
+  //     return agentName;
+  //   }
+  //   return persistedLabel ?? key;
+  // };
   const sessionBuckets: Array<{ key: SessionBucketKey; label: string; sessions: typeof sessions }> = [
     { key: 'today', label: t('chat:historyBuckets.today'), sessions: [] },
     { key: 'yesterday', label: t('chat:historyBuckets.yesterday'), sessions: [] },
@@ -265,7 +265,7 @@ export function Sidebar() {
     { to: '/channels', icon: <Network className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.channels') },
     { to: '/skills', icon: <Puzzle className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.skills') },
     { to: '/cron', icon: <Clock className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.cronTasks') },
-    { to: '/settings', icon: <SettingsIcon className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.settings') },
+    // { to: '/settings', icon: <SettingsIcon className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.settings') },
   ];
 
   return (
@@ -344,69 +344,18 @@ export function Sidebar() {
         ))}
       </nav>
 
-      {/* Session list — below Settings, only when expanded */}
-      {!sidebarCollapsed && sessions.length > 0 && (
-        <div className="flex-1 overflow-y-auto overflow-x-hidden px-2 mt-4 space-y-0.5 pb-2">
-          {sessionBuckets.map((bucket) => (
-            bucket.sessions.length > 0 ? (
-              <div key={bucket.key} className="pt-2">
-                <div className="px-2.5 pb-1 text-[11px] font-medium text-muted-foreground/60 tracking-tight">
-                  {bucket.label}
-                </div>
-                {bucket.sessions.map((s) => {
-                  const agentId = getAgentIdFromSessionKey(s.key);
-                  const agentName = agentNameById[agentId] || agentId;
-                  return (
-                    <div key={s.key} className="group relative flex items-center">
-                      <button
-                        onClick={() => { switchSession(s.key); navigate('/'); }}
-                        className={cn(
-                          'w-full text-left rounded-lg px-2.5 py-1.5 text-[13px] transition-colors pr-7',
-                          'hover:bg-black/5 dark:hover:bg-white/5',
-                          isOnChat && currentSessionKey === s.key
-                            ? 'bg-black/5 dark:bg-white/10 text-foreground font-medium'
-                            : 'text-foreground/75',
-                        )}
-                      >
-                        <div className="flex min-w-0 items-center gap-2">
-                          <span className="shrink-0 rounded-full bg-black/[0.04] px-2 py-0.5 text-[10px] font-medium text-foreground/70 dark:bg-white/[0.08]">
-                            {agentName}
-                          </span>
-                          <span className="truncate">{getSessionLabel(s.key, s.displayName, s.label)}</span>
-                        </div>
-                      </button>
-                      <button
-                        aria-label="Delete session"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSessionToDelete({
-                            key: s.key,
-                            label: getSessionLabel(s.key, s.displayName, s.label),
-                          });
-                        }}
-                        className={cn(
-                          'absolute right-1 flex items-center justify-center rounded p-0.5 transition-opacity',
-                          'opacity-0 group-hover:opacity-100',
-                          'text-muted-foreground hover:text-destructive hover:bg-destructive/10',
-                        )}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            ) : null
-          ))}
-        </div>
-      )}
+      {/* Session list — hidden as per request */}
+      <div className="flex-1" />
 
       {/* Footer - User info */}
       {oneApiUser && (
-        <div className={cn(
-          "flex items-center rounded-xl mx-2 mb-2 transition-colors border border-transparent",
-          sidebarCollapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-2 hover:bg-black/5 dark:hover:bg-white/5"
-        )}>
+        <div 
+          className={cn(
+            "flex items-center rounded-xl mx-2 mb-2 transition-colors border border-transparent cursor-pointer",
+            sidebarCollapsed ? "justify-center p-2 hover:bg-black/5 dark:hover:bg-white/5" : "gap-2.5 px-2.5 py-2 hover:bg-black/5 dark:hover:bg-white/5"
+          )}
+          onClick={() => navigate('/settings')}
+        >
           {sidebarCollapsed ? (
             <div
               className="flex items-center justify-center w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-primary to-primary/70 text-primary-foreground text-sm font-bold shadow-sm"
@@ -445,7 +394,7 @@ export function Sidebar() {
         onConfirm={async () => {
           if (!sessionToDelete) return;
           await deleteSession(sessionToDelete.key);
-          if (currentSessionKey === sessionToDelete.key) navigate('/');
+          if (currentSessionKey === sessionToDelete.key) navigate('/chat');
           setSessionToDelete(null);
         }}
         onCancel={() => setSessionToDelete(null)}

@@ -174,7 +174,7 @@ export function Setup() {
       // Complete setup
       markSetupComplete();
       toast.success(t('complete.title'));
-      navigate('/');
+      navigate('/assistants');
     } else {
       setCurrentStep((i) => i + 1);
     }

@@ -115,8 +115,8 @@ export function Login() {
       // Initialize desktop pet after login (only shows if it was enabled before)
       invokeIpc('pet:initAfterLogin').catch(() => { /* ignore pet init errors */ });
 
-      // Navigate to home
-      navigate('/', { replace: true });
+      // Navigate to home (Assistants page)
+      navigate('/assistants', { replace: true });
 
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
