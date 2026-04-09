@@ -3,7 +3,7 @@
 import 'zx/globals';
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const NODE_VERSION = '22.16.0';
+const NODE_VERSION = '25.9.0';
 const BASE_URLS = [
   `https://npmmirror.com/mirrors/node/v${NODE_VERSION}`,
   `https://nodejs.org/dist/v${NODE_VERSION}`,

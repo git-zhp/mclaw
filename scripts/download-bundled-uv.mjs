@@ -3,7 +3,7 @@
 import 'zx/globals';
 
 const ROOT_DIR = path.resolve(__dirname, '..');
-const UV_VERSION = '0.11.1';
+const UV_VERSION = '0.11.5';
 const BASE_URLS = [
   `https://github.com/astral-sh/uv/releases/download/${UV_VERSION}`,
   `https://releases.astral.sh/github/uv/releases/download/${UV_VERSION}`,

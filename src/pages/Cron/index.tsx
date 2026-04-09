@@ -32,6 +32,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { hostApiFetch } from '@/lib/host-api';
 import { useCronStore } from '@/stores/cron';
 import { useGatewayStore } from '@/stores/gateway';
+import { useAgentsStore } from '@/stores/agents';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
 import { formatRelativeTime, cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -244,6 +245,15 @@ function TaskDialog({ job, configuredChannels, onClose, onSave }: TaskDialogProp
   const { t } = useTranslation('cron');
   const [saving, setSaving] = useState(false);
 
+  const agents = useAgentsStore((state) => state.agents);
+  const initialAgentId = (() => {
+    if (job?.sessionTarget?.startsWith('agent:')) {
+      return job.sessionTarget.split(':')[1] || 'main';
+    }
+    return 'main';
+  })();
+  const [agentId, setAgentId] = useState(initialAgentId);
+
   const [name, setName] = useState(job?.name || '');
   const [message, setMessage] = useState(job?.message || '');
   // Extract cron expression string from CronSchedule object or use as-is if string
@@ -400,6 +410,7 @@ function TaskDialog({ job, configuredChannels, onClose, onSave }: TaskDialogProp
         schedule: finalSchedule,
         delivery: finalDelivery,
         enabled,
+        agentId,
       });
       onClose();
       toast.success(job ? t('toast.updated') : t('toast.created'));
@@ -423,6 +434,27 @@ function TaskDialog({ job, configuredChannels, onClose, onSave }: TaskDialogProp
           </Button>
         </CardHeader>
         <CardContent className="space-y-6 pt-4 overflow-y-auto flex-1 p-6">
+          {/* Agent Selection */}
+          {agents.length > 0 && (
+            <div className="space-y-2.5">
+              <Label htmlFor="agent" className="text-[14px] text-foreground/80 font-bold">
+                {t('dialog.agent', '执行员工')}
+              </Label>
+              <SelectField
+                id="agent"
+                value={agentId}
+                onChange={(e) => setAgentId(e.target.value)}
+              >
+                <option value="main">{t('dialog.mainAgent', '主数字员工 (Main)')}</option>
+                {agents.map((agent) => (
+                  <option key={agent.id} value={agent.id}>
+                    {agent.name}
+                  </option>
+                ))}
+              </SelectField>
+            </div>
+          )}
+
           {/* Name */}
           <div className="space-y-2.5">
             <Label htmlFor="name" className="text-[14px] text-foreground/80 font-bold">{t('dialog.taskName')}</Label>
@@ -737,6 +769,14 @@ function CronJobCard({ job, deliveryAccountName, onToggle, onEdit, onDelete, onT
 
         {/* Metadata */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-muted-foreground/80 font-medium mb-3">
+          {job.sessionTarget && job.sessionTarget.startsWith('agent:') && (
+            <span className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-primary/10 text-primary">
+              <span className="font-semibold">
+                {job.sessionTarget.split(':')[1] === 'main' ? t('dialog.mainAgent', 'Main') : (useAgentsStore.getState().agents.find(a => a.id === job.sessionTarget?.split(':')[1])?.name || job.sessionTarget.split(':')[1])}
+              </span>
+            </span>
+          )}
+
           {job.delivery?.mode === 'announce' && deliveryChannel && (
             <span className="flex items-center gap-1.5">
               {deliveryIcon}

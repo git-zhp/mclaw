@@ -348,6 +348,12 @@ function buildCronUpdatePatch(input: Record<string, unknown>): Record<string, un
     patch.delivery = normalizeCronDeliveryPatch(patch.delivery);
   }
 
+  if (typeof patch.agentId === 'string') {
+    const targetAgentId = patch.agentId || 'main';
+    patch.sessionTarget = `agent:${targetAgentId}:main`;
+    delete patch.agentId;
+  }
+
   return patch;
 }
 
@@ -390,6 +396,7 @@ function transformCronJob(job: GatewayCronJob) {
     updatedAt: new Date(job.updatedAtMs).toISOString(),
     lastRun,
     nextRun,
+    sessionTarget: job.sessionTarget,
   };
 }
 
@@ -484,6 +491,7 @@ export async function handleCronRoutes(
         schedule: string;
         delivery?: GatewayCronDelivery;
         enabled?: boolean;
+        agentId?: string;
       }>(req);
       const delivery = normalizeCronDelivery(input.delivery);
       const unsupportedDeliveryError = getUnsupportedCronDeliveryError(delivery.channel);
@@ -491,13 +499,17 @@ export async function handleCronRoutes(
         sendJson(res, 400, { success: false, error: unsupportedDeliveryError });
         return true;
       }
+      
+      const targetAgentId = input.agentId || 'main';
+      const sessionTarget = `agent:${targetAgentId}:main`;
+      
       const result = await ctx.gatewayManager.rpc('cron.add', {
         name: input.name,
         schedule: { kind: 'cron', expr: input.schedule },
         payload: { kind: 'agentTurn', message: input.message },
         enabled: input.enabled ?? true,
         wakeMode: 'next-heartbeat',
-        sessionTarget: 'isolated',
+        sessionTarget: sessionTarget,
         delivery,
       });
       sendJson(res, 200, result && typeof result === 'object' ? transformCronJob(result as GatewayCronJob) : result);

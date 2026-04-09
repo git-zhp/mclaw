@@ -59,6 +59,7 @@ export interface CronJob {
   updatedAt: string;
   lastRun?: CronJobLastRun;
   nextRun?: string;
+  sessionTarget?: string;
 }
 
 /**
@@ -72,6 +73,7 @@ export interface CronJobCreateInput {
   schedule: string;
   delivery?: CronJobDelivery;
   enabled?: boolean;
+  agentId?: string;
 }
 
 /**
@@ -83,6 +85,7 @@ export interface CronJobUpdateInput {
   schedule?: string;
   delivery?: CronJobDelivery;
   enabled?: boolean;
+  agentId?: string;
 }
 
 /**

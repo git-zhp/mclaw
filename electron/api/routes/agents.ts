@@ -194,6 +194,23 @@ export async function handleAgentRoutes(
     if (parts.length === 1) {
       try {
         const agentId = decodeURIComponent(parts[0]);
+        
+        // 1. Cascade delete cron jobs before deleting the agent
+        try {
+          const cronResult = await ctx.gatewayManager.rpc('cron.list', { includeDisabled: true });
+          const jobs = (cronResult as { jobs?: { id: string; sessionTarget?: string }[] }).jobs || [];
+          const agentPrefix = `agent:${agentId}:`;
+          
+          for (const job of jobs) {
+            if (job.sessionTarget && job.sessionTarget.startsWith(agentPrefix)) {
+              await ctx.gatewayManager.rpc('cron.remove', { id: job.id });
+              console.log(`[agents] Cascade deleted cron job ${job.id} for agent ${agentId}`);
+            }
+          }
+        } catch (cronErr) {
+          console.warn(`[agents] Failed to cascade delete cron jobs for agent ${agentId}:`, cronErr);
+        }
+
         const { snapshot, removedEntry } = await deleteAgentConfig(agentId);
         // Await reload synchronously BEFORE responding to the client.
         // This ensures the Feishu plugin has disconnected the deleted bot
