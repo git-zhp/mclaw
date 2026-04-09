@@ -125,7 +125,7 @@ export const startupScreenConfig: StartupScreenConfig = {
         zh: '预加载工作区数据',
         ja: 'ワークスペースデータを先読みする',
       },
-      timeoutMs: 30_000,
+      timeoutMs: 65_000,
     },
   ],
   minimumVisibleMs: 1_400,

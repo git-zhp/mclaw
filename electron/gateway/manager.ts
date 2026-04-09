@@ -515,6 +515,12 @@ export class GatewayManager extends EventEmitter {
     // Clear any pending debounce first to prevent stale timer from firing
     // after a restart cycle has already completed
     this.restartController.clearDebounceTimer();
+    // Also clear any pending reload debounce, since a full restart supersedes it
+    if (this.reloadDebounceTimer) {
+      clearTimeout(this.reloadDebounceTimer);
+      this.reloadDebounceTimer = null;
+    }
+    
     this.restartController.debouncedRestart(delayMs, () => {
       void this.restart().catch((err) => {
         logger.warn('Debounced Gateway restart failed:', err);
@@ -567,7 +573,7 @@ export class GatewayManager extends EventEmitter {
     // Avoid signaling a process that just came up; it will already read latest config.
     if (connectedForMs < 8000) {
       logger.info(
-        `[gateway-refresh] mode=reload result=skipped_recent_connect connectedForMs=${connectedForMs} pid=${this.process.pid}`,
+        `[gateway-refresh] mode=reload result=skipped_recent_connect connectedForMs=${connectedForMs} pid=${this.process?.pid}`,
       );
       logger.info(`Gateway connected ${connectedForMs}ms ago, skipping reload signal`);
       return;

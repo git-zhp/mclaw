@@ -80,7 +80,9 @@ export class GatewayRestartController {
     // If a restart already completed after this deferred request was made,
     // the current process is already running with the latest config —
     // skip the redundant restart to avoid "just started then restart" loops.
-    if (requestedAt > 0 && this.lastRestartCompletedAt >= requestedAt) {
+    // Allow a small grace period (2 seconds) because requestedAt and completedAt
+    // can be very close or slightly misordered depending on event loop timings.
+    if (requestedAt > 0 && this.lastRestartCompletedAt >= (requestedAt - 2000)) {
       logger.info(
         `Dropping deferred Gateway restart (${trigger}): a restart already completed after the request (requested=${requestedAt}, completed=${this.lastRestartCompletedAt})`,
       );

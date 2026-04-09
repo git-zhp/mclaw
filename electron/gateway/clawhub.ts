@@ -174,6 +174,7 @@ export class ClawHubService {
         CLAWHUB_REGISTRY: 'https://lightmake.site/api/v1',
         CLAWHUB_WORKDIR: this.workDir,
         NODE_OPTIONS: `--unhandled-rejections=warn ${_nodeOptions || ''}`.trim(),
+        ...(this.useNodeRunner && !isPythonCli ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
       };
       
       const child = spawn(executable, commandArgs, {

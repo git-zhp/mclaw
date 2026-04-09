@@ -493,14 +493,17 @@ async function initialize(): Promise<void> {
     });
 
     // Auto-install openclaw CLI and shell completions (non-blocking).
-    void autoInstallCliIfNeeded((installedPath) => {
-      mainWindow?.webContents.send('openclaw:cli-installed', installedPath);
-    }).then(() => {
-      generateCompletionCache();
-      installCompletionToProfile();
-    }).catch((error) => {
-      logger.warn('CLI auto-install failed:', error);
-    });
+    // Delay this slightly to avoid starving CPU/Disk during critical UI preload tasks.
+    setTimeout(() => {
+      void autoInstallCliIfNeeded((installedPath) => {
+        mainWindow?.webContents.send('openclaw:cli-installed', installedPath);
+      }).then(() => {
+        generateCompletionCache();
+        installCompletionToProfile();
+      }).catch((error) => {
+        logger.warn('CLI auto-install failed:', error);
+      });
+    }, 15000);
 
     // Initialize desktop pet (auto-show if it was visible before)
     void initDesktopPet().catch((error) => {

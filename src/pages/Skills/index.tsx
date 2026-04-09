@@ -609,7 +609,11 @@ export function Skills() {
     try {
       await installSkill(slug, undefined, force);
       await enableSkill(slug);
-      toast.success(t('toast.installed'));
+      if (process.platform === 'win32' || navigator.userAgent.toLowerCase().includes('windows')) {
+        toast.info(t('toast.installed') + ' (Windows 环境下正在后台重启网关应用配置，请稍候...)', { duration: 4000 });
+      } else {
+        toast.success(t('toast.installed'));
+      }
     } catch (err) {
       let errorMessage = err instanceof Error ? err.message : String(err);
       
@@ -625,7 +629,11 @@ export function Skills() {
   const handleUninstall = useCallback(async (slug: string) => {
     try {
       await uninstallSkill(slug);
-      toast.success(t('toast.uninstalled'));
+      if (process.platform === 'win32' || navigator.userAgent.toLowerCase().includes('windows')) {
+        toast.info(t('toast.uninstalled') + ' (Windows 环境下正在后台重启网关应用配置，请稍候...)', { duration: 4000 });
+      } else {
+        toast.success(t('toast.uninstalled'));
+      }
     } catch (err) {
       toast.error(t('toast.failedUninstall') + ': ' + String(err));
     }
