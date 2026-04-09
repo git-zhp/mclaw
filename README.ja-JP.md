@@ -169,7 +169,9 @@ pnpm dev                   # ホットリロードで起動
 pnpm build                 # 本番ビルド
 pnpm run package:mac       # macOS アプリをパッケージ
 pnpm run package:win       # Windows アプリをパッケージ
+pnpm run package:win:debug # Windows デバッグ用ポータブル版をパッケージ
 pnpm run package:linux     # Linux アプリをパッケージ
+pnpm run package:no-skills # プレインストールスキル取得を省略してパッケージ
 pnpm lint                  # ESLint を実行
 pnpm typecheck             # TypeScript の型チェック
 pnpm test                  # ユニットテストを実行

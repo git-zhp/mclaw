@@ -695,6 +695,78 @@ exports.default = async function afterPack(context) {
       console.log(`[after-pack] 🩹 Patched ${asarLruCount} lru-cache instance(s) in app.asar.unpacked`);
     }
   }
+
+  // 5.5 Download platform-specific binaries for packages whose postinstall was ignored
+  console.log('[after-pack] 📥 Downloading platform-specific binaries...');
+  const { execSync } = require('child_process');
+  
+  // matrix-sdk-crypto-nodejs
+  const matrixCryptoDir = join(dest, '@matrix-org', 'matrix-sdk-crypto-nodejs');
+  if (existsSync(matrixCryptoDir)) {
+    try {
+      console.log(`[after-pack] Downloading matrix-sdk-crypto binary for ${platform}/${arch}...`);
+      
+      // Patch GitHub URL for reliability in China
+      const dlScript = join(matrixCryptoDir, 'download-lib.js');
+      if (existsSync(dlScript)) {
+        const original = require('fs').readFileSync(dlScript, 'utf8');
+        if (!original.includes('ghproxy.net')) {
+          const patched = original.replace(
+            '"https://github.com/matrix-org/matrix-rust-sdk-crypto-nodejs/releases/download"',
+            '"https://ghproxy.net/https://github.com/matrix-org/matrix-rust-sdk-crypto-nodejs/releases/download"'
+          );
+          require('fs').writeFileSync(dlScript, patched, 'utf8');
+          console.log('[after-pack] 🩹 Patched matrix-sdk-crypto download-lib.js to use ghproxy.net');
+        }
+      }
+
+      execSync(`node download-lib.js`, {
+        cwd: matrixCryptoDir,
+        env: {
+          ...process.env,
+          npm_config_target_platform: platform,
+          npm_config_target_arch: arch,
+          npm_config_platform: platform,
+          npm_config_arch: arch
+        },
+        stdio: 'inherit'
+      });
+    } catch (e) {
+      console.warn(`[after-pack] ⚠️ Failed to download matrix-sdk-crypto binary: ${e.message}`);
+    }
+  }
+
+  // ffmpeg-static
+  const ffmpegStaticDir = join(asarUnpackedDir, 'node_modules', 'ffmpeg-static');
+  if (existsSync(ffmpegStaticDir)) {
+    try {
+      console.log(`[after-pack] Downloading ffmpeg binary for ${platform}/${arch}...`);
+      
+      // Force delete existing ffmpeg binaries to ensure fresh download for target platform
+      // Otherwise `install.js` sees the Mac binary and exits early with "ffmpeg is installed already"
+      const fs = require('fs');
+      ['ffmpeg', 'ffmpeg.exe'].forEach(f => {
+        const p = join(ffmpegStaticDir, f);
+        if (fs.existsSync(p)) {
+          fs.rmSync(p, { force: true });
+          console.log(`[after-pack] 🧹 Removed existing ${f} to force re-download`);
+        }
+      });
+
+      execSync(`node install.js`, {
+        cwd: ffmpegStaticDir,
+        env: {
+          ...process.env,
+          npm_config_platform: platform,
+          npm_config_arch: arch
+        },
+        stdio: 'inherit'
+      });
+    } catch (e) {
+      console.warn(`[after-pack] ⚠️ Failed to download ffmpeg binary: ${e.message}`);
+    }
+  }
+
   // 6. [Windows only] Patch NSIS extractAppPackage.nsh to skip CopyFiles
   //
   // electron-builder's extractUsing7za macro decompresses app-64.7z into a temp
@@ -702,45 +774,8 @@ exports.default = async function afterPack(context) {
   // $INSTDIR.  With Windows Defender real-time scanning each file, CopyFiles
   // alone takes 3-5 minutes and makes the installer appear frozen.
   //
-  // Patch: replace the macro with a direct Nsis7z::Extract to $INSTDIR.  This is
-  // safe because customCheckAppRunning in installer.nsh already renames the old
-  // $INSTDIR to a _stale_ directory, so the target is always an empty dir.
-  // The Nsis7z plugin streams LZMA2 data directly to disk — no temp copy needed.
-  if (platform === 'win32') {
-    const extractNsh = join(
-      __dirname, '..', 'node_modules', 'app-builder-lib',
-      'templates', 'nsis', 'include', 'extractAppPackage.nsh'
-    );
-    if (existsSync(extractNsh)) {
-      const { readFileSync: readFS, writeFileSync: writeFS } = require('fs');
-      const original = readFS(extractNsh, 'utf8');
-
-      // Only patch once (idempotent check)
-      if (original.includes('CopyFiles') && !original.includes('ClawX-patched')) {
-        // Replace the extractUsing7za macro body with a direct extraction.
-        // Keep the macro signature so the rest of the template compiles unchanged.
-        const patched = original.replace(
-          /(!macro extractUsing7za FILE[\s\S]*?!macroend)/,
-          [
-            '!macro extractUsing7za FILE',
-            '  ; ClawX-patched: extract directly to $INSTDIR (skip temp + CopyFiles).',
-            '  ; customCheckAppRunning already renamed old $INSTDIR to _stale_X,',
-            '  ; so the target directory is always empty.  Nsis7z streams LZMA2 data',
-            '  ; directly to disk — ~10s vs 3-5 min for CopyFiles with Windows Defender.',
-            '  Nsis7z::Extract "${FILE}"',
-            '!macroend',
-          ].join('\n')
-        );
-
-        if (patched !== original) {
-          writeFS(extractNsh, patched, 'utf8');
-          console.log('[after-pack] ⚡ Patched extractAppPackage.nsh: CopyFiles eliminated, using direct Nsis7z::Extract.');
-        } else {
-          console.warn('[after-pack] ⚠️  extractAppPackage.nsh regex did not match — template may have changed.');
-        }
-      } else if (original.includes('ClawX-patched')) {
-        console.log('[after-pack] ⚡ extractAppPackage.nsh already patched (idempotent skip).');
-      }
-    }
-  }
+  // We used to patch this to use Nsis7z::Extract directly, but that bypasses
+  // important NSIS operations like setting file attributes (executable flags)
+  // and triggering shortcut creation hooks, resulting in a broken installation.
+  // We've removed this patch to ensure proper installation on Windows.
 };

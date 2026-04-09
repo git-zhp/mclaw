@@ -3,6 +3,7 @@ import WebSocket from 'ws';
 import { getOpenClawDir } from '../utils/paths';
 import { logger } from '../utils/logger';
 import { resolveRuntimeExecutablePath } from './runtime-path';
+import { prepareWinSpawn } from '../utils/paths';
 
 export async function terminateOwnedGatewayProcess(child: Electron.UtilityProcess): Promise<void> {
   const terminateWindowsProcessTree = async (pid: number): Promise<void> => {
@@ -285,12 +286,16 @@ export async function runOpenClawDoctorRepair(): Promise<boolean> {
       OPENCLAW_NO_RESPAWN: '1',
     };
 
+    const isBat = executablePath.toLowerCase().endsWith('.bat') || executablePath.toLowerCase().endsWith('.cmd');
+    const prepared = prepareWinSpawn(executablePath, doctorArgs, isBat);
+
     const { spawn } = require('child_process');
-    const child = spawn(executablePath, doctorArgs, {
+    const child = spawn(prepared.command, prepared.args, {
       cwd: openclawDir,
       stdio: 'pipe',
       env: forkEnv as NodeJS.ProcessEnv,
       windowsHide: true,
+      shell: prepared.shell,
     });
 
     let settled = false;

@@ -4,7 +4,7 @@ import path from 'path';
 import type { GatewayLaunchContext } from './config-sync';
 import type { GatewayLifecycleState } from './process-policy';
 import { logger } from '../utils/logger';
-import { appendNodeRequireToNodeOptions } from '../utils/paths';
+import { appendNodeRequireToNodeOptions, prepareWinSpawn } from '../utils/paths';
 import { resolveNodeExecutablePath, resolveRuntimeExecutablePath } from './runtime-path';
 
 const GATEWAY_FETCH_PRELOAD_SOURCE = `'use strict';
@@ -118,6 +118,11 @@ export async function launchGatewayProcess(options: {
   const lastSpawnSummary = `mode=${mode}, entry="${entryScript}", args="${options.sanitizeSpawnArgs(gatewayArgs).join(' ')}", cwd="${openclawDir}"`;
 
   const runtimeEnv = { ...forkEnv };
+  
+  // Prevent Node.js from exiting on unhandled promise rejections (like the one in pi-agent-core)
+  const existingNodeOptions = runtimeEnv.NODE_OPTIONS || process.env.NODE_OPTIONS || '';
+  runtimeEnv.NODE_OPTIONS = `--unhandled-rejections=warn ${existingNodeOptions}`.trim();
+
   // Only apply the fetch/child_process preload in dev mode.
   // In packaged builds Electron's UtilityProcess rejects NODE_OPTIONS
   // with --require, logging "Most NODE_OPTIONs are not supported in
@@ -144,11 +149,15 @@ export async function launchGatewayProcess(options: {
       const spawnArgs = launchSpec.spawnArgs;
       Object.assign(runtimeEnv, launchSpec.envPatch);
 
-      const child = spawn(executablePath, spawnArgs, {
+      const isBat = executablePath.toLowerCase().endsWith('.bat') || executablePath.toLowerCase().endsWith('.cmd');
+      const prepared = prepareWinSpawn(executablePath, spawnArgs, isBat);
+
+      const child = spawn(prepared.command, prepared.args, {
         cwd: openclawDir,
         stdio: 'pipe',
         env: runtimeEnv as NodeJS.ProcessEnv,
         windowsHide: true,
+        shell: prepared.shell,
       });
 
       let settled = false;
@@ -210,7 +219,7 @@ export function resolveGatewayLaunchSpec(entryScript: string, gatewayArgs: strin
       logger.warn(`openclaw-runtime not found, falling back to node executable: ${runtimeErr.message}`);
       return {
         executablePath: nodeExecutablePath,
-        spawnArgs: [entryScript, ...gatewayArgs],
+        spawnArgs: ['--unhandled-rejections=warn', entryScript, ...gatewayArgs],
         envPatch: {} as NodeJS.ProcessEnv,
       };
     } catch (nodeError) {

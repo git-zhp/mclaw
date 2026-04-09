@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { AlertCircle, Loader2, RotateCcw, Check } from 'lucide-react';
+import { AlertCircle, Loader2, RotateCcw, Check, FileText } from 'lucide-react';
 import { startupScreenConfig } from '@/config/startup-screen';
 import { resolveLocalizedText, type StartupTaskState, type StartupTaskStatus } from '@/lib/startup';
 import { useSettingsStore } from '@/stores/settings';
@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@/lib/utils';
+import { invokeIpc } from '@/lib/api-client';
+import { hostApiFetch } from '@/lib/host-api';
 
 interface StartupScreenProps {
   phase: 'idle' | 'running' | 'success' | 'error';
@@ -20,14 +22,23 @@ interface StartupScreenProps {
 
 // 浮动粒子组件
 function FloatingParticles() {
-  const particles = useMemo(() => Array.from({ length: 12 }, (_, i) => ({
-    id: i,
-    size: Math.random() * 4 + 2,
-    x: Math.random() * 100,
-    y: Math.random() * 100,
-    duration: Math.random() * 4 + 3,
-    delay: Math.random() * 2,
-  })), []);
+  const particles = useMemo(() => Array.from({ length: 12 }, (_, i) => {
+    // Generate stable random values once per particle ID
+    const seed = i * 12345;
+    const pseudoRandom = (offset: number) => {
+      const x = Math.sin(seed + offset) * 10000;
+      return x - Math.floor(x);
+    };
+
+    return {
+      id: i,
+      size: pseudoRandom(1) * 4 + 2,
+      x: pseudoRandom(2) * 100,
+      y: pseudoRandom(3) * 100,
+      duration: pseudoRandom(4) * 4 + 3,
+      delay: pseudoRandom(5) * 2,
+    };
+  }), []);
 
   return (
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -89,6 +100,22 @@ export function StartupScreen({
   const hint = resolveLocalizedText(visuals.hint, language);
   const footerText = resolveLocalizedText(visuals.footerText, language);
   const logoAlt = resolveLocalizedText(visuals.logoAlt, language);
+  const [openingLogs, setOpeningLogs] = useState(false);
+
+  const handleOpenLogs = async () => {
+    if (openingLogs) return;
+    setOpeningLogs(true);
+    try {
+      const { dir: logDir } = await hostApiFetch<{ dir: string | null }>('/api/logs/dir');
+      if (logDir) {
+        await invokeIpc('shell:showItemInFolder', logDir);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setOpeningLogs(false);
+    }
+  };
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top,_rgba(125,180,255,0.22),_transparent_42%),linear-gradient(180deg,_rgba(255,255,255,0.98),_rgba(246,248,252,0.96))] dark:bg-[radial-gradient(ellipse_at_top,_rgba(59,130,246,0.18),_transparent_50%),linear-gradient(180deg,_rgba(16,19,27,0.98),_rgba(10,13,20,0.97))]">
@@ -240,10 +267,14 @@ export function StartupScreen({
                     <p className="mt-1 text-sm text-rose-600/90 dark:text-rose-300/90">
                       {errorMessage || t('startup.messages.failed')}
                     </p>
-                    <div className="mt-4">
+                    <div className="mt-4 flex gap-2">
                       <Button onClick={onRetry} variant="outline" className="h-8 gap-2 rounded-lg border-rose-200 bg-white text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900">
                         <RotateCcw className="h-3.5 w-3.5" />
                         {t('startup.retry')}
+                      </Button>
+                      <Button onClick={handleOpenLogs} disabled={openingLogs} variant="outline" className="h-8 gap-2 rounded-lg border-rose-200 bg-white text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:border-rose-800 dark:bg-rose-950 dark:text-rose-300 dark:hover:bg-rose-900">
+                        {openingLogs ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+                        {t('startup.openLogs', '查看日志')}
                       </Button>
                     </div>
                   </div>

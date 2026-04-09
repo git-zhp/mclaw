@@ -169,7 +169,9 @@ pnpm dev                   # 以热重载模式启动
 pnpm build                 # 构建生产版本
 pnpm run package:mac       # 打包 macOS 应用
 pnpm run package:win       # 打包 Windows 应用
+pnpm run package:win:debug # 打包 Windows 调试便携版
 pnpm run package:linux     # 打包 Linux 应用
+pnpm run package:no-skills # 打包时跳过拉取预装技能
 pnpm lint                  # 运行 ESLint 检查
 pnpm typecheck             # TypeScript 类型检查
 pnpm test                  # 运行单元测试

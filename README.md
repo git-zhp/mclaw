@@ -169,7 +169,9 @@ pnpm dev                   # Start with hot reload
 pnpm build                 # Build for production
 pnpm run package:mac       # Package macOS app
 pnpm run package:win       # Package Windows app
+pnpm run package:win:debug # Package Windows debug portable build
 pnpm run package:linux     # Package Linux app
+pnpm run package:no-skills # Package without fetching preinstalled skills
 pnpm lint                  # Run ESLint
 pnpm typecheck             # TypeScript validation
 pnpm test                  # Run unit tests

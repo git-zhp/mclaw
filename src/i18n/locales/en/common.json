@@ -102,6 +102,7 @@
             "authenticationRequired": "No usable authentication was detected. Please finish account setup first.",
             "taskTimeout": "Initialization step timed out: {{task}}",
             "overallTimeout": "Startup is taking too long. Please retry or inspect the runtime environment."
-        }
+        },
+        "openLogs": "Open Logs"
     }
 }

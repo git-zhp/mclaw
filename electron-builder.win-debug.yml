@@ -1,0 +1,13 @@
+extends: ./electron-builder.yml
+compression: store
+artifactName: ${productName}-${version}-debug-${os}-${arch}.${ext}
+
+directories:
+  output: release-debug
+
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+        - arm64

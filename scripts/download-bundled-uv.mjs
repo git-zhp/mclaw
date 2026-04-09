@@ -123,7 +123,12 @@ async function setupTarget(id) {
 
   echo(chalk.blue`\n📦 Setting up uv for ${id}...`);
 
-  await fs.remove(outputBinary);
+  // Skip download if binary already exists
+  if (await fs.pathExists(outputBinary)) {
+    echo(chalk.green`✅ Found existing ${target.binaryName}, skipping download`);
+    return;
+  }
+
   await fs.remove(tempDir);
   await fs.ensureDir(targetDir);
   await fs.ensureDir(tempDir);

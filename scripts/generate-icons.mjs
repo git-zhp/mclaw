@@ -62,10 +62,12 @@ try {
 
   // 2. Generate Windows .ico
   echo`🪟 Generating Windows .ico...`;
-  const icoBuffer = png2icons.createICO(masterPngBuffer, png2icons.HERMITE, 0, false);
+  const icoBuffer = png2icons.createICO(masterPngBuffer, png2icons.HERMITE, 0, false, true);
   
   if (icoBuffer) {
     fs.writeFileSync(path.join(ICONS_DIR, 'icon.ico'), icoBuffer);
+    // Also copy to resources root for electron-builder default discovery
+    fs.writeFileSync(path.join(PROJECT_ROOT, 'resources', 'icon.ico'), icoBuffer);
     echo`  ✅ Created icon.ico`;
   } else {
     echo(chalk.red`  ❌ Failed to create icon.ico`);
@@ -77,6 +79,7 @@ try {
   
   if (icnsBuffer) {
     fs.writeFileSync(path.join(ICONS_DIR, 'icon.icns'), icnsBuffer);
+    fs.writeFileSync(path.join(PROJECT_ROOT, 'resources', 'icon.icns'), icnsBuffer);
     echo`  ✅ Created icon.icns`;
   } else {
     echo(chalk.red`  ❌ Failed to create icon.icns`);

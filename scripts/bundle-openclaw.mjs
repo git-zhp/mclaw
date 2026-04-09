@@ -147,6 +147,7 @@ const FORCE_INCLUDE_PACKAGES = [
   '@whiskeysockets/baileys',
   'qrcode-terminal',
   'pino',
+  '@buape/carbon'
 ];
 
 for (const pkgName of FORCE_INCLUDE_PACKAGES) {

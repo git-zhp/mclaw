@@ -114,6 +114,7 @@ async function runDoctorCommandWithArgs(
         ...uvEnv,
         PATH: finalPath,
         OPENCLAW_NO_RESPAWN: '1',
+        NODE_OPTIONS: `--unhandled-rejections=warn ${process.env.NODE_OPTIONS || ''}`.trim(),
       } as NodeJS.ProcessEnv,
     });
 

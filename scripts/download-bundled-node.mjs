@@ -4,7 +4,10 @@ import 'zx/globals';
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const NODE_VERSION = '22.16.0';
-const BASE_URL = `https://nodejs.org/dist/v${NODE_VERSION}`;
+const BASE_URLS = [
+  `https://npmmirror.com/mirrors/node/v${NODE_VERSION}`,
+  `https://nodejs.org/dist/v${NODE_VERSION}`,
+];
 const OUTPUT_BASE = path.join(ROOT_DIR, 'resources', 'bin');
 
 const TARGETS = {
@@ -22,6 +25,35 @@ const PLATFORM_GROUPS = {
   win: ['win32-x64', 'win32-arm64'],
 };
 
+async function sleep(ms) {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function downloadWithRetries(downloadUrls, archivePath) {
+  let lastError;
+  for (const downloadUrl of downloadUrls) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const response = await fetch(downloadUrl);
+        if (!response.ok) {
+          throw new Error(`Failed to download: ${response.status} ${response.statusText}`);
+        }
+        const buffer = await response.arrayBuffer();
+        await fs.writeFile(archivePath, Buffer.from(buffer));
+        return;
+      } catch (error) {
+        lastError = error;
+        if (attempt === 3) {
+          break;
+        }
+        echo(chalk.yellow`⚠️ Download attempt ${attempt} failed for ${downloadUrl}, retrying...`);
+        await sleep(1000 * attempt);
+      }
+    }
+  }
+  throw lastError;
+}
+
 async function setupTarget(id) {
   const target = TARGETS[id];
   if (!target) {
@@ -32,26 +64,24 @@ async function setupTarget(id) {
   const targetDir = path.join(OUTPUT_BASE, id);
   const tempDir = path.join(ROOT_DIR, 'temp_node_extract');
   const archivePath = path.join(ROOT_DIR, target.filename);
-  const downloadUrl = `${BASE_URL}/${target.filename}`;
+  const downloadUrls = BASE_URLS.map((baseUrl) => `${baseUrl}/${target.filename}`);
 
   echo(chalk.blue`\n📦 Setting up Node.js for ${id}...`);
 
-  // Only remove the target binary, not the entire directory,
-  // to avoid deleting uv.exe or other binaries placed by other download scripts.
+  // Skip download if node.exe already exists
   const outputNode = path.join(targetDir, 'node.exe');
   if (await fs.pathExists(outputNode)) {
-    await fs.remove(outputNode);
+    echo(chalk.green`✅ Found existing node.exe, skipping download`);
+    return;
   }
+
   await fs.remove(tempDir);
   await fs.ensureDir(targetDir);
   await fs.ensureDir(tempDir);
 
   try {
-    echo`⬇️ Downloading: ${downloadUrl}`;
-    const response = await fetch(downloadUrl);
-    if (!response.ok) throw new Error(`Failed to download: ${response.statusText}`);
-    const buffer = await response.arrayBuffer();
-    await fs.writeFile(archivePath, Buffer.from(buffer));
+    echo`⬇️ Downloading: ${downloadUrls[0]} (with fallbacks)`;
+    await downloadWithRetries(downloadUrls, archivePath);
 
     echo`📂 Extracting...`;
     if (os.platform() === 'win32') {
@@ -85,18 +115,9 @@ setlocal enabledelayedexpansion
 set "SCRIPT_DIR=%~dp0"
 set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 
-:find_resolved
-for %%i in ("%SCRIPT_DIR%") do set "RESOLVED_DIR=%%~dpi"
-set "RESOLVED_DIR=%RESOLVED_DIR:~0,-1%"
-if "%RESOLVED_DIR%" neq "%SCRIPT_DIR%" (
-    set "SCRIPT_DIR=%RESOLVED_DIR%"
-    goto :find_resolved
-)
-
-set "RESOURCES_DIR=%SCRIPT_DIR%"
+set "RESOURCES_DIR=%SCRIPT_DIR%\\.."
 set "PACKAGED_ENTRY=%RESOURCES_DIR%\\openclaw\\openclaw.mjs"
 set "PACKAGED_NODE=%SCRIPT_DIR%\\node.exe"
-set "INSTALL_DIR=%RESOURCES_DIR%"
 
 if exist "%PACKAGED_ENTRY%" (
     if exist "%PACKAGED_NODE%" (

@@ -4,7 +4,7 @@ import path from 'path';
 
 function runtimeNames(): string[] {
   if (process.platform === 'win32') {
-    return ['openclaw-runtime.exe'];
+    return ['openclaw-runtime.bat', 'openclaw-runtime.cmd', 'openclaw-runtime.exe'];
   }
   return ['openclaw-runtime'];
 }

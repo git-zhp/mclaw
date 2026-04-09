@@ -118,7 +118,7 @@ win:
   # Skip update signature verification: we ship via OSS + GitHub without a
   # code-signing certificate, so verifying would always fail on the updater.
   verifyUpdateCodeSignature: false
-  signAndEditExecutable: true
+  signAndEditExecutable: false
   signExts:
     - .exe
     - .dll
@@ -133,7 +133,9 @@ win:
   icon: resources/icons/icon.ico
   target:
     - target: nsis
-      arch: x64
+      arch: 
+        - x64
+        - arm64
 
 nsis:
   oneClick: false

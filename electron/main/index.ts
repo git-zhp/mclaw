@@ -6,7 +6,7 @@
 // Load environment variables from .env file at the very start
 import { config } from 'dotenv';
 import { join } from 'path';
-config({ path: join(__dirname, '../../.env') });
+config({ path: join(__dirname, '../../.env'), quiet: true } as any);
 
 import { app, BrowserWindow, nativeImage, session, shell } from 'electron';
 import type { Server } from 'node:http';
@@ -41,8 +41,8 @@ import {
 } from './quit-lifecycle';
 import { createSignalQuitHandler } from './signal-quit';
 import { acquireProcessInstanceFileLock } from './process-instance-lock';
-import { getSetting } from '../utils/store';
 import { ensureBuiltinSkillsInstalled, ensurePreinstalledSkillsInstalled } from '../utils/skill-config';
+import { getResourcesDir } from '../utils/paths';
 import { ensureAllBundledPluginsInstalled } from '../utils/plugin-install';
 import { startHostApiServer } from '../api/server';
 import { HostEventBus } from '../api/event-bus';
@@ -79,7 +79,15 @@ app.disableHardwareAcceleration();
 // on X11 it supplements the StartupWMClass matching.
 // Must be called before app.whenReady() / before any window is created.
 if (process.platform === 'linux') {
+  // @ts-expect-error: setDesktopName is available in newer Electron versions
   app.setDesktopName('mclaw.desktop');
+}
+
+// On Windows, the AppUserModelId must be set BEFORE requesting the single-instance
+// lock. Otherwise, when launching via a shortcut, Windows uses the shortcut's AUMID
+// which won't match the running instance, bypassing the lock.
+if (process.platform === 'win32') {
+  app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
 }
 
 // Prevent multiple instances of the app from running simultaneously.
@@ -99,6 +107,7 @@ if (gotElectronLock && !isE2EMode) {
     const fileLock = acquireProcessInstanceFileLock({
       userDataDir: app.getPath('userData'),
       lockName: 'mclaw',
+      force: true, // Since Electron's requestSingleInstanceLock already succeeded, we know any existing lock file is stale
     });
     gotFileLock = fileLock.acquired;
     releaseProcessInstanceFileLock = fileLock.release;
@@ -176,6 +185,23 @@ function createWindow(): BrowserWindow {
     trafficLightPosition: isMac ? { x: 16, y: 16 } : undefined,
     frame: isMac || !useCustomTitleBar,
     show: false,
+  });
+
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
+    logger.error('Renderer did-fail-load', {
+      errorCode,
+      errorDescription,
+      validatedURL,
+      isMainFrame,
+    });
+  });
+
+  win.webContents.on('render-process-gone', (_event, details) => {
+    logger.error('Renderer process terminated unexpectedly', details);
+  });
+
+  win.webContents.on('preload-error', (_event, preloadPath, error) => {
+    logger.error('Preload script error', { preloadPath, error });
   });
 
   // Handle external links — only allow safe protocols to prevent arbitrary
@@ -278,6 +304,7 @@ async function initialize(): Promise<void> {
   // Initialize logger first
   logger.init();
   logger.info('=== MClaw Application Starting ===');
+  logger.info(`Log file: ${logger.getLogFilePath() || '(unavailable)'}`);
   logger.debug(
     `Runtime: platform=${process.platform}/${process.arch}, electron=${process.versions.electron}, node=${process.versions.node}, packaged=${app.isPackaged}, pid=${process.pid}, ppid=${process.ppid}`
   );
@@ -495,13 +522,9 @@ if (gotTheLock) {
   process.once('SIGINT', () => requestQuitOnSignal('SIGINT'));
   process.once('SIGTERM', () => requestQuitOnSignal('SIGTERM'));
 
-  app.on('will-quit', () => {
+  app.on('quit', () => {
     releaseProcessInstanceFileLock();
   });
-
-  if (process.platform === 'win32') {
-    app.setAppUserModelId(WINDOWS_APP_USER_MODEL_ID);
-  }
 
   gatewayManager = new GatewayManager();
   clawHubService = new ClawHubService();
