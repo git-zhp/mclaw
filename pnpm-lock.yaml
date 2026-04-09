@@ -23,8 +23,8 @@ importers:
         specifier: ^1.60.0
         version: 1.60.0
       clawhub:
-        specifier: ^0.5.0
-        version: 0.5.0
+        specifier: ^0.9.0
+        version: 0.9.0
       dotenv:
         specifier: ^17.3.1
         version: 17.3.1
@@ -3418,8 +3418,8 @@ packages:
   arkregex@0.0.5:
     resolution: {integrity: sha512-ncYjBdLlh5/QnVsAA8De16Tc9EqmYM7y/WU9j+236KcyYNUXogpz3sC4ATIZYzzLxwI+0sEOaQLEmLmRleaEXw==}
 
-  arktype@2.1.29:
-    resolution: {integrity: sha512-jyfKk4xIOzvYNayqnD8ZJQqOwcrTOUbIU4293yrzAjA3O1dWh61j71ArMQ6tS/u4pD7vabSPe7nG3RCyoXW6RQ==}
+  arktype@2.2.0:
+    resolution: {integrity: sha512-t54MZ7ti5BhOEvzEkgKnWvqj+UbDfWig+DHr5I34xatymPusKLS0lQpNJd8M6DzmIto2QGszHfNKoFIT8tMCZQ==}
 
   array-back@3.1.0:
     resolution: {integrity: sha512-TkuxA4UCOvxuDK6NZYXCalszEzj+TLszyASooky+i742l9TqsOdYCMJJupxRic61hwquNtppB3hgcuq9SVSH1Q==}
@@ -3725,8 +3725,8 @@ packages:
     engines: {node: '>=22.12.0'}
     hasBin: true
 
-  clawhub@0.5.0:
-    resolution: {integrity: sha512-tIPoup8mY3ojR+fzzf85ft+vrhMd6u6188QzBEOf/f5/0NSoWW0fl7ojw6VgVSLbBtLa5MGQDxSuZkf9TqPwIw==}
+  clawhub@0.9.0:
+    resolution: {integrity: sha512-p4qFJ84qF194KlGj0LlnuggPk0kKRgbp1wN27aJnRQ5FkwXlEalGqw8wngG2Ghca7q6vbvyVoI4V4KDv2zJWdQ==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -11563,7 +11563,7 @@ snapshots:
     dependencies:
       '@ark/util': 0.56.0
 
-  arktype@2.1.29:
+  arktype@2.2.0:
     dependencies:
       '@ark/schema': 0.56.0
       '@ark/util': 0.56.0
@@ -11979,10 +11979,10 @@ snapshots:
       - typescript
       - utf-8-validate
 
-  clawhub@0.5.0:
+  clawhub@0.9.0:
     dependencies:
-      '@clack/prompts': 0.11.0
-      arktype: 2.1.29
+      '@clack/prompts': 1.2.0
+      arktype: 2.2.0
       commander: 14.0.3
       fflate: 0.8.2
       ignore: 7.0.5
@@ -11991,7 +11991,7 @@ snapshots:
       ora: 9.3.0
       p-retry: 7.1.1
       semver: 7.7.4
-      undici: 7.22.0
+      undici: 7.24.7
 
   cli-cursor@3.1.0:
     dependencies:
