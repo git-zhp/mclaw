@@ -19,7 +19,7 @@
     "actions": {
         "enableVisible": "批量启用可见项",
         "disableVisible": "批量禁用可见项",
-        "installSkill": "安装技能",
+        "visitSkillHub": "访问 SkillHub",
         "importSkill": "导入技能"
     },
     "noSkills": "未找到技能",
