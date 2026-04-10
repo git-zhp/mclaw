@@ -519,7 +519,7 @@ export function ChatInput({ onSend, onStop, disabled = false, sending = false, i
             <Button
               variant="ghost"
               size="icon"
-              className="shrink-0 h-9 w-9 rounded-full text-muted-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.08] hover:text-foreground transition-all duration-200"
+              className="hidden shrink-0 h-9 w-9 rounded-full text-muted-foreground hover:bg-black/[0.04] dark:hover:bg-white/[0.08] hover:text-foreground transition-all duration-200"
               onClick={pickFiles}
               disabled={disabled || sending || oneApiModelSyncing}
               title={t('composer.attachFiles')}

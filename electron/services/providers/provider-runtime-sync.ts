@@ -14,6 +14,7 @@ import {
   updateAgentModelProvider,
 } from '../../utils/openclaw-auth';
 import { logger } from '../../utils/logger';
+import { listAgentsSnapshot } from '../../utils/agent-config';
 
 const GOOGLE_OAUTH_RUNTIME_PROVIDER = 'google-gemini-cli';
 const GOOGLE_OAUTH_DEFAULT_MODEL_REF = `${GOOGLE_OAUTH_RUNTIME_PROVIDER}/gemini-3-pro-preview`;
@@ -203,7 +204,7 @@ export async function syncAllProviderAuthToRuntime(): Promise<void> {
   const accounts = await listProviderAccounts();
 
   for (const account of accounts) {
-    const runtimeProviderKey = await resolveRuntimeProviderKey({
+    const providerConfig = {
       id: account.id,
       name: account.label,
       type: account.vendorId,
@@ -214,7 +215,8 @@ export async function syncAllProviderAuthToRuntime(): Promise<void> {
       enabled: account.enabled,
       createdAt: account.createdAt,
       updatedAt: account.updatedAt,
-    });
+    };
+    const runtimeProviderKey = await resolveRuntimeProviderKey(providerConfig);
 
     const secret = await getProviderSecret(account.id);
     if (!secret) {
@@ -223,11 +225,17 @@ export async function syncAllProviderAuthToRuntime(): Promise<void> {
 
     if (secret.type === 'api_key') {
       await saveProviderKeyToOpenClaw(runtimeProviderKey, secret.apiKey);
+      if (providerConfig.type === 'custom') {
+        await syncCustomProviderAgentModel(providerConfig, runtimeProviderKey, secret.apiKey);
+      }
       continue;
     }
 
     if (secret.type === 'local' && secret.apiKey) {
       await saveProviderKeyToOpenClaw(runtimeProviderKey, secret.apiKey);
+      if (providerConfig.type === 'custom') {
+        await syncCustomProviderAgentModel(providerConfig, runtimeProviderKey, secret.apiKey);
+      }
       continue;
     }
 
@@ -319,12 +327,34 @@ async function syncCustomProviderAgentModel(
     return;
   }
 
-  const modelId = config.model;
+  const modelsSet = new Set<string>();
+  if (config.model) {
+    modelsSet.add(config.model);
+  }
+
+  try {
+    const snapshot = await listAgentsSnapshot();
+    for (const agent of snapshot.agents) {
+      const refsToCheck = [agent.overrideModelRef, agent.modelRef];
+      for (const ref of refsToCheck) {
+        if (ref?.startsWith(`${runtimeProviderKey}/`)) {
+          const modelId = ref.substring(runtimeProviderKey.length + 1);
+          if (modelId) modelsSet.add(modelId);
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  const modelsArray = Array.from(modelsSet).map(id => ({ id, name: id }));
+
   await updateAgentModelProvider(runtimeProviderKey, {
     baseUrl: normalizeProviderBaseUrl(config, config.baseUrl, config.apiProtocol || 'openai-completions'),
     api: config.apiProtocol || 'openai-completions',
-    models: modelId ? [{ id: modelId, name: modelId }] : [],
+    models: modelsArray,
     apiKey: resolvedKey,
+    replaceModels: true, // Tell updateAgentModelProvider to completely overwrite models array
   });
 }
 

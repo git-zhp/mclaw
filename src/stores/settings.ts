@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import i18n from '@/i18n';
 import { hostApiFetch } from '@/lib/host-api';
+import { invokeIpc } from '@/lib/api-client';
 import { resolveSupportedLanguage } from '../../shared/language';
 
 type Theme = 'light' | 'dark' | 'system';
@@ -96,7 +97,7 @@ const defaultSettings = {
   theme: 'system' as Theme,
   language: resolveSupportedLanguage(typeof navigator !== 'undefined' ? navigator.language : undefined),
   startMinimized: false,
-  launchAtStartup: false,
+  launchAtStartup: true,
   gatewayPort: 18789,
   proxyEnabled: false,
   proxyServer: '',
@@ -107,7 +108,7 @@ const defaultSettings = {
   updateChannel: 'stable' as UpdateChannel,
   autoCheckUpdate: true,
   autoDownloadUpdate: false,
-  sidebarCollapsed: false,
+  sidebarCollapsed: true,
   devModeUnlocked: false,
   officePanelOpen: true,
   setupComplete: false,
@@ -207,7 +208,7 @@ export const useSettingsStore = create<SettingsState>()(
         if (!oneApiUser) return;
         try {
           // Use /api/user/self endpoint to get quota info
-          const result = await window.electron.ipcRenderer.invoke('oneapi:getCurrentUser') as { success: boolean; data?: OneAPIUser };
+          const result = await invokeIpc('oneapi:getCurrentUser') as { success: boolean; data?: OneAPIUser };
           if (result.success && result.data) {
             set({ oneApiUser: result.data });
           }

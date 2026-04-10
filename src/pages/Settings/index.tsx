@@ -110,6 +110,13 @@ export function Settings() {
   const [logContent, setLogContent] = useState('');
   const [doctorRunningMode, setDoctorRunningMode] = useState<'diagnose' | 'fix' | null>(null);
   const [petVisible, setPetVisible] = useState(false);
+
+  useEffect(() => {
+    invokeIpc('pet:isVisible')
+      .then((visible) => setPetVisible(Boolean(visible)))
+      .catch(() => {});
+  }, []);
+
   const [doctorResult, setDoctorResult] = useState<{
     mode: 'diagnose' | 'fix';
     success: boolean;
@@ -549,12 +556,12 @@ export function Settings() {
                   data-testid="settings-desktop-pet-switch"
                   checked={petVisible}
                   onCheckedChange={async (checked) => {
-                    setPetVisible(checked);
                     if (checked) {
                       await invokeIpc('pet:show');
                     } else {
                       await invokeIpc('pet:hide');
                     }
+                    setPetVisible(checked);
                   }}
                 />
               </div>

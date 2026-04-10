@@ -70,6 +70,8 @@ const DesktopPet: React.FC = () => {
     tone: PetSpeechTone = 'info',
     options?: { holdDurationMs?: number; typingSpeedMs?: number }
   ) => {
+    if (document.hidden || document.visibilityState === 'hidden') return;
+    
     const message = truncateResponseText(text, tone === 'success' ? PET_CONFIG.resultDisplay.maxTextLength : 120);
     if (!message.trim()) return;
 

@@ -8,6 +8,7 @@ import { app, shell } from 'electron';
 import { spawn } from 'child_process';
 import { getOpenClawConfigDir, ensureDir, getClawHubCliBinPath, getClawHubCliEntryPath } from '../utils/paths';
 import { logger } from '../utils/logger';
+import { getNodeExecForCli } from '../utils/openclaw-cli';
 
 export interface ClawHubSearchParams {
   query: string;
@@ -67,7 +68,7 @@ export class ClawHubService {
       this.cliPath = binPath;
       this.useNodeRunner = false;
     } else {
-      this.cliPath = process.execPath;
+      this.cliPath = getNodeExecForCli();
       this.useNodeRunner = true;
     }
 

@@ -1517,6 +1517,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
       try {
         let data: Record<string, unknown> | null = null;
+        let lastError: unknown = null;
         try {
           if (useGatewayStore.getState().status.state === 'running') {
             data = await useGatewayStore.getState().rpc<Record<string, unknown>>(
@@ -1525,6 +1526,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             );
           }
         } catch (err) {
+          lastError = err;
           console.warn('Gateway not connected or chat.history failed, using empty history', err);
         }
         
@@ -1537,6 +1539,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
           applyLoadedMessages(rawMessages, thinkingLevel);
         } else {
+          // If the error indicates that the session/history file doesn't exist,
+          // it's a new conversation, not a failure. Treat it as empty history.
+          const errStr = lastError ? String(lastError) : '';
+          const isNotFoundError = errStr.includes('ENOENT') || 
+            errStr.includes('not found') || 
+            errStr.includes('no such file');
+
+          if (isNotFoundError) {
+            applyLoadedMessages([], null);
+            return;
+          }
+
           const fallbackMessages = await loadCronFallbackMessages(currentSessionKey, 200);
           if (fallbackMessages.length > 0) {
             applyLoadedMessages(fallbackMessages, null);
@@ -1546,11 +1560,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
         }
       } catch (err) {
         console.warn('Failed to load chat history:', err);
+        const errStr = String(err);
+        
+        if (errStr.includes('ENOENT') || errStr.includes('not found') || errStr.includes('no such file')) {
+          applyLoadedMessages([], null);
+          return;
+        }
+
         const fallbackMessages = await loadCronFallbackMessages(currentSessionKey, 200);
         if (fallbackMessages.length > 0) {
           applyLoadedMessages(fallbackMessages, null);
         } else {
-          applyLoadFailure(String(err));
+          applyLoadFailure(errStr);
         }
       }
     })();
@@ -1850,7 +1871,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
         
         _latestDeltaEvent = event;
         if (!_deltaAnimationFrame) {
-          _deltaAnimationFrame = requestAnimationFrame(() => {
+          // Increase debounce interval to ~50ms to prevent ReactMarkdown from starving the main thread
+          _deltaAnimationFrame = setTimeout(() => {
             _deltaAnimationFrame = null;
             const currentEvent = _latestDeltaEvent;
             if (!currentEvent) return;
@@ -1870,13 +1892,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
               })(),
               streamingTools: updates.length > 0 ? upsertToolStatuses(s.streamingTools, updates) : s.streamingTools,
             }));
-          });
+          }, 50) as unknown as number;
         }
         break;
       }
       case 'final': {
         if (_deltaAnimationFrame) {
-          cancelAnimationFrame(_deltaAnimationFrame);
+          clearTimeout(_deltaAnimationFrame);
           _deltaAnimationFrame = null;
         }
         clearErrorRecoveryTimer();
@@ -2026,7 +2048,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
       case 'error': {
         if (_deltaAnimationFrame) {
-          cancelAnimationFrame(_deltaAnimationFrame);
+          clearTimeout(_deltaAnimationFrame);
           _deltaAnimationFrame = null;
         }
         const errorMsg = String(event.errorMessage || 'An error occurred');
@@ -2087,7 +2109,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       }
       case 'aborted': {
         if (_deltaAnimationFrame) {
-          cancelAnimationFrame(_deltaAnimationFrame);
+          clearTimeout(_deltaAnimationFrame);
           _deltaAnimationFrame = null;
         }
         clearHistoryPoll();

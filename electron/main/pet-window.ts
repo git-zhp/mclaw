@@ -5,6 +5,7 @@
 import { BrowserWindow, screen } from 'electron';
 import { join } from 'path';
 import { logger } from '../utils/logger';
+import { hideSpeechBubble } from './speech-bubble-window';
 
 // Pet window instance
 let petWindow: BrowserWindow | null = null;
@@ -175,6 +176,8 @@ export async function hidePetWindow(): Promise<void> {
     petWindow.hide();
   }
   
+  hideSpeechBubble();
+
   const store = await getPetStore();
   store.set('petWindowState.visible', false);
 }

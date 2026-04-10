@@ -85,13 +85,17 @@ export async function syncOneApiSelectionToRuntime({ model, apiKey }: SyncOption
     }
   }
 
-  const defaultResult = await hostApiFetch<{ success: boolean; error?: string }>('/api/provider-accounts/default', {
-    method: 'PUT',
-    body: JSON.stringify({
-      accountId: ONE_API_RUNTIME_ACCOUNT_ID,
-      pinMainAgentModel: true,
-    }),
-  });
+  const defaultResult = await hostApiFetch<{ success: boolean; error?: string }>(
+    '/api/provider-accounts/default',
+    {
+      method: 'PUT',
+      body: JSON.stringify({
+        accountId: ONE_API_RUNTIME_ACCOUNT_ID,
+        pinMainAgentModel: true,
+        skipGatewayRefresh: true,
+      }),
+    },
+  );
   if (!defaultResult.success) {
     throw new Error(defaultResult.error || 'Failed to set One-API runtime account as default');
   }

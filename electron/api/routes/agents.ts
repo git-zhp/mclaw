@@ -24,9 +24,10 @@ function scheduleGatewayReload(ctx: HostApiContext, reason: string): void {
   void reason;
 }
 
-import { exec } from 'child_process';
+import { exec, execFile } from 'child_process';
 import { promisify } from 'util';
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 /**
  * Force a full Gateway process restart after agent deletion.
@@ -53,15 +54,28 @@ export async function restartGatewayForAgentDeletion(ctx: HostApiContext): Promi
     if (pid) {
       try {
         if (process.platform === 'win32') {
-          await execAsync(`taskkill /F /PID ${pid} /T`);
+          await execAsync(`taskkill /F /PID ${pid} /T`, { windowsHide: true });
         } else {
           process.kill(pid, 'SIGTERM');
           // Give it a moment to die
           await new Promise((resolve) => setTimeout(resolve, 500));
-          try { process.kill(pid, 0); process.kill(pid, 'SIGKILL'); } catch { /* already dead */ }
+          try {
+            process.kill(pid, 0); 
+            process.kill(pid, 'SIGKILL');
+          } catch (e: any) {
+            if (e.code !== 'ESRCH') throw e;
+          }
         }
-      } catch {
-        // process already gone – that's fine
+      } catch (err: any) {
+        console.warn(`[agents] Failed to kill Gateway PID ${pid}:`, err);
+        try {
+          process.kill(pid, 0);
+          throw new Error(`Failed to terminate Gateway process (PID ${pid}): ${err.message}`);
+        } catch (checkErr: any) {
+          if (checkErr.code !== 'ESRCH') {
+            throw new Error(`Failed to terminate Gateway process (PID ${pid}): ${err.message}`);
+          }
+        }
       }
     } else if (port) {
       // If we don't know the PID (e.g. connected to an orphaned Gateway from
@@ -73,15 +87,25 @@ export async function restartGatewayForAgentDeletion(ctx: HostApiContext): Promi
           const { stdout } = await execAsync(`lsof -t -i :${port} -sTCP:LISTEN`);
           const pids = stdout.trim().split('\n').filter(Boolean);
           for (const p of pids) {
-            try { process.kill(parseInt(p, 10), 'SIGTERM'); } catch { /* ignore */ }
+            try { process.kill(parseInt(p, 10), 'SIGTERM'); } catch (err) { console.warn(`[agents] Failed to SIGTERM port ${port} pid ${p}:`, err); }
           }
           await new Promise((resolve) => setTimeout(resolve, 500));
           for (const p of pids) {
-            try { process.kill(parseInt(p, 10), 'SIGKILL'); } catch { /* ignore */ }
+            try { process.kill(parseInt(p, 10), 'SIGKILL'); } catch (err: any) { 
+              console.warn(`[agents] Failed to SIGKILL port ${port} pid ${p}:`, err); 
+              try {
+                process.kill(parseInt(p, 10), 0);
+                throw new Error(`Failed to terminate process (PID ${p}) on port ${port}: ${err.message}`);
+              } catch (checkErr: any) {
+                if (checkErr.code !== 'ESRCH') {
+                  throw new Error(`Failed to terminate process (PID ${p}) on port ${port}: ${err.message}`);
+                }
+              }
+            }
           }
         } else if (process.platform === 'win32') {
           // Find PID listening on the port
-          const { stdout } = await execAsync(`netstat -ano | findstr :${port}`);
+          const { stdout } = await execFileAsync('netstat', ['-ano'], { windowsHide: true });
           const lines = stdout.trim().split('\n');
           const pids = new Set<string>();
           for (const line of lines) {
@@ -91,18 +115,32 @@ export async function restartGatewayForAgentDeletion(ctx: HostApiContext): Promi
             }
           }
           for (const p of pids) {
-            try { await execAsync(`taskkill /F /PID ${p} /T`); } catch { /* ignore */ }
+            try {
+              await execAsync(`taskkill /F /PID ${p} /T`, { windowsHide: true });
+            } catch (err: any) {
+              console.warn(`[agents] Failed to taskkill PID ${p} on port ${port}:`, err);
+              try {
+                process.kill(parseInt(p, 10), 0);
+                throw new Error(`Failed to terminate process (PID ${p}) on port ${port}: ${err.message}`);
+              } catch (checkErr: any) {
+                if (checkErr.code !== 'ESRCH') {
+                  throw new Error(`Failed to terminate process (PID ${p}) on port ${port}: ${err.message}`);
+                }
+              }
+            }
           }
         }
-      } catch {
-        // Port might not be bound or command failed; ignore
+      } catch (err: any) {
+        console.warn(`[agents] Port cleanup failed on port ${port}:`, err);
+        throw err;
       }
     }
 
     await ctx.gatewayManager.restart();
     console.log('[agents] Gateway restart completed after agent deletion');
-  } catch (err) {
+  } catch (err: any) {
     console.warn('[agents] Gateway restart after agent deletion failed:', err);
+    throw err;
   }
 }
 

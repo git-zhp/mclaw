@@ -65,7 +65,10 @@ RESOURCES_DIR="$(dirname "$SCRIPT_DIR")"
 CONTENTS_DIR="$(dirname "$RESOURCES_DIR")"
 PACKAGED_ENTRY="$RESOURCES_DIR/openclaw/openclaw.mjs"
 PACKAGED_NODE="$SCRIPT_DIR/node"
-PACKAGED_ELECTRON="$CONTENTS_DIR/MacOS/MClaw"
+PACKAGED_ELECTRON="$CONTENTS_DIR/Frameworks/MClaw Helper.app/Contents/MacOS/MClaw Helper"
+if [ ! -f "$PACKAGED_ELECTRON" ]; then
+  PACKAGED_ELECTRON="$CONTENTS_DIR/MacOS/MClaw"
+fi
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." 2>/dev/null && pwd || true)"
 DEV_ENTRY="$REPO_ROOT/node_modules/openclaw/openclaw.mjs"
 

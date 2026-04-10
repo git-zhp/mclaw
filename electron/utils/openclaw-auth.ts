@@ -23,6 +23,8 @@ import {
   isOAuthProviderType,
   isOpenClawOAuthPluginProviderKey,
 } from './provider-keys';
+// We'll use a single mutex to protect ALL file writes (openclaw.json, models.json, auth-profiles.json)
+// to prevent race conditions when multiple UI operations trigger concurrent config updates.
 import { withConfigLock } from './config-mutex';
 import { getOpenClawConfigDir } from './paths';
 
@@ -64,15 +66,19 @@ async function readJsonFile<T>(filePath: string): Promise<T | null> {
     if (!(await fileExists(filePath))) return null;
     const raw = await readFile(filePath, 'utf-8');
     return JSON.parse(raw) as T;
-  } catch {
-    return null;
+  } catch (err: any) {
+    if (err?.code === 'ENOENT') {
+      return null;
+    }
+    // For other errors (e.g. permission denied, locked), throw to prevent silent data erasure
+    throw err;
   }
 }
 
 /** Write a JSON file, creating parent directories if needed. */
-async function writeJsonFile(filePath: string, data: unknown): Promise<void> {
+async function writeJsonFile(filePath: string, data: unknown, mode: number = 0o600): Promise<void> {
   await ensureDir(join(filePath, '..'));
-  await writeFile(filePath, JSON.stringify(data, null, 2), 'utf-8');
+  await writeFile(filePath, JSON.stringify(data, null, 2), { encoding: 'utf-8', mode });
 }
 
 // ── Types ────────────────────────────────────────────────────────
@@ -235,35 +241,37 @@ export async function saveOAuthTokenToOpenClaw(
   token: { access: string; refresh: string; expires: number; email?: string; projectId?: string },
   agentId?: string
 ): Promise<void> {
-  const agentIds = agentId ? [agentId] : await discoverAgentIds();
-  if (agentIds.length === 0) agentIds.push('main');
+  return withConfigLock(async () => {
+    const agentIds = agentId ? [agentId] : await discoverAgentIds();
+    if (agentIds.length === 0) agentIds.push('main');
 
-  for (const id of agentIds) {
-    const store = await readAuthProfiles(id);
-    const profileId = `${provider}:default`;
+    for (const id of agentIds) {
+      const store = await readAuthProfiles(id);
+      const profileId = `${provider}:default`;
 
-    store.profiles[profileId] = {
-      type: 'oauth',
-      provider,
-      access: token.access,
-      refresh: token.refresh,
-      expires: token.expires,
-      email: token.email,
-      projectId: token.projectId,
-    };
+      store.profiles[profileId] = {
+        type: 'oauth',
+        provider,
+        access: token.access,
+        refresh: token.refresh,
+        expires: token.expires,
+        email: token.email,
+        projectId: token.projectId,
+      };
 
-    if (!store.order) store.order = {};
-    if (!store.order[provider]) store.order[provider] = [];
-    if (!store.order[provider].includes(profileId)) {
-      store.order[provider].push(profileId);
+      if (!store.order) store.order = {};
+      if (!store.order[provider]) store.order[provider] = [];
+      if (!store.order[provider].includes(profileId)) {
+        store.order[provider].push(profileId);
+      }
+
+      if (!store.lastGood) store.lastGood = {};
+      store.lastGood[provider] = profileId;
+
+      await writeAuthProfiles(store, id);
     }
-
-    if (!store.lastGood) store.lastGood = {};
-    store.lastGood[provider] = profileId;
-
-    await writeAuthProfiles(store, id);
-  }
-  console.log(`Saved OAuth token for provider "${provider}" to OpenClaw auth-profiles (agents: ${agentIds.join(', ')})`);
+    console.log(`Saved OAuth token for provider "${provider}" to OpenClaw auth-profiles (agents: ${agentIds.join(', ')})`);
+  });
 }
 
 /**
@@ -300,31 +308,33 @@ export async function saveProviderKeyToOpenClaw(
   apiKey: string,
   agentId?: string
 ): Promise<void> {
-  if (isOAuthProviderType(provider) && !apiKey) {
-    console.log(`Skipping auth-profiles write for OAuth provider "${provider}" (no API key provided, using OAuth)`);
-    return;
-  }
-  const agentIds = agentId ? [agentId] : await discoverAgentIds();
-  if (agentIds.length === 0) agentIds.push('main');
-
-  for (const id of agentIds) {
-    const store = await readAuthProfiles(id);
-    const profileId = `${provider}:default`;
-
-    store.profiles[profileId] = { type: 'api_key', provider, key: apiKey };
-
-    if (!store.order) store.order = {};
-    if (!store.order[provider]) store.order[provider] = [];
-    if (!store.order[provider].includes(profileId)) {
-      store.order[provider].push(profileId);
+  return withConfigLock(async () => {
+    if (isOAuthProviderType(provider) && !apiKey) {
+      console.log(`Skipping auth-profiles write for OAuth provider "${provider}" (no API key provided, using OAuth)`);
+      return;
     }
+    const agentIds = agentId ? [agentId] : await discoverAgentIds();
+    if (agentIds.length === 0) agentIds.push('main');
 
-    if (!store.lastGood) store.lastGood = {};
-    store.lastGood[provider] = profileId;
+    for (const id of agentIds) {
+      const store = await readAuthProfiles(id);
+      const profileId = `${provider}:default`;
 
-    await writeAuthProfiles(store, id);
-  }
-  console.log(`Saved API key for provider "${provider}" to OpenClaw auth-profiles (agents: ${agentIds.join(', ')})`);
+      store.profiles[profileId] = { type: 'api_key', provider, key: apiKey };
+
+      if (!store.order) store.order = {};
+      if (!store.order[provider]) store.order[provider] = [];
+      if (!store.order[provider].includes(profileId)) {
+        store.order[provider].push(profileId);
+      }
+
+      if (!store.lastGood) store.lastGood = {};
+      store.lastGood[provider] = profileId;
+
+      await writeAuthProfiles(store, id);
+    }
+    console.log(`Saved API key for provider "${provider}" to OpenClaw auth-profiles (agents: ${agentIds.join(', ')})`);
+  });
 }
 
 /**
@@ -334,75 +344,77 @@ export async function removeProviderKeyFromOpenClaw(
   provider: string,
   agentId?: string
 ): Promise<void> {
-  if (isOAuthProviderType(provider)) {
-    console.log(`Skipping auth-profiles removal for OAuth provider "${provider}" (managed by OpenClaw plugin)`);
-    return;
-  }
-  const agentIds = agentId ? [agentId] : await discoverAgentIds();
-  if (agentIds.length === 0) agentIds.push('main');
-
-  for (const id of agentIds) {
-    const store = await readAuthProfiles(id);
-    const profileId = `${provider}:default`;
-
-    delete store.profiles[profileId];
-
-    if (store.order?.[provider]) {
-      store.order[provider] = store.order[provider].filter((aid) => aid !== profileId);
-      if (store.order[provider].length === 0) delete store.order[provider];
+  return withConfigLock(async () => {
+    if (isOAuthProviderType(provider)) {
+      console.log(`Skipping auth-profiles removal for OAuth provider "${provider}" (managed by OpenClaw plugin)`);
+      return;
     }
-    if (store.lastGood?.[provider] === profileId) delete store.lastGood[provider];
+    const agentIds = agentId ? [agentId] : await discoverAgentIds();
+    if (agentIds.length === 0) agentIds.push('main');
 
-    await writeAuthProfiles(store, id);
-  }
-  console.log(`Removed API key for provider "${provider}" from OpenClaw auth-profiles (agents: ${agentIds.join(', ')})`);
+    for (const id of agentIds) {
+      const store = await readAuthProfiles(id);
+      const profileId = `${provider}:default`;
+
+      delete store.profiles[profileId];
+
+      if (store.order?.[provider]) {
+        store.order[provider] = store.order[provider].filter((aid) => aid !== profileId);
+        if (store.order[provider].length === 0) delete store.order[provider];
+      }
+      if (store.lastGood?.[provider] === profileId) delete store.lastGood[provider];
+
+      await writeAuthProfiles(store, id);
+    }
+    console.log(`Removed API key for provider "${provider}" from OpenClaw auth-profiles (agents: ${agentIds.join(', ')})`);
+  });
 }
 
 /**
  * Remove a provider completely from OpenClaw (delete config, disable plugins, delete keys)
  */
 export async function removeProviderFromOpenClaw(provider: string): Promise<void> {
-  // 1. Remove from auth-profiles.json
-  const agentIds = await discoverAgentIds();
-  if (agentIds.length === 0) agentIds.push('main');
-  for (const id of agentIds) {
-    const store = await readAuthProfiles(id);
-    const profileId = `${provider}:default`;
-    if (store.profiles[profileId]) {
-      delete store.profiles[profileId];
-      if (store.order?.[provider]) {
-        store.order[provider] = store.order[provider].filter((aid) => aid !== profileId);
-        if (store.order[provider].length === 0) delete store.order[provider];
-      }
-      if (store.lastGood?.[provider] === profileId) delete store.lastGood[provider];
-      await writeAuthProfiles(store, id);
-    }
-  }
-
-  // 2. Remove from models.json (per-agent model registry used by pi-ai directly)
-  for (const runtimeDir of await getOpenClawRuntimeDirsForWrite()) {
+  return withConfigLock(async () => {
+    // 1. Remove from auth-profiles.json
+    const agentIds = await discoverAgentIds();
+    if (agentIds.length === 0) agentIds.push('main');
     for (const id of agentIds) {
-      const modelsPath = join(runtimeDir, 'agents', id, 'agent', 'models.json');
-      try {
-        if (await fileExists(modelsPath)) {
-          const raw = await readFile(modelsPath, 'utf-8');
-          const data = JSON.parse(raw) as Record<string, unknown>;
-          const providers = data.providers as Record<string, unknown> | undefined;
-          if (providers && providers[provider]) {
-            delete providers[provider];
-            await writeFile(modelsPath, JSON.stringify(data, null, 2), 'utf-8');
-            console.log(`Removed models.json entry for provider "${provider}" (agent "${id}")`);
-          }
+      const store = await readAuthProfiles(id);
+      const profileId = `${provider}:default`;
+      if (store.profiles[profileId]) {
+        delete store.profiles[profileId];
+        if (store.order?.[provider]) {
+          store.order[provider] = store.order[provider].filter((aid) => aid !== profileId);
+          if (store.order[provider].length === 0) delete store.order[provider];
         }
-      } catch (err) {
-        console.warn(`Failed to remove provider ${provider} from models.json (agent "${id}"):`, err);
+        if (store.lastGood?.[provider] === profileId) delete store.lastGood[provider];
+        await writeAuthProfiles(store, id);
       }
     }
-  }
 
-  // 3. Remove from openclaw.json
-  try {
-    await withConfigLock(async () => {
+    // 2. Remove from models.json (per-agent model registry used by pi-ai directly)
+    for (const runtimeDir of await getOpenClawRuntimeDirsForWrite()) {
+      for (const id of agentIds) {
+        const modelsPath = join(runtimeDir, 'agents', id, 'agent', 'models.json');
+        try {
+          if (await fileExists(modelsPath)) {
+            const raw = await readFile(modelsPath, 'utf-8');
+            const data = JSON.parse(raw) as Record<string, unknown>;
+            const providers = data.providers as Record<string, unknown> | undefined;
+            if (providers && providers[provider]) {
+              delete providers[provider];
+              await writeJsonFile(modelsPath, data);
+              console.log(`Removed models.json entry for provider "${provider}" (agent "${id}")`);
+            }
+          }
+        } catch (err) {
+          console.warn(`Failed to remove provider ${provider} from models.json (agent "${id}"):`, err);
+        }
+      }
+    }
+
+    // 3. Remove from openclaw.json
+    try {
       const config = await readOpenClawJson();
       let modified = false;
 
@@ -445,10 +457,10 @@ export async function removeProviderFromOpenClaw(provider: string): Promise<void
       if (modified) {
         await writeOpenClawJson(config);
       }
-    });
-  } catch (err) {
-    console.warn(`Failed to remove provider ${provider} from openclaw.json:`, err);
-  }
+    } catch (err) {
+      console.warn(`Failed to remove provider ${provider} from openclaw.json:`, err);
+    }
+  });
 }
 
 /**
@@ -1046,54 +1058,73 @@ export async function updateAgentModelProvider(
     apiKey?: string;
     /** When true, pi-ai sends Authorization: Bearer instead of x-api-key */
     authHeader?: boolean;
+    /** When true, overwrites the entire models array instead of merging */
+    replaceModels?: boolean;
   }
 ): Promise<void> {
-  const agentIds = await discoverAgentIds();
-  for (const runtimeDir of await getOpenClawRuntimeDirsForWrite()) {
-    for (const agentId of agentIds) {
-      const modelsPath = join(runtimeDir, 'agents', agentId, 'agent', 'models.json');
-      let data: Record<string, unknown> = {};
-      try {
-        data = (await readJsonFile<Record<string, unknown>>(modelsPath)) ?? {};
-      } catch {
-        // corrupt / missing – start with an empty object
-      }
+  return withConfigLock(async () => {
+    const agentIds = await discoverAgentIds();
+    for (const runtimeDir of await getOpenClawRuntimeDirsForWrite()) {
+      for (const agentId of agentIds) {
+        const modelsPath = join(runtimeDir, 'agents', agentId, 'agent', 'models.json');
+        let data: Record<string, unknown> = {};
+        try {
+          data = (await readJsonFile<Record<string, unknown>>(modelsPath)) ?? {};
+        } catch {
+          // corrupt / missing – start with an empty object
+        }
 
-      const providers = (
-        data.providers && typeof data.providers === 'object' ? data.providers : {}
-      ) as Record<string, Record<string, unknown>>;
+        const providers = (
+          data.providers && typeof data.providers === 'object' ? data.providers : {}
+        ) as Record<string, Record<string, unknown>>;
 
-      const existing: Record<string, unknown> =
-        providers[providerType] && typeof providers[providerType] === 'object'
-          ? { ...providers[providerType] }
-          : {};
+        const existing: Record<string, unknown> =
+          providers[providerType] && typeof providers[providerType] === 'object'
+            ? { ...providers[providerType] }
+            : {};
 
-      const existingModels = Array.isArray(existing.models)
-        ? (existing.models as Array<Record<string, unknown>>)
-        : [];
+        const existingModels = Array.isArray(existing.models)
+          ? (existing.models as Array<Record<string, unknown>>)
+          : [];
 
-      const mergedModels = (entry.models ?? []).map((m) => {
-        const prev = existingModels.find((e) => e.id === m.id);
-        return prev ? { ...prev, id: m.id, name: m.name } : { ...m };
-      });
+        let mergedModels: Array<Record<string, unknown>>;
+        
+        if (entry.replaceModels) {
+          mergedModels = (entry.models ?? []).map(m => ({ ...m }));
+        } else {
+          mergedModels = (entry.models ?? []).map((m) => {
+            const prev = existingModels.find((e) => e.id === m.id);
+            return prev ? { ...prev, id: m.id, name: m.name } : { ...m };
+          });
+        }
 
-      if (entry.baseUrl !== undefined) existing.baseUrl = entry.baseUrl;
-      if (entry.api !== undefined) existing.api = entry.api;
-      if (mergedModels.length > 0) existing.models = mergedModels;
-      if (entry.apiKey !== undefined) existing.apiKey = entry.apiKey;
-      if (entry.authHeader !== undefined) existing.authHeader = entry.authHeader;
+        if (entry.baseUrl !== undefined) existing.baseUrl = entry.baseUrl;
+        if (entry.api !== undefined) existing.api = entry.api;
+        
+        // Update models if there's any change
+        if (entry.models !== undefined) {
+          if (entry.replaceModels) {
+            existing.models = mergedModels;
+          } else if (mergedModels.length > 0) {
+            existing.models = mergedModels;
+          }
+        }
+        
+        if (entry.apiKey !== undefined) existing.apiKey = entry.apiKey;
+        if (entry.authHeader !== undefined) existing.authHeader = entry.authHeader;
 
-      providers[providerType] = existing;
-      data.providers = providers;
+        providers[providerType] = existing;
+        data.providers = providers;
 
-      try {
-        await writeJsonFile(modelsPath, data);
-        console.log(`Updated models.json for agent "${agentId}" provider "${providerType}"`);
-      } catch (err) {
-        console.warn(`Failed to update models.json for agent "${agentId}":`, err);
+        try {
+          await writeJsonFile(modelsPath, data);
+          console.log(`Updated models.json for agent "${agentId}" provider "${providerType}"`);
+        } catch (err) {
+          console.warn(`Failed to update models.json for agent "${agentId}":`, err);
+        }
       }
     }
-  }
+  });
 }
 
 /**
@@ -1309,33 +1340,104 @@ export async function sanitizeOpenClawConfig(): Promise<void> {
               return Object.keys(accountObj).some((key) => key !== 'enabled');
             })
             : false;
-          if (hasAnyConfiguredAccount) {
+          if (!hasAnyConfiguredAccount) {
+            console.log(`[sanitize] Removing empty channel section "${channelId}"`);
+            delete channelsObj[channelId];
+            modified = true;
+            if (plugins && typeof plugins === 'object' && !Array.isArray(plugins)) {
+              const pluginsObj = plugins as Record<string, unknown>;
+              if (Array.isArray(pluginsObj.allow)) {
+                const allow = pluginsObj.allow as string[];
+                const nextAllow = allow.filter((id) => id !== 'qqbot' && id !== 'openclaw-qqbot');
+                if (nextAllow.length !== allow.length) {
+                  pluginsObj.allow = nextAllow;
+                }
+              }
+              if (pluginsObj.entries && typeof pluginsObj.entries === 'object' && !Array.isArray(pluginsObj.entries)) {
+                const entries = pluginsObj.entries as Record<string, unknown>;
+                if (entries.qqbot) {
+                  delete entries.qqbot;
+                }
+                if (entries['openclaw-qqbot']) {
+                  delete entries['openclaw-qqbot'];
+                }
+              }
+            }
             continue;
           }
-          console.log(`[sanitize] Removing empty channel section "${channelId}"`);
-          delete channelsObj[channelId];
-          modified = true;
+        }
+        // ── openclaw-weixin ─────────────────────────────────────────────
+        if (channelId === 'openclaw-weixin' && !hasTopLevelPayload) {
+          const accounts = (sectionObj.accounts && typeof sectionObj.accounts === 'object' && !Array.isArray(sectionObj.accounts))
+            ? sectionObj.accounts as Record<string, unknown>
+            : undefined;
+          const hasAnyConfiguredAccount = accounts
+            ? Object.values(accounts).some((account) => {
+              if (!account || typeof account !== 'object' || Array.isArray(account)) {
+                return false;
+              }
+              const accountObj = account as Record<string, unknown>;
+              if (accountObj.enabled === false) {
+                return false;
+              }
+              return Object.keys(accountObj).some((key) => key !== 'enabled');
+            })
+            : false;
+          if (!hasAnyConfiguredAccount) {
+            console.log(`[sanitize] Removing empty channel section "${channelId}"`);
+            delete channelsObj[channelId];
+            modified = true;
+            if (plugins && typeof plugins === 'object' && !Array.isArray(plugins)) {
+              const pluginsObj = plugins as Record<string, unknown>;
+              if (Array.isArray(pluginsObj.allow)) {
+                const allow = pluginsObj.allow as string[];
+                const nextAllow = allow.filter((id) => id !== 'openclaw-weixin');
+                if (nextAllow.length !== allow.length) {
+                  pluginsObj.allow = nextAllow;
+                }
+              }
+              if (pluginsObj.entries && typeof pluginsObj.entries === 'object' && !Array.isArray(pluginsObj.entries)) {
+                const entries = pluginsObj.entries as Record<string, unknown>;
+                if (entries['openclaw-weixin']) {
+                  delete entries['openclaw-weixin'];
+                }
+              }
+            }
+            continue;
+          }
+          
+          // Ensure openclaw-weixin is in plugins.allow if it has configured accounts
           if (plugins && typeof plugins === 'object' && !Array.isArray(plugins)) {
             const pluginsObj = plugins as Record<string, unknown>;
             if (Array.isArray(pluginsObj.allow)) {
               const allow = pluginsObj.allow as string[];
-              const nextAllow = allow.filter((id) => id !== 'qqbot' && id !== 'openclaw-qqbot');
-              if (nextAllow.length !== allow.length) {
-                pluginsObj.allow = nextAllow;
+              if (!allow.includes('openclaw-weixin')) {
+                allow.push('openclaw-weixin');
+                console.log(`[sanitize] Auto-added missing 'openclaw-weixin' to plugins.allow`);
+                modified = true;
               }
+            } else {
+              pluginsObj.allow = ['openclaw-weixin'];
+              modified = true;
             }
+            
             if (pluginsObj.entries && typeof pluginsObj.entries === 'object' && !Array.isArray(pluginsObj.entries)) {
               const entries = pluginsObj.entries as Record<string, unknown>;
-              if (entries.qqbot) {
-                delete entries.qqbot;
-              }
-              if (entries['openclaw-qqbot']) {
-                delete entries['openclaw-qqbot'];
+              if (!entries['openclaw-weixin']) {
+                entries['openclaw-weixin'] = { enabled: true };
+                modified = true;
+              } else {
+                const entry = entries['openclaw-weixin'] as Record<string, unknown>;
+                if (entry.enabled !== true) {
+                  entry.enabled = true;
+                  modified = true;
+                }
               }
             }
           }
-          continue;
+          continue; // ⚠️ Missing continue has been added here
         }
+        
         // Skip built-in channels that don't have a corresponding plugin
         if (['discord', 'telegram', 'slack', 'signal', 'imessage', 'qqbot'].includes(channelId)) {
           continue;

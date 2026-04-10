@@ -19,7 +19,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 interface ChatMessageProps {
   message: RawMessage;
-  showThinking: boolean;
   isStreaming?: boolean;
   streamingTools?: Array<{
     id?: string;
@@ -42,24 +41,23 @@ function imageSrc(img: ExtractedImage): string | null {
 
 export const ChatMessage = React.memo(function ChatMessage({
   message,
-  showThinking,
   isStreaming = false,
   streamingTools = [],
 }: ChatMessageProps) {
   const isUser = message.role === 'user';
   const role = typeof message.role === 'string' ? message.role.toLowerCase() : '';
   const isToolResult = role === 'toolresult' || role === 'tool_result';
-  const images = extractImages(message);
+  const images = React.useMemo(() => extractImages(message), [message]);
   
   // 使用统一的步骤提取
-  const { steps: thinkingSteps, finalText } = extractThinkingSteps(message);
+  const { steps: thinkingSteps, finalText } = React.useMemo(() => extractThinkingSteps(message), [message]);
   const hasSteps = thinkingSteps.length > 0;
-  const hasVisibleSteps = thinkingSteps.some(s =>
-    s.type === 'command' || s.type === 'text' || (s.type === 'thinking' && showThinking),
-  );
+  const hasVisibleSteps = React.useMemo(() => thinkingSteps.some(s =>
+    s.type === 'command' || s.type === 'text' || (s.type === 'thinking')
+  ), [thinkingSteps]);
   
   // 如果有步骤（工具调用/思考），使用 finalText 作为主文本；否则使用完整文本
-  const text = hasSteps ? finalText : extractText(message);
+  const text = React.useMemo(() => hasSteps ? finalText : extractText(message), [hasSteps, finalText, message]);
   const hasText = text.trim().length > 0;
 
   const attachedFiles = message._attachedFiles || [];
@@ -98,7 +96,6 @@ export const ChatMessage = React.memo(function ChatMessage({
             steps={thinkingSteps}
             isStreaming={isStreaming}
             streamingTools={isUser ? [] : streamingTools}
-            showThinking={showThinking}
           />
         )}
 
@@ -345,7 +342,6 @@ function ThinkingStepsBlock({
   steps,
   isStreaming = false,
   streamingTools = [],
-  showThinking = true,
 }: {
   steps: ThinkingStep[];
   isStreaming?: boolean;
@@ -357,7 +353,6 @@ function ThinkingStepsBlock({
     durationMs?: number;
     summary?: string;
   }>;
-  showThinking?: boolean;
 }) {
   const [expanded, setExpanded] = useState(true);
 
@@ -373,7 +368,6 @@ function ThinkingStepsBlock({
 
   // 添加已有步骤
   for (const step of steps) {
-    if (step.type === 'thinking' && !showThinking) continue;
     allItems.push({
       type: step.type,
       content: step.content,
@@ -384,12 +378,18 @@ function ThinkingStepsBlock({
   }
 
   // 添加流式工具状态
+  const existingTools = React.useMemo(() => {
+    const set = new Set<string>();
+    for (const s of steps) {
+      if (s.type === 'command') set.add(`${s.toolName}:${s.toolId}`);
+    }
+    return set;
+  }, [steps]);
+
   for (const tool of streamingTools) {
     // 避免重复：如果 steps 中已经有同名工具，跳过
-    const alreadyInSteps = steps.some(
-      s => s.type === 'command' && s.toolName === tool.name && s.toolId === (tool.toolCallId || tool.id)
-    );
-    if (!alreadyInSteps) {
+    const key = `${tool.name}:${tool.toolCallId || tool.id}`;
+    if (!existingTools.has(key)) {
       allItems.push({
         type: 'streaming_tool',
         content: tool.name,

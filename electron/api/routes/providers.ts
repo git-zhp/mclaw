@@ -111,7 +111,7 @@ export async function handleProviderRoutes(
 
   if (url.pathname === '/api/provider-accounts/default' && req.method === 'PUT') {
     try {
-      const body = await parseJsonBody<{ accountId: string; pinMainAgentModel?: boolean }>(req);
+      const body = await parseJsonBody<{ accountId: string; pinMainAgentModel?: boolean; skipGatewayRefresh?: boolean }>(req);
       const shouldPinMainAgentModel = body.pinMainAgentModel !== false;
       const currentDefault = await providerService.getDefaultAccountId();
       let agentModelChanged = false;
@@ -119,7 +119,10 @@ export async function handleProviderRoutes(
       if (currentDefault !== body.accountId) {
         defaultChanged = true;
         await providerService.setDefaultAccount(body.accountId);
-        await syncDefaultProviderToRuntime(body.accountId, ctx.gatewayManager);
+        await syncDefaultProviderToRuntime(
+          body.accountId,
+          body.skipGatewayRefresh ? undefined : ctx.gatewayManager
+        );
       }
       if (shouldPinMainAgentModel) {
         const defaultAccount = await providerService.getAccount(body.accountId);
@@ -131,7 +134,7 @@ export async function handleProviderRoutes(
           agentModelChanged = await setOpenClawAgentModel('main', `${runtimeProviderKey}/${modelId}`);
         }
       }
-      if (!defaultChanged && agentModelChanged) {
+      if (!defaultChanged && agentModelChanged && !body.skipGatewayRefresh) {
         scheduleGatewayReloadIfRunning(ctx.gatewayManager);
       }
       sendJson(res, 200, { success: true, noChange: !defaultChanged && !agentModelChanged });

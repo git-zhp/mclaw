@@ -1,6 +1,7 @@
 import { access, copyFile, mkdir, readdir, rm } from 'fs/promises';
 import { constants } from 'fs';
 import { join, normalize } from 'path';
+import { app } from 'electron';
 import { deleteAgentChannelAccounts, listConfiguredChannels, readOpenClawConfig, writeOpenClawConfig } from './channel-config';
 import { withConfigLock } from './config-mutex';
 import { expandPath, getOpenClawConfigDir } from './paths';
@@ -11,7 +12,6 @@ const MAIN_AGENT_ID = 'main';
 const MAIN_AGENT_NAME = '小海';
 const LEGACY_MAIN_AGENT_NAMES = new Set(['Main Agent']);
 const DEFAULT_ACCOUNT_ID = 'default';
-const DEFAULT_WORKSPACE_PATH = '~/.mclaw-app/workspace';
 const AGENT_BOOTSTRAP_FILES = [
   'AGENTS.md',
   'SOUL.md',
@@ -165,11 +165,11 @@ function getDefaultWorkspacePath(config: AgentConfigDocument): string {
     : undefined);
   return typeof defaults?.workspace === 'string' && defaults.workspace.trim()
     ? defaults.workspace
-    : DEFAULT_WORKSPACE_PATH;
+    : join(app.getPath('userData'), 'workspace');
 }
 
 function getDefaultAgentDirPath(agentId: string): string {
-  return `~/.mclaw-app/.openclaw/agents/${agentId}/agent`;
+  return join(app.getPath('userData'), '.openclaw', 'agents', agentId, 'agent');
 }
 
 function createImplicitMainEntry(config: AgentConfigDocument): AgentListEntry {
@@ -374,12 +374,20 @@ function trimTrailingSeparators(path: string): string {
 function getManagedWorkspaceDirectory(agent: AgentListEntry): string | null {
   if (agent.id === MAIN_AGENT_ID) return null;
 
-  const configuredWorkspace = expandPath(agent.workspace || `~/.mclaw-app/workspace-${agent.id}`);
-  const managedWorkspace = join(getOpenClawConfigDir(), `workspace-${agent.id}`);
+  const fallbackWorkspace = join(app.getPath('userData'), `workspace-${agent.id}`);
+  const legacyFallbackWorkspace = expandPath(`~/.mclaw-app/workspace-${agent.id}`);
+  const configuredWorkspace = expandPath(agent.workspace || fallbackWorkspace);
+  
   const normalizedConfigured = trimTrailingSeparators(normalize(configuredWorkspace));
-  const normalizedManaged = trimTrailingSeparators(normalize(managedWorkspace));
+  const normalizedFallback = trimTrailingSeparators(normalize(fallbackWorkspace));
+  const normalizedLegacyFallback = trimTrailingSeparators(normalize(legacyFallbackWorkspace));
 
-  return normalizedConfigured === normalizedManaged ? configuredWorkspace : null;
+  const isWin = process.platform === 'win32';
+  const c = isWin ? normalizedConfigured.toLowerCase() : normalizedConfigured;
+  const f = isWin ? normalizedFallback.toLowerCase() : normalizedFallback;
+  const lf = isWin ? normalizedLegacyFallback.toLowerCase() : normalizedLegacyFallback;
+
+  return (c === f || c === lf) ? configuredWorkspace : null;
 }
 
 export async function removeAgentWorkspaceDirectory(agent: { id: string; workspace?: string }): Promise<void> {
@@ -433,7 +441,7 @@ async function provisionAgentFilesystem(
   const { entries } = normalizeAgentsConfig(config);
   const mainEntry = entries.find((entry) => entry.id === MAIN_AGENT_ID) ?? createImplicitMainEntry(config);
   const sourceWorkspace = expandPath(mainEntry.workspace || getDefaultWorkspacePath(config));
-  const targetWorkspace = expandPath(agent.workspace || `~/.mclaw-app/workspace-${agent.id}`);
+  const targetWorkspace = expandPath(agent.workspace || join(app.getPath('userData'), `workspace-${agent.id}`));
   const sourceAgentDir = expandPath(mainEntry.agentDir || getDefaultAgentDirPath(MAIN_AGENT_ID));
   const targetAgentDir = expandPath(agent.agentDir || getDefaultAgentDirPath(agent.id));
   const targetSessionsDir = join(getOpenClawConfigDir(), 'agents', agent.id, 'sessions');
@@ -543,7 +551,7 @@ async function buildSnapshotFromConfig(config: AgentConfigDocument): Promise<Age
       modelRef: explicitModelRef || defaultModelRef || null,
       overrideModelRef: explicitModelRef,
       inheritedModel,
-      workspace: entry.workspace || (entry.id === MAIN_AGENT_ID ? getDefaultWorkspacePath(config) : `~/.mclaw-app/workspace-${entry.id}`),
+      workspace: entry.workspace || (entry.id === MAIN_AGENT_ID ? getDefaultWorkspacePath(config) : join(app.getPath('userData'), `workspace-${entry.id}`)),
       agentDir: entry.agentDir || getDefaultAgentDirPath(entry.id),
       mainSessionKey: buildAgentMainSessionKey(config, entry.id),
       channelTypes: configuredChannels
@@ -608,7 +616,7 @@ export async function createAgent(
     const newAgent: AgentListEntry = {
       id: nextId,
       name: normalizedName,
-      workspace: `~/.mclaw-app/workspace-${nextId}`,
+      workspace: join(app.getPath('userData'), `workspace-${nextId}`),
       agentDir: getDefaultAgentDirPath(nextId),
     };
 

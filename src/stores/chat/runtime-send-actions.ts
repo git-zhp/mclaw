@@ -125,16 +125,16 @@ export function createRuntimeSendActions(set: ChatSet, get: ChatGet): Pick<Runti
       clearHistoryPoll();
       clearErrorRecoveryTimer();
 
-      const POLL_START_DELAY = 3_000;
-      const POLL_INTERVAL = 4_000;
+      // Reduce the history polling frequency since we are moving towards an event-driven architecture
+      const POLL_START_DELAY = 10_000;
+      const POLL_INTERVAL = 15_000;
       const pollHistory = () => {
         const state = get();
         if (!state.sending) { clearHistoryPoll(); return; }
-        if (state.streamingMessage) {
-          setHistoryPollTimer(setTimeout(pollHistory, POLL_INTERVAL));
-          return;
+        // Only load history if we are not actively streaming
+        if (!state.streamingMessage) {
+          state.loadHistory(true);
         }
-        state.loadHistory(true);
         setHistoryPollTimer(setTimeout(pollHistory, POLL_INTERVAL));
       };
       setHistoryPollTimer(setTimeout(pollHistory, POLL_START_DELAY));
@@ -162,73 +162,78 @@ export function createRuntimeSendActions(set: ChatSet, get: ChatGet): Pick<Runti
       };
       setTimeout(checkStuck, 30_000);
 
-      try {
-        const idempotencyKey = crypto.randomUUID();
-        const hasMedia = attachments && attachments.length > 0;
-        if (hasMedia) {
-          console.log('[sendMessage] Media paths:', attachments!.map(a => a.stagedPath));
-        }
-
-        // Cache image attachments BEFORE the IPC call to avoid race condition:
-        // history may reload (via Gateway event) before the RPC returns.
-        // Keyed by staged file path which appears in [media attached: <path> ...].
-        if (hasMedia && attachments) {
-          for (const a of attachments) {
-            upsertImageCacheEntry(a.stagedPath, {
-              fileName: a.fileName,
-              mimeType: a.mimeType,
-              fileSize: a.fileSize,
-              preview: a.preview,
-            });
+      // Use fire-and-forget for sending to avoid long-running IPC blocking
+      void (async () => {
+        try {
+          const idempotencyKey = crypto.randomUUID();
+          const hasMedia = attachments && attachments.length > 0;
+          if (hasMedia) {
+            console.log('[sendMessage] Media paths:', attachments!.map(a => a.stagedPath));
           }
-        }
 
-        let result: { success: boolean; result?: { runId?: string }; error?: string };
-
-        // Longer timeout for chat sends to tolerate high-latency networks (avoids connect error)
-        const CHAT_SEND_TIMEOUT_MS = 120_000;
-
-        if (hasMedia) {
-          result = await invokeIpc(
-            'chat:sendWithMedia',
-            {
-              sessionKey: currentSessionKey,
-              message: trimmed || 'Process the attached file(s).',
-              deliver: false,
-              idempotencyKey,
-              media: attachments.map((a) => ({
-                filePath: a.stagedPath,
-                mimeType: a.mimeType,
+          // Cache image attachments BEFORE the IPC call to avoid race condition:
+          // history may reload (via Gateway event) before the RPC returns.
+          // Keyed by staged file path which appears in [media attached: <path> ...].
+          if (hasMedia && attachments) {
+            for (const a of attachments) {
+              upsertImageCacheEntry(a.stagedPath, {
                 fileName: a.fileName,
-              })),
-            },
-          ) as { success: boolean; result?: { runId?: string }; error?: string };
-        } else {
-          result = await invokeIpc(
-            'gateway:rpc',
-            'chat.send',
-            {
-              sessionKey: currentSessionKey,
-              message: trimmed,
-              deliver: false,
-              idempotencyKey,
-            },
-            CHAT_SEND_TIMEOUT_MS,
-          ) as { success: boolean; result?: { runId?: string }; error?: string };
-        }
+                mimeType: a.mimeType,
+                fileSize: a.fileSize,
+                preview: a.preview,
+              });
+            }
+          }
 
-        console.log(`[sendMessage] RPC result: success=${result.success}, runId=${result.result?.runId || 'none'}`);
+          let result: { success: boolean; result?: { runId?: string }; error?: string };
 
-        if (!result.success) {
+          // Longer timeout for chat sends to tolerate high-latency networks (avoids connect error)
+          const CHAT_SEND_TIMEOUT_MS = 120_000;
+
+          if (hasMedia) {
+            result = await invokeIpc(
+              'chat:sendWithMedia',
+              {
+                sessionKey: currentSessionKey,
+                message: trimmed || 'Process the attached file(s).',
+                deliver: false,
+                idempotencyKey,
+                media: attachments.map((a) => ({
+                  filePath: a.stagedPath,
+                  mimeType: a.mimeType,
+                  fileName: a.fileName,
+                })),
+              },
+            ) as { success: boolean; result?: { runId?: string }; error?: string };
+          } else {
+            result = await invokeIpc(
+              'gateway:rpc',
+              'chat.send',
+              {
+                sessionKey: currentSessionKey,
+                message: trimmed,
+                deliver: false,
+                idempotencyKey,
+              },
+              CHAT_SEND_TIMEOUT_MS,
+            ) as { success: boolean; result?: { runId?: string }; error?: string };
+          }
+
+          console.log(`[sendMessage] RPC result: success=${result.success}, runId=${result.result?.runId || 'none'}`);
+
+          if (!result.success) {
+            clearHistoryPoll();
+            set({ error: result.error || 'Failed to send message', sending: false });
+          } else if (result.result?.runId) {
+            set({ activeRunId: result.result.runId });
+          }
+        } catch (err) {
           clearHistoryPoll();
-          set({ error: result.error || 'Failed to send message', sending: false });
-        } else if (result.result?.runId) {
-          set({ activeRunId: result.result.runId });
+          set({ error: String(err), sending: false });
         }
-      } catch (err) {
-        clearHistoryPoll();
-        set({ error: String(err), sending: false });
-      }
+      })();
+      
+      // The UI state is already updated optimistically above
     },
 
     // ── Abort active run ──

@@ -191,6 +191,19 @@ export function createHistoryActions(
           }
           applyLoadedMessages(rawMessages, thinkingLevel);
         } else {
+          // If the error indicates that the session/history file doesn't exist,
+          // it's a new conversation, not a failure. Treat it as empty history.
+          const isNotFoundError = result.error && (
+            result.error.includes('ENOENT') || 
+            result.error.includes('not found') || 
+            result.error.includes('no such file')
+          );
+
+          if (isNotFoundError) {
+            applyLoadedMessages([], null);
+            return;
+          }
+
           const fallbackMessages = await loadCronFallbackMessages(currentSessionKey, 200);
           if (fallbackMessages.length > 0) {
             applyLoadedMessages(fallbackMessages, null);
@@ -200,11 +213,19 @@ export function createHistoryActions(
         }
       } catch (err) {
         console.warn('Failed to load chat history:', err);
+        const errStr = String(err);
+        
+        // Same check for thrown errors
+        if (errStr.includes('ENOENT') || errStr.includes('not found') || errStr.includes('no such file')) {
+          applyLoadedMessages([], null);
+          return;
+        }
+
         const fallbackMessages = await loadCronFallbackMessages(currentSessionKey, 200);
         if (fallbackMessages.length > 0) {
           applyLoadedMessages(fallbackMessages, null);
         } else {
-          applyLoadFailure(String(err));
+          applyLoadFailure(errStr);
         }
       }
     },

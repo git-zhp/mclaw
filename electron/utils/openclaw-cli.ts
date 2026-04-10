@@ -84,7 +84,7 @@ export function getOpenClawCliCommand(): string {
       }
     }
 
-    const execPath = process.execPath;
+    const execPath = getNodeExecForCli();
     if (platform === 'win32') {
       return `$env:ELECTRON_RUN_AS_NODE=1; & ${quoteForPowerShell(execPath)} ${quoteForPowerShell(entryPath)}`;
     }
@@ -339,7 +339,7 @@ export async function autoInstallCliIfNeeded(
 
 // ── Completion helpers ───────────────────────────────────────────────────────
 
-function getNodeExecForCli(): string {
+export function getNodeExecForCli(): string {
   if (process.platform === 'darwin' && app.isPackaged) {
     const appName = app.getName();
     const helperName = `${appName} Helper`;

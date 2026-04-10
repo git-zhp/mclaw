@@ -11,24 +11,30 @@ import type { RawMessage, ContentBlock } from '@/stores/chat';
  * and the timestamp prefix [Day Date Time Timezone].
  */
 function cleanUserText(text: string): string {
+  // Fast path: if the text is short and doesn't contain '[' or 'C', it probably doesn't have metadata
+  if (text.length < 50 && !text.includes('[') && !text.includes('C') && !text.includes('R')) {
+    return text.trim();
+  }
+
   return text
     // Remove [media attached: path (mime) | path] references
     .replace(/\s*\[media attached:[^\]]*\]/g, '')
     // Remove [message_id: uuid]
     .replace(/\s*\[message_id:\s*[^\]]+\]/g, '')
     // Remove Gateway-injected "Conversation info (untrusted metadata): ```json...```" block
-    .replace(/^Conversation info\s*\([^)]*\):\s*```[a-z]*\n[\s\S]*?```\s*/i, '')
+    // Using more restrictive boundaries to prevent catastrophic backtracking
+    .replace(/^Conversation info\s*\([^)]*\):\s*```[a-z]*\n(?:[^`]+|`(?!``))*```\s*/i, '')
     // Fallback: remove "Conversation info (...): {...}" without code block wrapper
-    .replace(/^Conversation info\s*\([^)]*\):\s*\{[\s\S]*?\}\s*/i, '')
+    .replace(/^Conversation info\s*\([^)]*\):\s*\{[^{}]*\}\s*/i, '')
     // Remove Gateway timestamp prefix like [Fri 2026-02-13 22:39 GMT+8]
     .replace(/^\[(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}\s+[^\]]+\]\s*/i, '')
-    // Remove Gateway-injected bootstrap/system context blocks
-    // Pattern: "Read <FILE>.md if it exists..." multi-line blocks at the start
-    .replace(/^Read\s+\S+\.md\s+if\s+it\s+exists[^]*?(?:Current time:[^\n]*\n?)/i, '')
     // Pattern: "Current time: Day, Month ..." standalone line
     .replace(/^Current time:\s+[^\n]+\n?/im, '')
     // Pattern: Lines that look like agent bootstrap instructions
     .replace(/^When reading \S+\.md,\s+use workspace file[^\n]*\n?/im, '')
+    // Pattern: "Read <FILE>.md if it exists..." multi-line blocks at the start
+    // Simplified to prevent catastrophic backtracking on long inputs
+    .replace(/^Read\s+\S+\.md\s+if\s+it\s+exists(?:(?!\nCurrent time:)[\s\S])*(?:\nCurrent time:[^\n]*\n?)?/i, '')
     .trim();
 }
 
@@ -412,23 +418,24 @@ export function extractThinkingSteps(message: RawMessage | unknown): {
       const entry = textEntries[t];
       timeline[entry.idx] = { type: 'text', content: entry.text };
     }
-    // Remove the last text entry (it's the final response, not a step)
-    timeline.splice(textEntries[textEntries.length - 1].idx, 1);
+    // Set the last text entry to null instead of splicing it out
+    // Splicing shifts the array elements and changes their indices, leading to O(N^2) time
+    timeline[textEntries[textEntries.length - 1].idx] = null as any;
   } else if (!hasToolUse && textEntries.length > 0) {
     // Only thinking, no tools → all text is final response
     finalText = textEntries.map(e => e.text).join('\n\n');
-    // Remove all text markers from timeline (they go to finalText)
-    for (let i = timeline.length - 1; i >= 0; i--) {
+    // Set text entries to null instead of splicing
+    for (let i = 0; i < timeline.length; i++) {
       const item = timeline[i] as unknown as Record<string, unknown>;
-      if (item._marker === 'text') {
-        timeline.splice(i, 1);
+      if (item && item._marker === 'text') {
+        timeline[i] = null as any;
       }
     }
   }
 
-  // Filter out any remaining text markers that weren't converted
+  // Filter out any remaining text markers that weren't converted and nulls
   const steps: ThinkingStep[] = timeline.filter(
-    item => (item as unknown as Record<string, unknown>)._marker !== 'text'
+    item => item !== null && (item as unknown as Record<string, unknown>)._marker !== 'text'
   ) as ThinkingStep[];
 
   if (steps.length === 0) {

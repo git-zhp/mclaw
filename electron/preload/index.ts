@@ -59,6 +59,7 @@ const electronAPI = {
         'pet:show',
         'pet:hide',
         'pet:toggle',
+        'pet:isVisible',
         'pet:close',
         'pet:initAfterLogin',
         'pet:showSpeechBubble',

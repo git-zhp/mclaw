@@ -1191,7 +1191,8 @@ function registerGatewayHandlers(
 
       if (params.media && params.media.length > 0) {
         const fsP = await import('fs/promises');
-        for (const m of params.media) {
+        // Process media files concurrently to avoid blocking the IPC thread
+        await Promise.all(params.media.map(async (m) => {
           const exists = await fsP.access(m.filePath).then(() => true, () => false);
           logger.info(`[chat:sendWithMedia] Processing file: ${m.fileName} (${m.mimeType}), path: ${m.filePath}, exists: ${exists}, isVision: ${VISION_MIME_TYPES.has(m.mimeType)}`);
 
@@ -1201,9 +1202,7 @@ function registerGatewayHandlers(
           );
 
           if (VISION_MIME_TYPES.has(m.mimeType)) {
-            // Send as base64 attachment in the format the Gateway expects:
-            // { content: base64String, mimeType: string, fileName?: string }
-            // The Gateway normalizer looks for `a.content` (NOT `a.source.data`).
+            // Send as base64 attachment in the format the Gateway expects
             const fileBuffer = await fsP.readFile(m.filePath);
             const base64Data = fileBuffer.toString('base64');
             logger.info(`[chat:sendWithMedia] Read ${fileBuffer.length} bytes, base64 length: ${base64Data.length}`);
@@ -1213,7 +1212,7 @@ function registerGatewayHandlers(
               fileName: m.fileName,
             });
           }
-        }
+        }));
       }
 
       // Append file references to message text so the model knows about them
@@ -2364,8 +2363,8 @@ function registerFileHandlers(): void {
     const fsP = await import('fs/promises');
     await fsP.mkdir(OUTBOUND_DIR, { recursive: true });
 
-    const results = [];
-    for (const filePath of filePaths) {
+    // Process file staging concurrently
+    const results = await Promise.all(filePaths.map(async (filePath) => {
       const id = crypto.randomUUID();
       const ext = extname(filePath);
       const stagedPath = join(OUTBOUND_DIR, `${id}${ext}`);
@@ -2381,8 +2380,8 @@ function registerFileHandlers(): void {
         preview = await generateImagePreview(stagedPath, mimeType);
       }
 
-      results.push({ id, fileName, mimeType, fileSize: s.size, stagedPath, preview });
-    }
+      return { id, fileName, mimeType, fileSize: s.size, stagedPath, preview };
+    }));
     return results;
   });
 
@@ -2457,7 +2456,8 @@ function registerFileHandlers(): void {
   ipcMain.handle('media:getThumbnails', async (_, paths: Array<{ filePath: string; mimeType: string }>) => {
     const fsP = await import('fs/promises');
     const results: Record<string, { preview: string | null; fileSize: number }> = {};
-    for (const { filePath, mimeType } of paths) {
+    
+    await Promise.all(paths.map(async ({ filePath, mimeType }) => {
       try {
         const s = await fsP.stat(filePath);
         let preview: string | null = null;
@@ -2468,7 +2468,7 @@ function registerFileHandlers(): void {
       } catch {
         results[filePath] = { preview: null, fileSize: 0 };
       }
-    }
+    }));
     return results;
   });
 }
@@ -2642,6 +2642,10 @@ function registerPetHandlers(): void {
     return { success: true, visible };
   });
 
+  ipcMain.handle('pet:isVisible', async () => {
+    return await shouldAutoShowPet();
+  });
+
   ipcMain.handle('pet:close', () => {
     closePetWindow();
     return { success: true };
@@ -2656,7 +2660,7 @@ function registerPetHandlers(): void {
   // Speech bubble handlers
   ipcMain.handle('pet:showSpeechBubble', async (_, text: string) => {
     const petWin = getPetWindow();
-    if (!petWin || petWin.isDestroyed()) {
+    if (!petWin || petWin.isDestroyed() || !petWin.isVisible()) {
       return { confirmed: false, text: '' };
     }
     const bounds = petWin.getBounds();
@@ -2672,9 +2676,9 @@ function registerPetHandlers(): void {
   // Result bubble handlers - 显示 OpenClaw 执行结果
   ipcMain.handle('pet:showResultBubble', async (_, options: { text: string; type?: 'success' | 'error' | 'info'; duration?: number; sessionId?: string; typingSpeedMs?: number; holdDurationMs?: number }) => {
     const petWin = getPetWindow();
-    if (!petWin || petWin.isDestroyed()) {
-      // 窗口不存在时，结果无法显示，但不报错
-      return { success: false, reason: 'pet-window-not-found' };
+    if (!petWin || petWin.isDestroyed() || !petWin.isVisible()) {
+      // 窗口不存在或被隐藏时，结果无法显示，但不报错
+      return { success: false, reason: 'pet-window-not-found-or-hidden' };
     }
     const bounds = petWin.getBounds();
     await showResultBubble(options.text, bounds, {

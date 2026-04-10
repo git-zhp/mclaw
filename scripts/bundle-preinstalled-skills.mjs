@@ -81,7 +81,8 @@ async function extractArchive(archiveFileName, cwd) {
 }
 
 async function fetchSparseRepo(repo, ref, paths, checkoutDir) {
-  const remote = `https://github.com/${repo}.git`;
+  const baseUrl = process.env.GITHUB_MIRROR || 'https://github.com';
+  const remote = `${baseUrl}/${repo}.git`;
   mkdirSync(checkoutDir, { recursive: true });
   const gitCheckoutDir = toGitPath(checkoutDir);
   const archiveFileName = '.subset.tar';
@@ -89,8 +90,23 @@ async function fetchSparseRepo(repo, ref, paths, checkoutDir) {
   const archivePaths = [...new Set(paths.map(normalizeRepoPath))];
 
   await $`git init ${gitCheckoutDir}`;
+  // Increase buffer size to prevent some curl 28 errors
+  await $`git -C ${gitCheckoutDir} config http.postBuffer 524288000`;
   await $`git -C ${gitCheckoutDir} remote add origin ${remote}`;
-  await $`git -C ${gitCheckoutDir} fetch --depth 1 origin ${ref}`;
+  
+  let retries = 3;
+  while (retries > 0) {
+    try {
+      await $`git -C ${gitCheckoutDir} fetch --depth 1 origin ${ref}`;
+      break;
+    } catch (err) {
+      retries--;
+      if (retries === 0) throw err;
+      echo`Fetch failed, retrying... (${retries} attempts left)`;
+      await new Promise(r => setTimeout(r, 2000));
+    }
+  }
+
   // Do not checkout working tree on Windows: upstream repos may contain
   // Windows-invalid paths. Export only requested directories via git archive.
   await $`git -C ${gitCheckoutDir} archive --format=tar --output ${archiveFileName} FETCH_HEAD ${archivePaths}`;

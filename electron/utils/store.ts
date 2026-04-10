@@ -47,6 +47,7 @@ export interface AppSettings {
   // UI State
   sidebarCollapsed: boolean;
   devModeUnlocked: boolean;
+  officePanelOpen: boolean;
 
   // Presets
   selectedBundles: string[];
@@ -78,7 +79,7 @@ function createDefaultSettings(): AppSettings {
     theme: 'system',
     language: resolveSupportedLanguage(getSystemLocale()),
     startMinimized: false,
-    launchAtStartup: false,
+    launchAtStartup: true,
 
     // Gateway
     gatewayPort: 18789,
@@ -97,8 +98,9 @@ function createDefaultSettings(): AppSettings {
     skippedVersions: [],
 
     // UI State
-    sidebarCollapsed: false,
+    sidebarCollapsed: true,
     devModeUnlocked: false,
+    officePanelOpen: true,
 
     // Presets
     selectedBundles: ['productivity', 'developer'],

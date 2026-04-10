@@ -62,6 +62,9 @@ export function useIdleDialog({ state, onTriggerDialog, onTriggerGreet }: UseIdl
       // 只有 idle 状态才检测对话
       if (current !== 'idle') return;
 
+      // 如果窗口被隐藏，不触发对话
+      if (document.hidden || document.visibilityState === 'hidden') return;
+
       const idleTime = Date.now() - lastInteractionRef.current;
 
       // 还没达到空闲阈值

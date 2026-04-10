@@ -225,6 +225,8 @@ export class GatewayManager extends EventEmitter {
     // Fire-and-forget: only needs to run once, not on every retry.
     warmupManagedPythonReadiness();
 
+    let processSpawnedAt = 0;
+
     try {
       await runGatewayStartupSequence({
         port: this.status.port,
@@ -267,6 +269,7 @@ export class GatewayManager extends EventEmitter {
         },
         startProcess: async () => {
           await this.startProcess();
+          processSpawnedAt = Date.now();
         },
         waitForReady: async (port) => {
           await waitForGatewayReady({
@@ -286,6 +289,12 @@ export class GatewayManager extends EventEmitter {
           await new Promise((resolve) => setTimeout(resolve, ms));
         },
       });
+
+      // A successful start() means the Gateway process is fresh and has
+      // read the latest config. We record this as a "completed restart"
+      // so that any restart requests deferred while this startup was
+      // in-flight are dropped as redundant.
+      this.restartController.recordRestartCompleted(processSpawnedAt || Date.now());
     } catch (error) {
       if (error instanceof LifecycleSupersededError) {
         logger.debug(error.message);

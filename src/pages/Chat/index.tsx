@@ -36,7 +36,6 @@ export function Chat({ hideAgentPicker = false }: ChatProps = {}) {
   const loading = useChatStore((s) => s.loading);
   const sending = useChatStore((s) => s.sending);
   const error = useChatStore((s) => s.error);
-  const showThinking = useChatStore((s) => s.showThinking);
   const streamingMessage = useChatStore((s) => s.streamingMessage);
   const streamingTools = useChatStore((s) => s.streamingTools);
   const pendingFinal = useChatStore((s) => s.pendingFinal);
@@ -86,7 +85,7 @@ export function Chat({ hideAgentPicker = false }: ChatProps = {}) {
   const streamText = streamMsg ? extractText(streamMsg) : (typeof streamingMessage === 'string' ? streamingMessage : '');
   const hasStreamText = streamText.trim().length > 0;
   const streamThinking = streamMsg ? extractThinking(streamMsg) : null;
-  const hasStreamThinking = showThinking && !!streamThinking && streamThinking.trim().length > 0;
+  const hasStreamThinking = !!streamThinking && streamThinking.trim().length > 0;
   const streamTools = streamMsg ? extractToolUse(streamMsg) : [];
   const hasStreamTools = streamTools.length > 0;
   const streamImages = streamMsg ? extractImages(streamMsg) : [];
@@ -129,7 +128,6 @@ export function Chat({ hideAgentPicker = false }: ChatProps = {}) {
                 >
                   <ChatMessage
                     message={msg}
-                    showThinking={showThinking}
                   />
                 </motion.div>
               ))}
@@ -155,7 +153,6 @@ export function Chat({ hideAgentPicker = false }: ChatProps = {}) {
                           content: streamText,
                           timestamp: streamingTimestamp,
                         }) as RawMessage}
-                    showThinking={showThinking}
                     isStreaming
                     streamingTools={streamingTools}
                   />

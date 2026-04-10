@@ -272,15 +272,17 @@ export function applyGatewayTransportPreference(): void {
     return;
   }
 
-  // Availability-first default:
-  // keep IPC as the authoritative runtime path.
+  // Performance-first default:
+  // use WebSocket for high-throughput Gateway RPCs (like chat.send, chat.history) 
+  // to avoid heavy IPC JSON serialization overhead that blocks the main thread.
+  // Fall back to IPC if WS fails.
   configureApiClient({
     enabled: {
-      ws: false,
+      ws: true,
       http: false,
     },
     rules: [
-      { matcher: /^gateway:rpc$/, order: ['ipc'] },
+      { matcher: /^gateway:rpc$/, order: ['ws', 'ipc'] },
       { matcher: /^gateway:/, order: ['ipc'] },
       { matcher: /.*/, order: ['ipc'] },
     ],

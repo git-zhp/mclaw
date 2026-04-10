@@ -226,8 +226,25 @@ export function resolveGatewayLaunchSpec(entryScript: string, gatewayArgs: strin
       const nodeErr = nodeError instanceof Error ? nodeError : new Error(String(nodeError));
       if (app.isPackaged) {
         logger.warn(`Bundled node runtime not found, falling back to packaged Electron executable: ${nodeErr.message}`);
+        
+        let packagedExecPath = process.execPath;
+        if (process.platform === 'darwin') {
+          const appName = app.getName();
+          const helperName = `${appName} Helper`;
+          const helperPath = path.join(
+            path.dirname(process.execPath),
+            '../Frameworks',
+            `${helperName}.app`,
+            'Contents/MacOS',
+            helperName,
+          );
+          if (existsSync(helperPath)) {
+            packagedExecPath = helperPath;
+          }
+        }
+
         return {
-          executablePath: process.execPath,
+          executablePath: packagedExecPath,
           spawnArgs: [entryScript, ...gatewayArgs],
           envPatch: {
             ELECTRON_RUN_AS_NODE: '1',
