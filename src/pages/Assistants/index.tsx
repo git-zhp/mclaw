@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Chat } from '@/pages/Chat';
 import { LoadingSpinner } from '@/components/common/LoadingSpinner';
+import { PixelAvatar } from '@/components/common/PixelAvatar';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 import { hostApiFetch } from '@/lib/host-api';
@@ -69,37 +70,28 @@ export function Assistants() {
   return (
     <div className="flex -m-6 dark:bg-background h-[calc(100vh-2.5rem)] overflow-hidden">
       {/* Left Sidebar */}
-      <div className="w-48 md:w-56 shrink-0 border-r border-black/5 dark:border-white/5 flex flex-col bg-muted/10">
+      <div className="w-[220px] md:w-[240px] shrink-0 border-r border-black/5 dark:border-white/5 flex flex-col bg-muted/10">
         <div className="p-4 flex items-center justify-between border-b border-black/5 dark:border-white/5">
-          <h2 className="text-lg font-semibold text-foreground">{t('agents:title')}</h2>
+          <h2 className="text-[16px] font-semibold text-foreground">{t('agents:title')}</h2>
           <Button
             variant="ghost"
             size="icon"
             onClick={() => setShowAddDialog(true)}
-            className="h-8 w-8 text-muted-foreground hover:text-foreground"
+            className="h-8 w-8 text-muted-foreground hover:text-foreground bg-black/5 dark:bg-white/5 rounded-full"
           >
             <Plus className="h-4 w-4" />
           </Button>
         </div>
-        <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        <div className="flex-1 overflow-y-auto p-3 space-y-2">
           {agents.map((agent) => {
             const isSelected = selectedAgentId === agent.id;
-            const boundChannelAccounts = channelGroups.flatMap((group) =>
-              group.accounts
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                .filter((account: any) => account.agentId === agent.id)
-                // eslint-disable-next-line @typescript-eslint/no-explicit-any
-                .map((account: any) => {
-                  const channelName = CHANNEL_NAMES[group.channelType as ChannelType] || group.channelType;
-                  const accountLabel =
-                    account.accountId === 'default'
-                      ? t('agents:settingsDialog.mainAccount')
-                      : account.name || account.accountId;
-                  return `${channelName} · ${accountLabel}`;
-                }),
-            );
-            const channelsText = boundChannelAccounts.length > 0
-              ? boundChannelAccounts.join(', ')
+            const boundChannelTypes = channelGroups
+              .filter((group) =>
+                group.accounts.some((account) => account.agentId === agent.id)
+              )
+              .map((group) => CHANNEL_NAMES[group.channelType as ChannelType] || group.channelType);
+            const channelsText = boundChannelTypes.length > 0
+              ? boundChannelTypes.join(', ')
               : t('agents:none');
 
             return (
@@ -107,51 +99,41 @@ export function Assistants() {
                 key={agent.id}
                 onClick={() => handleSelectAgent(agent)}
                 className={cn(
-                  'group flex items-center gap-3 p-3 rounded-xl cursor-pointer transition-colors relative',
+                  'group flex flex-col gap-3 p-4 rounded-2xl cursor-pointer transition-all relative border overflow-hidden',
                   isSelected
-                    ? 'bg-primary/10 text-primary'
-                    : 'hover:bg-black/5 dark:hover:bg-white/5 text-foreground'
+                    ? 'bg-primary/5 border-primary/20 shadow-sm'
+                    : 'bg-transparent border-transparent hover:bg-black/5 dark:hover:bg-white/5'
                 )}
               >
-                <div className={cn(
-                  "h-10 w-10 shrink-0 flex items-center justify-center rounded-lg shadow-sm transition-colors overflow-hidden border border-black/5 dark:border-white/10",
-                  isSelected ? "bg-primary/20 text-primary border-primary/20" : "bg-background text-muted-foreground"
-                )}>
-                  <div className={cn(
-                    "w-full h-full flex items-center justify-center bg-gradient-to-br font-serif",
-                    isSelected ? "from-primary/20 to-primary/5" : "from-black/5 to-transparent dark:from-white/10 dark:to-white/5"
-                  )}>
-                    <span className="text-lg font-bold opacity-80">
-                      {agent.name.charAt(0).toUpperCase()}
-                    </span>
+                <div className="flex items-start gap-3 w-full">
+                  <PixelAvatar agentId={agent.id} scale={2} className="shrink-0" />
+                  <div className="flex-1 min-w-0 pt-0.5">
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="font-semibold truncate text-[15px] text-foreground">{agent.name}</span>
+                      {agent.isDefault && (
+                        <Badge variant="secondary" className="px-1.5 py-0 text-[10px] rounded-md bg-black/5 dark:bg-white/10 border-0 shadow-none font-medium shrink-0">
+                          {t('agents:defaultBadge')}
+                        </Badge>
+                      )}
+                    </div>
+                    <p className={cn(
+                      "text-[12px] truncate",
+                      isSelected ? "text-primary/70" : "text-muted-foreground"
+                    )}>
+                      {t('agents:channelsLine', { channels: channelsText })}
+                    </p>
                   </div>
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="font-medium truncate text-[14px]">{agent.name}</span>
-                    {agent.isDefault && (
-                      <Badge variant="secondary" className="px-1.5 py-0 text-[9px] rounded bg-black/5 dark:bg-white/10 border-0 shadow-none">
-                        {t('agents:defaultBadge')}
-                      </Badge>
-                    )}
-                  </div>
-                  <p className={cn(
-                    "text-[12px] truncate",
-                    isSelected ? "text-primary/70" : "text-muted-foreground"
-                  )}>
-                    {t('agents:channelsLine', { channels: channelsText })}
-                  </p>
                 </div>
                 
-                {/* Actions */}
+                {/* Actions overlay for hover state */}
                 <div className={cn(
-                  "absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1 bg-background/80 backdrop-blur-sm rounded-lg p-1 shadow-sm opacity-0 transition-opacity",
+                  "absolute right-2 top-2 flex flex-col gap-1 opacity-0 transition-opacity",
                   "group-hover:opacity-100"
                 )} onClick={(e) => e.stopPropagation()}>
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-6 w-6 text-muted-foreground hover:text-foreground"
+                    className="h-7 w-7 rounded-full bg-background/80 backdrop-blur-sm border border-black/5 dark:border-white/10 text-muted-foreground hover:text-foreground shadow-sm"
                     onClick={() => setEditingAgentId(agent.id)}
                   >
                     <Settings2 className="h-3.5 w-3.5" />
@@ -160,7 +142,7 @@ export function Assistants() {
                     <Button
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6 text-muted-foreground hover:text-destructive"
+                      className="h-7 w-7 rounded-full bg-background/80 backdrop-blur-sm border border-black/5 dark:border-white/10 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shadow-sm"
                       onClick={() => setAgentToDelete(agent)}
                     >
                       <Trash2 className="h-3.5 w-3.5" />

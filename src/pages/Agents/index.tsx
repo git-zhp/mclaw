@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AlertCircle, Bot, Check, Monitor, Plus, RefreshCw, Settings2, Trash2, X } from 'lucide-react';
+import { AlertCircle, Check, Monitor, Plus, RefreshCw, Settings2, Trash2, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -265,60 +265,72 @@ function AgentCard({
   return (
     <div
       className={cn(
-        'group flex items-start gap-4 p-4 rounded-2xl transition-all text-left border relative overflow-hidden bg-transparent border-transparent hover:bg-black/5 dark:hover:bg-white/5',
-        agent.isDefault && 'bg-black/[0.04] dark:bg-white/[0.06]'
+        'group flex items-start gap-4 p-5 rounded-2xl transition-all text-left border relative overflow-hidden',
+        agent.isDefault
+          ? 'bg-black/[0.04] dark:bg-white/[0.06] border-transparent hover:bg-black/[0.06] dark:hover:bg-white/[0.08]'
+          : 'bg-background border-black/5 dark:border-white/5 hover:border-black/10 dark:hover:border-white/10 hover:shadow-sm'
       )}
     >
-      <div className="h-[46px] w-[46px] shrink-0 flex items-center justify-center text-primary bg-primary/10 rounded-full shadow-sm mb-3">
-        <Bot className="h-[22px] w-[22px]" />
+      <div className={cn(
+        "h-[46px] w-[46px] shrink-0 flex items-center justify-center rounded-xl shadow-sm transition-colors border mb-3",
+        "bg-background text-muted-foreground border-black/5 dark:border-white/10"
+      )}>
+        <div className={cn(
+          "w-full h-full flex items-center justify-center bg-gradient-to-br font-serif rounded-xl",
+          "from-black/5 to-transparent dark:from-white/10 dark:to-white/5"
+        )}>
+          <span className="text-xl font-bold opacity-80 text-foreground">
+            {agent.name.charAt(0).toUpperCase()}
+          </span>
+        </div>
       </div>
-      <div className="flex flex-col flex-1 min-w-0 py-0.5 mt-1">
-        <div className="flex items-center justify-between gap-3 mb-1">
+      <div className="flex flex-col flex-1 min-w-0 py-0.5">
+        <div className="flex items-center justify-between gap-3 mb-1 pr-6">
           <div className="flex items-center gap-2 min-w-0">
             <h2 className="text-[16px] font-semibold text-foreground truncate">{agent.name}</h2>
             {agent.isDefault && (
               <Badge
                 variant="secondary"
-                className="flex items-center gap-1 font-mono text-[10px] font-medium px-2 py-0.5 rounded-full bg-black/[0.04] dark:bg-white/[0.08] border-0 shadow-none text-foreground/70"
+                className="flex items-center gap-1 font-mono text-[10px] font-medium px-2 py-0.5 rounded-md bg-black/5 dark:bg-white/10 border-0 shadow-none text-foreground/70 shrink-0"
               >
                 <Check className="h-3 w-3" />
                 {t('defaultBadge')}
               </Badge>
             )}
           </div>
-          <div className="flex items-center gap-1 shrink-0">
-            {!agent.isDefault && (
-              <Button
-                variant="ghost"
-                size="icon"
-                className="opacity-0 group-hover:opacity-100 h-7 w-7 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-all"
-                onClick={onDelete}
-                title={t('deleteAgent')}
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            )}
+        <div className="flex items-center gap-1 shrink-0 absolute right-4 top-4">
+          {!agent.isDefault && (
             <Button
               variant="ghost"
               size="icon"
-              className={cn(
-                'h-7 w-7 text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 transition-all',
-                !agent.isDefault && 'opacity-0 group-hover:opacity-100',
-              )}
-              onClick={onOpenSettings}
-              title={t('settings')}
+              className="opacity-0 group-hover:opacity-100 h-7 w-7 rounded-full bg-background/80 backdrop-blur-sm border border-black/5 dark:border-white/10 text-muted-foreground hover:text-destructive hover:bg-destructive/10 shadow-sm transition-all"
+              onClick={onDelete}
+              title={t('deleteAgent')}
             >
-              <Settings2 className="h-4 w-4" />
+              <Trash2 className="h-3.5 w-3.5" />
             </Button>
-          </div>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            className={cn(
+              'h-7 w-7 rounded-full bg-background/80 backdrop-blur-sm border border-black/5 dark:border-white/10 text-muted-foreground hover:text-foreground hover:bg-black/5 dark:hover:bg-white/10 shadow-sm transition-all',
+              !agent.isDefault && 'opacity-0 group-hover:opacity-100',
+            )}
+            onClick={onOpenSettings}
+            title={t('settings')}
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+          </Button>
         </div>
-        <p className="text-[13.5px] text-muted-foreground line-clamp-2 leading-[1.5]">
+        </div>
+        <p className="text-[13px] text-muted-foreground line-clamp-2 leading-[1.5]">
           {t('modelLine', {
             model: agent.modelDisplay,
             suffix: agent.inheritedModel ? ` (${t('inherited')})` : '',
           })}
         </p>
-        <p className="text-[13.5px] text-muted-foreground line-clamp-2 leading-[1.5]">
+        <p className="text-[13px] text-muted-foreground line-clamp-2 leading-[1.5]">
           {t('channelsLine', { channels: channelsText })}
         </p>
       </div>

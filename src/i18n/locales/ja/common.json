@@ -2,9 +2,9 @@
     "sidebar": {
         "chat": "チャット",
         "newChat": "新しいチャット",
-        "cronTasks": "定期タスク",
+        "cronTasks": "タスク",
         "skills": "スキル",
-        "assistants": "アシスタント",
+        "assistants": "スタッフ",
         "agents": "Agents",
         "channels": "チャンネル",
         "dashboard": "ダッシュボード",

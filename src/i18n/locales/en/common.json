@@ -2,9 +2,9 @@
     "sidebar": {
         "chat": "Chat",
         "newChat": "New Chat",
-        "cronTasks": "Cron Tasks",
+        "cronTasks": "Tasks",
         "skills": "Skills",
-        "assistants": "Assistants",
+        "assistants": "Staff",
         "agents": "Agents",
         "channels": "Channels",
         "dashboard": "Dashboard",

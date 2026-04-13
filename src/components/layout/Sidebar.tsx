@@ -7,23 +7,15 @@ import { useEffect, useState, useRef } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Network,
-  // Bot,
   MessageSquare,
   Puzzle,
   Clock,
-  // Settings as SettingsIcon,
-  PanelLeftClose,
-  PanelLeft,
-  // Plus,
-  // Trash2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useSettingsStore } from '@/stores/settings';
 import { useChatStore } from '@/stores/chat';
 import { useGatewayStore } from '@/stores/gateway';
 import { useAgentsStore } from '@/stores/agents';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useTranslation } from 'react-i18next';
 import logoSvg from '@/assets/logo.png';
@@ -40,48 +32,33 @@ interface NavItemProps {
   to: string;
   icon: React.ReactNode;
   label: string;
-  badge?: string;
-  collapsed?: boolean;
   onClick?: () => void;
 }
 
-function NavItem({ to, icon, label, badge, collapsed, onClick }: NavItemProps) {
+function NavItem({ to, icon, label, onClick }: NavItemProps) {
   return (
     <NavLink
       to={to}
       onClick={onClick}
       className={({ isActive }) =>
         cn(
-          'flex items-center gap-2.5 rounded-xl px-2.5 py-2 text-[14px] font-medium transition-all duration-200',
+          'group flex flex-col items-center justify-center gap-1.5 rounded-xl py-3 px-1 transition-all duration-200',
           'hover:bg-black/5 dark:hover:bg-white/5',
-          'border border-transparent hover:border-black/5 dark:hover:border-white/5',
           isActive
-            ? 'bg-primary/8 dark:bg-primary/15 text-primary border-primary/20 dark:border-primary/30'
-            : 'text-foreground/80',
-          collapsed && 'justify-center px-1 rounded-lg'
+            ? 'bg-primary/10 dark:bg-primary/20 text-primary'
+            : 'text-muted-foreground hover:text-foreground',
         )
       }
     >
       {({ isActive }) => (
         <>
           <div className={cn(
-            "h-8 w-8 shrink-0 flex items-center justify-center rounded-full transition-colors",
-            isActive
-              ? "bg-primary/15 dark:bg-primary/25 text-primary"
-              : "bg-black/5 dark:bg-white/5 text-muted-foreground border border-black/5 dark:border-white/10"
+            "flex items-center justify-center transition-colors",
+            isActive ? "text-primary" : "text-muted-foreground group-hover:text-foreground"
           )}>
             {icon}
           </div>
-          {!collapsed && (
-            <>
-              <span className="flex-1 overflow-hidden text-ellipsis whitespace-nowrap font-medium">{label}</span>
-              {badge && (
-                <Badge variant="secondary" className="ml-auto shrink-0 rounded-full bg-black/5 dark:bg-white/10 border-0 text-[11px]">
-                  {badge}
-                </Badge>
-              )}
-            </>
-          )}
+          <span className="text-[11px] font-bold leading-none tracking-wide">{label}</span>
         </>
       )}
     </NavLink>
@@ -115,8 +92,6 @@ const INITIAL_NOW_MS = Date.now();
 // }
 
 export function Sidebar() {
-  const sidebarCollapsed = useSettingsStore((state) => state.sidebarCollapsed);
-  const setSidebarCollapsed = useSettingsStore((state) => state.setSidebarCollapsed);
   const oneApiUser = useSettingsStore((state) => state.oneApiUser);
   const refreshOneApiQuota = useSettingsStore((state) => state.refreshOneApiQuota);
 
@@ -213,19 +188,6 @@ export function Sidebar() {
     };
   }, [oneApiUser]);
 
-  // Format quota display - 显示值 = quota / 500000
-  const formatQuota = (quota?: number): string => {
-    if (quota == null) return '-';
-    const value = quota / 500000;
-    if (value >= 1000000) {
-      return `${(value / 1000000).toFixed(1)}M`;
-    }
-    if (value >= 1000) {
-      return `${(value / 1000).toFixed(1)}k`;
-    }
-    return value.toLocaleString(undefined, { maximumFractionDigits: 1 });
-  };
-
   // const agentNameById = useMemo(
   //   () => Object.fromEntries((agents ?? []).map((agent) => [agent.id, agent.name])),
   //   [agents],
@@ -260,87 +222,30 @@ export function Sidebar() {
   }
 
   const navItems = [
-    { to: '/assistants', icon: <MessageSquare className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.assistants') },
-    // { to: '/agents', icon: <Bot className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.agents') },
-    { to: '/channels', icon: <Network className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.channels') },
-    { to: '/skills', icon: <Puzzle className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.skills') },
-    { to: '/cron', icon: <Clock className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.cronTasks') },
-    // { to: '/settings', icon: <SettingsIcon className="h-[18px] w-[18px]" strokeWidth={2} />, label: t('sidebar.settings') },
+    { to: '/assistants', icon: <MessageSquare className="h-[22px] w-[22px]" strokeWidth={2} />, label: t('sidebar.assistants') },
+    // { to: '/agents', icon: <Bot className="h-[22px] w-[22px]" strokeWidth={2} />, label: t('sidebar.agents') },
+    { to: '/channels', icon: <Network className="h-[22px] w-[22px]" strokeWidth={2} />, label: t('sidebar.channels') },
+    { to: '/skills', icon: <Puzzle className="h-[22px] w-[22px]" strokeWidth={2} />, label: t('sidebar.skills') },
+    { to: '/cron', icon: <Clock className="h-[22px] w-[22px]" strokeWidth={2} />, label: t('sidebar.cronTasks') },
+    // { to: '/settings', icon: <SettingsIcon className="h-[22px] w-[22px]" strokeWidth={2} />, label: t('sidebar.settings') },
   ];
 
   return (
     <aside
       className={cn(
         'flex shrink-0 flex-col bg-white dark:bg-background border-r border-black/5 dark:border-white/5 transition-all duration-300',
-        sidebarCollapsed ? 'w-16' : 'w-44'
+        'w-[72px]'
       )}
     >
       {/* Top Header */}
-      <div className={cn(
-        "flex items-center border-b border-black/5 dark:border-white/5",
-        sidebarCollapsed ? "justify-center p-2 h-12" : "justify-between p-3 min-h-[56px]"
-      )}>
-        {sidebarCollapsed ? (
-          <img src={logoSvg} alt="MClaw" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm" />
-        ) : (
-          <>
-            <div className="flex items-center gap-2.5 overflow-hidden">
-              <img src={logoSvg} alt="MClaw" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm" />
-              <span className="text-sm font-semibold truncate whitespace-nowrap text-foreground">
-                MClaw
-              </span>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-8 w-8 shrink-0 text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-            >
-              <PanelLeftClose className="h-[18px] w-[18px]" />
-            </Button>
-          </>
-        )}
+      <div className="flex items-center justify-center border-b border-black/5 dark:border-white/5 h-[56px] shrink-0">
+        <img src={logoSvg} alt="MClaw" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm" />
       </div>
 
       {/* Navigation */}
-      <nav className="flex flex-col px-2 gap-1 pt-2">
-        {sidebarCollapsed && (
-          <Button
-            variant="ghost"
-            size="icon"
-            className="h-9 w-9 mx-auto text-muted-foreground hover:bg-black/5 dark:hover:bg-white/10"
-            onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-          >
-            <PanelLeft className="h-[18px] w-[18px]" />
-          </Button>
-        )}
-
-        {/* 
-        <button
-          onClick={() => {
-            const { messages } = useChatStore.getState();
-            if (messages.length > 0) newSession();
-            navigate('/');
-          }}
-          className={cn(
-            'flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[14px] font-semibold transition-all',
-            'bg-primary text-primary-foreground hover:bg-primary/90',
-            'shadow-sm hover:shadow-md',
-            sidebarCollapsed && 'justify-center px-2 rounded-lg',
-            !sidebarCollapsed && 'mb-2'
-          )}
-        >
-          <Plus className="h-[18px] w-[18px]" strokeWidth={2.5} />
-          {!sidebarCollapsed && <span className="flex-1 text-left">{t('sidebar.newChat')}</span>}
-        </button>
-        */}
-
+      <nav className="flex flex-col px-2 gap-2 pt-4">
         {navItems.map((item) => (
-          <NavItem
-            key={item.to}
-            {...item}
-            collapsed={sidebarCollapsed}
-          />
+          <NavItem key={item.to} {...item} />
         ))}
       </nav>
 
@@ -350,37 +255,15 @@ export function Sidebar() {
       {/* Footer - User info */}
       {oneApiUser && (
         <div 
-          className={cn(
-            "flex items-center rounded-xl mx-2 mb-2 transition-colors border border-transparent cursor-pointer",
-            sidebarCollapsed ? "justify-center p-2 hover:bg-black/5 dark:hover:bg-white/5" : "gap-2.5 px-2.5 py-2 hover:bg-black/5 dark:hover:bg-white/5"
-          )}
+          className="flex flex-col items-center justify-center gap-1 mb-4 mx-2 cursor-pointer group"
           onClick={() => navigate('/settings')}
         >
-          {sidebarCollapsed ? (
-            <div
-              className="flex items-center justify-center w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-primary to-primary/70 text-primary-foreground text-sm font-bold shadow-sm"
-              title={oneApiUser.display_name || oneApiUser.username}
-            >
-              {(oneApiUser.display_name || oneApiUser.username).charAt(0).toUpperCase()}
-            </div>
-          ) : (
-            <>
-              <div
-                className="flex items-center justify-center w-9 h-9 shrink-0 rounded-full bg-gradient-to-br from-primary to-primary/70 text-primary-foreground text-sm font-bold shadow-sm"
-                title={oneApiUser.display_name || oneApiUser.username}
-              >
-                {(oneApiUser.display_name || oneApiUser.username).charAt(0).toUpperCase()}
-              </div>
-              <div className="flex flex-col min-w-0 flex-1">
-                <span className="text-[13px] font-medium text-foreground truncate whitespace-nowrap">
-                  {oneApiUser.display_name || oneApiUser.username}
-                </span>
-                <span className="text-[11px] text-muted-foreground truncate whitespace-nowrap">
-                  {t('common:account.quota')}: {formatQuota(oneApiUser.quota)}
-                </span>
-              </div>
-            </>
-          )}
+          <div
+            className="flex items-center justify-center w-10 h-10 shrink-0 rounded-full bg-gradient-to-br from-primary to-primary/70 text-primary-foreground text-sm font-bold shadow-sm transition-transform group-hover:scale-105"
+            title={oneApiUser.display_name || oneApiUser.username}
+          >
+            {(oneApiUser.display_name || oneApiUser.username).charAt(0).toUpperCase()}
+          </div>
         </div>
       )}
 
