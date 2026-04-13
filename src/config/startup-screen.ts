@@ -39,14 +39,14 @@ export const startupScreenConfig: StartupScreenConfig = {
   visuals: {
     logoSrc: mclawLogo,
     logoAlt: {
-      en: 'MClaw logo',
-      zh: 'MClaw 标志',
-      ja: 'MClaw ロゴ',
+      en: '小海 logo',
+      zh: '小海 标志',
+      ja: '小海 ロゴ',
     },
     title: {
-      en: 'MClaw is getting everything ready',
-      zh: 'MClaw 正在启动中，你的小龙虾马上就位',
-      ja: 'MClaw が起動中です。ロブスターがもうすぐスタンバイします',
+      en: '小海 is getting everything ready',
+      zh: '小海 正在启动中，你的小龙虾马上就位',
+      ja: '小海 が起動中です。ロブスターがもうすぐスタンバイします',
     },
     subtitle: {
       en: 'Core services, connectivity, and your workspace are preparing in sequence.',

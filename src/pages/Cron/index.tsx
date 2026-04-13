@@ -725,8 +725,7 @@ function CronJobCard({ job, deliveryAccountName, onToggle, onEdit, onDelete, onT
 
   return (
     <div
-      className="group flex flex-col p-5 rounded-2xl bg-transparent border border-transparent hover:bg-black/5 dark:hover:bg-white/5 transition-all relative overflow-hidden cursor-pointer"
-      onClick={onEdit}
+      className="group flex flex-col p-5 rounded-2xl bg-transparent border border-transparent hover:bg-black/5 dark:hover:bg-white/5 transition-all relative overflow-hidden"
     >
       <div className="flex items-start justify-between mb-4">
         <div className="flex items-center gap-4">
@@ -944,17 +943,7 @@ export function Cron() {
               <RefreshCw className="h-3.5 w-3.5 mr-2" />
               {t('refresh')}
             </Button>
-            <Button
-              onClick={() => {
-                setEditingJob(undefined);
-                setShowDialog(true);
-              }}
-              disabled={!isGatewayRunning}
-              className="h-9 text-[13px] font-medium rounded-full px-4 shadow-none"
-            >
-              <Plus className="h-3.5 w-3.5 mr-2" />
-              {t('newTask')}
-            </Button>
+            {/* 新建任务按钮已被隐藏 */}
           </div>
         </div>
 
@@ -1039,17 +1028,7 @@ export function Cron() {
               <p className="text-[14px] text-center mb-6 max-w-md">
                 {t('empty.description')}
               </p>
-              <Button
-                onClick={() => {
-                  setEditingJob(undefined);
-                  setShowDialog(true);
-                }}
-                disabled={!isGatewayRunning}
-                className="rounded-full px-6 h-10"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                {t('empty.create')}
-              </Button>
+              {/* 空列表时的新建按钮已被隐藏 */}
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">

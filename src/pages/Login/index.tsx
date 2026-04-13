@@ -86,7 +86,7 @@ export function Login() {
         token = tokens[0].key;
       } else {
         // Create new token
-        const newToken = await oneAPIService.createToken('MClaw Client');
+        const newToken = await oneAPIService.createToken('小海 Client');
         token = newToken.key;
       }
 
@@ -155,7 +155,7 @@ export function Login() {
             >
               <img
                 src={mclawIcon}
-                alt="MClaw"
+                alt="小海"
                 className="h-20 w-20 mx-auto rounded-2xl shadow-lg"
               />
             </motion.div>

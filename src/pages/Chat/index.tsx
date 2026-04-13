@@ -269,7 +269,7 @@ function TypingIndicator() {
   return (
     <div className="flex gap-3">
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full mt-1 bg-black/5 dark:bg-white/5 overflow-hidden">
-        <img src={logo} alt="MClaw" className="h-5 w-5 object-contain" />
+        <img src={logo} alt="小海" className="h-5 w-5 object-contain" />
       </div>
       <div className="bg-black/5 dark:bg-white/5 text-foreground rounded-2xl px-4 py-3">
         <div className="flex gap-1">
@@ -289,7 +289,7 @@ function ActivityIndicator({ phase }: { phase: 'tool_processing' }) {
   return (
     <div className="flex gap-3">
       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full mt-1 bg-black/5 dark:bg-white/5 overflow-hidden">
-        <img src={logo} alt="MClaw" className="h-5 w-5 object-contain" />
+        <img src={logo} alt="小海" className="h-5 w-5 object-contain" />
       </div>
       <div className="bg-black/5 dark:bg-white/5 text-foreground rounded-2xl px-4 py-3">
         <div className="flex items-center gap-2 text-sm text-muted-foreground">

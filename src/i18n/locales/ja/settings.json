@@ -1,6 +1,6 @@
 {
   "title": "設定",
-  "subtitle": "MClaw の体験をカスタマイズ",
+  "subtitle": "小海 の体験をカスタマイズ",
   "appearance": {
     "title": "通用",
     "description": "外観とスタイルをカスタマイズ",
@@ -10,7 +10,7 @@
     "system": "システム",
     "language": "言語",
     "launchAtStartup": "システム起動時に自動起動",
-    "launchAtStartupDesc": "ログイン時に MClaw を自動的に起動します",
+    "launchAtStartupDesc": "ログイン時に 小海 を自動的に起動します",
     "desktopPet": "デスクトップペット",
     "desktopPetDesc": "かわいいカニロボットをデスクトップに表示"
   },
@@ -39,7 +39,7 @@
     "notRequired": "不要",
     "empty": {
       "title": "プロバイダーが構成されていません",
-      "desc": "MClaw の使用を開始するには AI プロバイダーを追加してください",
+      "desc": "小海 の使用を開始するには AI プロバイダーを追加してください",
       "cta": "最初のプロバイダーを追加"
     },
     "dialog": {
@@ -62,7 +62,7 @@
       "protocol": "プロトコル",
       "advancedConfig": "詳細設定",
       "userAgent": "User-Agent",
-      "userAgentPlaceholder": "MClaw/1.0",
+      "userAgentPlaceholder": "小海/1.0",
       "fallbackModels": "フォールバックモデル",
       "fallbackProviders": "別プロバイダーへのフォールバック",
       "fallbackModelIds": "同一プロバイダーのフォールバックモデル ID",
@@ -154,7 +154,7 @@
   },
   "updates": {
     "title": "アップデート",
-    "description": "MClaw を最新に保つ",
+    "description": "小海 を最新に保つ",
     "autoCheck": "自動更新チェック",
     "autoCheckDesc": "起動時に更新を確認",
     "autoDownload": "自動アップデート",
@@ -268,7 +268,7 @@
   },
   "about": {
     "title": "バージョン情報",
-    "appName": "MClaw",
+    "appName": "小海",
     "tagline": "グラフィカル AI アシスタント",
     "basedOn": "OpenClaw ベース",
     "version": "バージョン {{version}}",

@@ -22,7 +22,7 @@
     },
     "deleteDialog": {
         "title": "删除数字员工",
-        "message": "确认从 MClaw 删除 \"{{name}}\"？这会永久删除该数字员工及其由 MClaw 管理的工作区、运行时和会话文件。"
+        "message": "确认从 小海 删除 \"{{name}}\"？这会永久删除该数字员工及其由 小海 管理的工作区、运行时和会话文件。"
     },
     "settingsDialog": {
         "title": "{{name}} 设置",

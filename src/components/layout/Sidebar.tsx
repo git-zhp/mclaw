@@ -239,7 +239,7 @@ export function Sidebar() {
     >
       {/* Top Header */}
       <div className="flex items-center justify-center border-b border-black/5 dark:border-white/5 h-[56px] shrink-0">
-        <img src={logoSvg} alt="MClaw" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm" />
+        <img src={logoSvg} alt="小海" className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm" />
       </div>
 
       {/* Navigation */}

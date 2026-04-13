@@ -326,7 +326,7 @@ function WelcomeContent() {
   return (
     <div data-testid="setup-welcome-step" className="text-center space-y-4">
       <div className="mb-4 flex justify-center">
-        <img src={mclawIcon} alt="MClaw" className="h-16 w-16 rounded-2xl object-cover" />
+        <img src={mclawIcon} alt="小海" className="h-16 w-16 rounded-2xl object-cover" />
       </div>
       <h2 className="text-xl font-semibold">{t('welcome.title')}</h2>
       <p className="text-muted-foreground">
